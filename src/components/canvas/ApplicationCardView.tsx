@@ -95,6 +95,19 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
   const [fcMode, setFcMode] = useState<"review" | "generate">("review");
   const [fcReviewResult, setFcReviewResult] = useState<Record<string, number>>({});
   const [localDeckId, setLocalDeckId] = useState<string | null>(null);
+  // EDU-08: Lesson planner state
+  const [lpGenerating, setLpGenerating] = useState(false);
+  const [lpError, setLpError] = useState<string | null>(null);
+  const [lpSubject, setLpSubject] = useState("");
+  const [lpLevel, setLpLevel] = useState("undergraduate");
+  const [localLessonPlan, setLocalLessonPlan] = useState<any | null>(null);
+  const [lpTab, setLpTab] = useState<"objectives" | "activities" | "udl" | "questions">("objectives");
+  // EDU-08: Choice board state
+  const [cbGenerating, setCbGenerating] = useState(false);
+  const [cbError, setCbError] = useState<string | null>(null);
+  const [cbSubject, setCbSubject] = useState("");
+  const [localChoiceBoard, setLocalChoiceBoard] = useState<any | null>(null);
+  const [cbMode, setCbMode] = useState<"view" | "generate">("view");
 
   // Subscribe to manager suspension & SharedDatabase updates
   useEffect(() => {
@@ -1138,24 +1151,180 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
       }
 
       case "udl-lesson-planner": {
-        const plan = lessonPlans[0];
+        const plan = localLessonPlan || lessonPlans[0];
+        const baseUrl = "http://127.0.0.1:3210";
+        const generateLessonPlan = async () => {
+          if (!lpSubject.trim()) return;
+          setLpGenerating(true); setLpError(null);
+          try {
+            const r = await fetch(`${baseUrl}/api/education/lesson-plan/generate`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ courseId, subject: lpSubject, academicLevel: lpLevel }),
+            });
+            const d = await r.json();
+            if (d.ok) { setLocalLessonPlan(d.lessonPlan); setLpTab("objectives"); }
+            else setLpError(d.error || "Generation failed");
+          } catch (e: any) { setLpError(e.message || "Network error"); }
+          setLpGenerating(false);
+        };
+        const exportPlan = async () => {
+          if (!plan) return;
+          try {
+            const r = await fetch(`${baseUrl}/api/education/lesson-plan/export`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ lessonPlanId: plan.id }),
+            });
+            const d = await r.json();
+            if (d.ok) {
+              const blob = new Blob([d.markdown], { type: "text/markdown" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url; a.download = `${plan.title || "lesson-plan"}.md`; a.click();
+              URL.revokeObjectURL(url);
+            }
+          } catch {}
+        };
+        const LP_TABS = [
+          { key: "objectives", label: "Objectives" },
+          { key: "activities", label: "Activities" },
+          { key: "udl", label: "UDL" },
+          { key: "questions", label: "Questions" },
+        ] as const;
         return (
           <div className="flex-1 flex flex-col p-3 gap-2 overflow-y-auto text-xs">
-            <div className="text-[11px] font-medium text-indigo-300">
-              {plan?.title || `${courseId} UDL Lesson Plan`}
+            <div className="flex items-center justify-between gap-1">
+              <div className="text-[11px] font-medium text-indigo-300 truncate">
+                {plan?.title || `${courseId} UDL Lesson Plan`}
+              </div>
+              {plan && (
+                <button onClick={exportPlan} onMouseDown={(e) => e.stopPropagation()}
+                  className="px-1.5 py-0.5 rounded text-[9px] bg-indigo-700/40 border border-indigo-600/40 text-indigo-200 hover:bg-indigo-600/50 cursor-pointer shrink-0">
+                  Export MD
+                </button>
+              )}
             </div>
-            {plan ? (
-              <div className="space-y-1.5 text-[11px] text-slate-200">
-                <div className="p-2 rounded bg-slate-900/80 border border-slate-800">
-                  <b>Objectives:</b> {(plan.objectives || []).join("; ") || "—"}
+            {!plan ? (
+              <div className="space-y-2">
+                <div className="text-[11px] text-slate-400 bg-slate-900/60 p-2 rounded border border-dashed border-slate-700">
+                  No lesson plan yet. Generate one with AI.
                 </div>
-                <div className="p-2 rounded bg-slate-900/80 border border-slate-800">
-                  <b>Materials:</b> {(plan.materials || []).join(", ") || "—"}
+                <input
+                  value={lpSubject} onChange={(e) => setLpSubject(e.target.value)}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  placeholder="Subject or topic (e.g. Computer Architecture)"
+                  className="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                />
+                <div className="flex gap-1">
+                  <select value={lpLevel} onChange={(e) => setLpLevel(e.target.value)}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    className="flex-1 px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-100 cursor-pointer">
+                    <option value="introductory">Introductory</option>
+                    <option value="undergraduate">Undergraduate</option>
+                    <option value="graduate">Graduate</option>
+                    <option value="professional">Professional</option>
+                  </select>
+                  <button onClick={generateLessonPlan} disabled={lpGenerating || !lpSubject.trim()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    className="px-2 py-1 rounded text-[11px] font-medium bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50 cursor-pointer shrink-0">
+                    {lpGenerating ? "Generating…" : "Generate"}
+                  </button>
                 </div>
+                {lpError && <div className="text-[10px] text-red-400 bg-red-900/20 p-1.5 rounded">{lpError}</div>}
               </div>
             ) : (
-              <div className="text-[11px] text-slate-400 bg-slate-900/60 p-3 rounded border border-dashed border-slate-700">
-                No lesson plan saved yet for {courseId}.
+              <div className="space-y-2">
+                <div className="text-[10px] text-slate-400">{plan.academicLevel || "undergraduate"} · {courseId}</div>
+                <div className="flex gap-1 flex-wrap">
+                  {LP_TABS.map((t) => (
+                    <button key={t.key} onClick={() => setLpTab(t.key)}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-medium border cursor-pointer ${lpTab === t.key ? "bg-indigo-600/40 border-indigo-500/60 text-indigo-200" : "bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200"}`}>
+                      {t.label}
+                    </button>
+                  ))}
+                  <button onClick={() => setLocalLessonPlan(null)} onMouseDown={(e) => e.stopPropagation()}
+                    className="ml-auto px-1.5 py-0.5 rounded text-[9px] bg-slate-800 border border-slate-700 text-slate-400 hover:text-slate-200 cursor-pointer">
+                    New
+                  </button>
+                </div>
+                {lpTab === "objectives" && (
+                  <div className="space-y-1">
+                    {(plan.objectives || []).map((o: string, i: number) => (
+                      <div key={i} className="p-1.5 rounded bg-slate-900/80 border border-slate-800 text-[10px] text-slate-200">
+                        <span className="text-indigo-400 font-medium mr-1">{i + 1}.</span>{o}
+                      </div>
+                    ))}
+                    {plan.materials?.length > 0 && (
+                      <div className="p-1.5 rounded bg-slate-900/60 border border-slate-800 text-[10px] text-slate-300">
+                        <span className="text-slate-400 font-medium">Materials: </span>{plan.materials.join(", ")}
+                      </div>
+                    )}
+                    {plan.accessibilityNotes && (
+                      <div className="p-1.5 rounded bg-amber-900/20 border border-amber-700/30 text-[10px] text-amber-200">
+                        <span className="font-medium">Accessibility: </span>{plan.accessibilityNotes}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {lpTab === "activities" && (
+                  <div className="space-y-1">
+                    {(plan.activities || []).map((a: any, i: number) => {
+                      const title = typeof a === "string" ? a : a.title || `Activity ${i + 1}`;
+                      const desc = typeof a === "object" ? a.description : null;
+                      const dur = typeof a === "object" ? a.duration : null;
+                      const type = typeof a === "object" ? a.type : null;
+                      const typeColor = type === "engagement" ? "text-emerald-400" : type === "representation" ? "text-sky-400" : "text-purple-400";
+                      return (
+                        <div key={i} className="p-1.5 rounded bg-slate-900/80 border border-slate-800 text-[10px]">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-slate-200 font-medium">{title}</span>
+                            {dur && <span className="text-slate-500 shrink-0">{dur}</span>}
+                          </div>
+                          {type && <div className={`text-[9px] ${typeColor} capitalize`}>{type}</div>}
+                          {desc && <div className="text-slate-400 mt-0.5">{desc}</div>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {lpTab === "udl" && (
+                  <div className="space-y-1.5">
+                    {(["engagement", "representation", "actionExpression"] as const).map((key) => {
+                      const items: string[] = plan.udl?.[key] || [];
+                      const labels: Record<string, string> = { engagement: "Engagement", representation: "Representation", actionExpression: "Action & Expression" };
+                      const colors: Record<string, string> = { engagement: "text-emerald-400", representation: "text-sky-400", actionExpression: "text-purple-400" };
+                      if (!items.length) return null;
+                      return (
+                        <div key={key} className="p-1.5 rounded bg-slate-900/80 border border-slate-800">
+                          <div className={`text-[9px] font-medium ${colors[key]} mb-1`}>{labels[key]}</div>
+                          {items.map((s: string, i: number) => (
+                            <div key={i} className="text-[10px] text-slate-300 flex gap-1"><span className="text-slate-600">·</span>{s}</div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {lpTab === "questions" && (
+                  <div className="space-y-1">
+                    {(plan.practiceQuestions || []).map((q: any, i: number) => {
+                      const text = typeof q === "string" ? q : q.question || `Question ${i + 1}`;
+                      const qtype = typeof q === "object" ? q.type : null;
+                      return (
+                        <div key={i} className="p-1.5 rounded bg-slate-900/80 border border-slate-800 text-[10px]">
+                          <span className="text-indigo-400 font-medium mr-1">{i + 1}.</span>
+                          <span className="text-slate-200">{text}</span>
+                          {qtype && <span className="text-slate-500 ml-1">({qtype})</span>}
+                        </div>
+                      );
+                    })}
+                    {(!plan.practiceQuestions || plan.practiceQuestions.length === 0) && (
+                      <div className="text-[11px] text-slate-500 p-2">No practice questions generated.</div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1163,27 +1332,103 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
       }
 
       case "choice-board": {
-        const board = choiceBoards[0];
+        const board = localChoiceBoard || choiceBoards[0];
         const grid = Array.isArray(board?.grid) ? board.grid : [];
+        const baseUrl = "http://127.0.0.1:3210";
+        const generateBoard = async () => {
+          if (!cbSubject.trim()) return;
+          setCbGenerating(true); setCbError(null);
+          try {
+            const r = await fetch(`${baseUrl}/api/education/choice-board/generate`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ courseId, subject: cbSubject }),
+            });
+            const d = await r.json();
+            if (d.ok) { setLocalChoiceBoard(d.choiceBoard); setCbMode("view"); }
+            else setCbError(d.error || "Generation failed");
+          } catch (e: any) { setCbError(e.message || "Network error"); }
+          setCbGenerating(false);
+        };
+        const toggleComplete = async (activityId: string, completed: boolean) => {
+          if (!board) return;
+          try {
+            const r = await fetch(`${baseUrl}/api/academic/choice-boards/${board.id}/activities/${activityId}/complete`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ completed }),
+            });
+            const d = await r.json();
+            if (d.ok) {
+              const updated = { ...board, grid: board.grid.map((a: any) => a.id === activityId ? d.activity : a) };
+              setLocalChoiceBoard(updated);
+            }
+          } catch {}
+        };
+        const DIFF_COLORS: Record<string, string> = {
+          beginner: "text-emerald-400 bg-emerald-900/20 border-emerald-700/30",
+          intermediate: "text-amber-400 bg-amber-900/20 border-amber-700/30",
+          advanced: "text-red-400 bg-red-900/20 border-red-700/30",
+        };
+        const completedCount = grid.filter((a: any) => a.completed).length;
         return (
           <div className="flex-1 flex flex-col p-3 gap-2 overflow-y-auto text-xs">
-            <div className="text-[11px] font-medium text-pink-300">
-              {board?.title || `${courseId} Choice Board`}
+            <div className="flex items-center justify-between gap-1">
+              <div className="text-[11px] font-medium text-pink-300 truncate">
+                {board?.title || `${courseId} Choice Board`}
+              </div>
+              <div className="flex gap-1 shrink-0">
+                {board && <span className="text-[9px] text-slate-500">{completedCount}/{grid.length}</span>}
+                <button onClick={() => setCbMode(cbMode === "view" ? "generate" : "view")}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  className="px-1.5 py-0.5 rounded text-[9px] bg-pink-800/40 border border-pink-700/40 text-pink-200 hover:bg-pink-700/50 cursor-pointer">
+                  {cbMode === "view" ? "New" : "Back"}
+                </button>
+              </div>
             </div>
-            {grid.length > 0 ? (
-              <div className="grid grid-cols-3 gap-1.5">
-                {grid.slice(0, 9).map((cell: any, i: number) => (
-                  <div
-                    key={i}
-                    className="p-1.5 rounded bg-slate-900/85 border border-slate-800 text-[10px] text-slate-200 line-clamp-3"
-                  >
-                    {typeof cell === "string" ? cell : cell?.title || cell?.label || `Option ${i + 1}`}
+            {cbMode === "generate" || !board ? (
+              <div className="space-y-2">
+                {!board && (
+                  <div className="text-[11px] text-slate-400 bg-slate-900/60 p-2 rounded border border-dashed border-slate-700">
+                    No choice board yet. Generate one with AI.
                   </div>
-                ))}
+                )}
+                <input
+                  value={cbSubject} onChange={(e) => setCbSubject(e.target.value)}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  placeholder="Subject or topic (e.g. Computer Architecture)"
+                  className="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:border-pink-500"
+                />
+                <button onClick={generateBoard} disabled={cbGenerating || !cbSubject.trim()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  className="w-full py-1 rounded text-[11px] font-medium bg-pink-700 hover:bg-pink-600 text-white disabled:opacity-50 cursor-pointer">
+                  {cbGenerating ? "Generating 9 Activities…" : "Generate Choice Board"}
+                </button>
+                {cbError && <div className="text-[10px] text-red-400 bg-red-900/20 p-1.5 rounded">{cbError}</div>}
               </div>
             ) : (
-              <div className="text-[11px] text-slate-400 bg-slate-900/60 p-3 rounded border border-dashed border-slate-700">
-                No choice board grid saved yet for {courseId}.
+              <div className="grid grid-cols-3 gap-1.5">
+                {grid.slice(0, 9).map((cell: any, i: number) => {
+                  const title = typeof cell === "string" ? cell : cell?.title || cell?.label || `Option ${i + 1}`;
+                  const diff = typeof cell === "object" ? (cell.difficulty || "") : "";
+                  const app = typeof cell === "object" ? cell.launchApp : null;
+                  const done = typeof cell === "object" && cell.completed;
+                  const actId = typeof cell === "object" ? cell.id : null;
+                  return (
+                    <div key={i}
+                      className={`p-1.5 rounded border text-[10px] text-slate-200 flex flex-col gap-0.5 cursor-pointer transition-all ${done ? "bg-emerald-900/30 border-emerald-700/50 opacity-70" : "bg-slate-900/85 border-slate-800 hover:border-slate-600"}`}
+                      onClick={() => actId && toggleComplete(actId, !done)}
+                      onMouseDown={(e) => e.stopPropagation()}>
+                      <div className="font-medium leading-tight line-clamp-2">{done ? "✓ " : ""}{title}</div>
+                      {diff && (
+                        <span className={`text-[8px] px-1 py-0 rounded border self-start ${DIFF_COLORS[diff] || "text-slate-400 bg-slate-800 border-slate-700"}`}>
+                          {diff}
+                        </span>
+                      )}
+                      {app && <div className="text-[8px] text-pink-400 truncate">↗ {app}</div>}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

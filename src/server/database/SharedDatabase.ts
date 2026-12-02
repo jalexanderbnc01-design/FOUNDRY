@@ -713,6 +713,10 @@ export class SharedDatabase {
     this.ensureColumn("study_guides", "key_terms_json", "TEXT NOT NULL DEFAULT '[]'");
     this.ensureColumn("presentations", "is_demo", "INTEGER NOT NULL DEFAULT 0");
     this.ensureColumn("lesson_plans", "is_demo", "INTEGER NOT NULL DEFAULT 0");
+    this.ensureColumn("lesson_plans", "academic_level", "TEXT NOT NULL DEFAULT 'undergraduate'");
+    this.ensureColumn("lesson_plans", "udl_json", "TEXT NOT NULL DEFAULT '{}'");
+    this.ensureColumn("lesson_plans", "practice_questions_json", "TEXT NOT NULL DEFAULT '[]'");
+    this.ensureColumn("lesson_plans", "accessibility_notes", "TEXT NOT NULL DEFAULT ''");
     this.ensureColumn("choice_boards", "is_demo", "INTEGER NOT NULL DEFAULT 0");
   }
 
@@ -1963,6 +1967,10 @@ export class SharedDatabase {
       objectives: JSON.parse(r.objectives_json || "[]"),
       materials: JSON.parse(r.materials_json || "[]"),
       activities: JSON.parse(r.activities_json || "[]"),
+      academicLevel: r.academic_level || "undergraduate",
+      udl: JSON.parse(r.udl_json || "{}"),
+      practiceQuestions: JSON.parse(r.practice_questions_json || "[]"),
+      accessibilityNotes: r.accessibility_notes || "",
       isDemo: Boolean(r.is_demo),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
@@ -1972,14 +1980,18 @@ export class SharedDatabase {
   public upsertLessonPlan(plan: any): void {
     if (!this.db) return;
     this.db.prepare(`
-      INSERT INTO lesson_plans (id, course_id, title, objectives_json, materials_json, activities_json, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO lesson_plans (id, course_id, title, objectives_json, materials_json, activities_json, academic_level, udl_json, practice_questions_json, accessibility_notes, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         course_id=excluded.course_id,
         title=excluded.title,
         objectives_json=excluded.objectives_json,
         materials_json=excluded.materials_json,
         activities_json=excluded.activities_json,
+        academic_level=excluded.academic_level,
+        udl_json=excluded.udl_json,
+        practice_questions_json=excluded.practice_questions_json,
+        accessibility_notes=excluded.accessibility_notes,
         updated_at=excluded.updated_at
     `).run(
       plan.id,
@@ -1988,6 +2000,10 @@ export class SharedDatabase {
       JSON.stringify(plan.objectives || []),
       JSON.stringify(plan.materials || []),
       JSON.stringify(plan.activities || []),
+      plan.academicLevel || "undergraduate",
+      JSON.stringify(plan.udl || {}),
+      JSON.stringify(plan.practiceQuestions || []),
+      plan.accessibilityNotes || "",
       plan.createdAt || Date.now(),
       plan.updatedAt || Date.now()
     );

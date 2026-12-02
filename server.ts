@@ -3085,6 +3085,141 @@ app.delete("/api/academic/lesson-plans/:id", (req, res) => {
   }
 });
 
+app.get("/api/academic/lesson-plans/:id", (req, res) => {
+  try {
+    const all = sharedDatabase.getLessonPlans();
+    const plan = all.find((p: any) => p.id === req.params.id);
+    if (!plan) return res.status(404).json({ ok: false, error: "Lesson plan not found" });
+    res.json({ ok: true, lessonPlan: plan });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get lesson plan" });
+  }
+});
+
+app.patch("/api/academic/lesson-plans/:id", (req, res) => {
+  try {
+    const all = sharedDatabase.getLessonPlans();
+    const plan = all.find((p: any) => p.id === req.params.id);
+    if (!plan) return res.status(404).json({ ok: false, error: "Lesson plan not found" });
+    const updated = { ...plan, ...req.body, id: req.params.id, updatedAt: Date.now() };
+    sharedDatabase.upsertLessonPlan(updated);
+    res.json({ ok: true, lessonPlan: updated });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to update lesson plan" });
+  }
+});
+
+app.post("/api/education/lesson-plan/generate", async (req, res) => {
+  try {
+    const { courseId, subject, academicLevel, objectives } = req.body || {};
+    if (!subject) return res.status(400).json({ ok: false, error: "subject is required" });
+    const level = academicLevel || "undergraduate";
+    const objs = Array.isArray(objectives) ? objectives.join(", ") : objectives || "general competency";
+    const prompt = `Generate a UDL-based lesson plan for ${subject} at ${level} level.
+Learning objectives: ${objs}
+Return ONLY valid JSON with this exact structure:
+{
+  "title": "lesson title",
+  "objectives": ["objective 1", "objective 2", "objective 3"],
+  "materials": ["material 1", "material 2"],
+  "activities": [
+    {"type": "engagement", "title": "activity title", "description": "activity description", "duration": "15 min"},
+    {"type": "representation", "title": "activity title", "description": "activity description", "duration": "20 min"},
+    {"type": "action", "title": "activity title", "description": "activity description", "duration": "25 min"}
+  ],
+  "udl": {
+    "engagement": ["strategy 1", "strategy 2", "strategy 3"],
+    "representation": ["strategy 1", "strategy 2", "strategy 3"],
+    "actionExpression": ["strategy 1", "strategy 2", "strategy 3"]
+  },
+  "practiceQuestions": [
+    {"question": "question text", "type": "short-answer"},
+    {"question": "question text", "type": "discussion"}
+  ],
+  "accessibilityNotes": "Brief accessibility considerations for this lesson"
+}`;
+    const raw = await generateWithOllama(prompt, 45000);
+    const data = extractJSON(raw);
+    if (!data) return res.status(500).json({ ok: false, error: "AI did not return valid JSON" });
+    const plan = {
+      id: `plan_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      courseId: courseId || "CS-304",
+      title: data.title || `${subject} Lesson Plan`,
+      objectives: data.objectives || [],
+      materials: data.materials || [],
+      activities: data.activities || [],
+      academicLevel: level,
+      udl: data.udl || {},
+      practiceQuestions: data.practiceQuestions || [],
+      accessibilityNotes: data.accessibilityNotes || "",
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    sharedDatabase.upsertLessonPlan(plan);
+    res.json({ ok: true, lessonPlan: plan });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Lesson plan generation failed" });
+  }
+});
+
+app.post("/api/education/lesson-plan/export", (req, res) => {
+  try {
+    const { lessonPlanId } = req.body || {};
+    const all = sharedDatabase.getLessonPlans();
+    const plan = lessonPlanId ? all.find((p: any) => p.id === lessonPlanId) : all[0];
+    if (!plan) return res.status(404).json({ ok: false, error: "Lesson plan not found" });
+    const lines: string[] = [];
+    lines.push(`# ${plan.title}`);
+    lines.push(`\n**Course:** ${plan.courseId || "N/A"} | **Level:** ${plan.academicLevel || "undergraduate"}`);
+    if (plan.objectives?.length) {
+      lines.push("\n## Learning Objectives");
+      plan.objectives.forEach((o: string) => lines.push(`- ${o}`));
+    }
+    if (plan.materials?.length) {
+      lines.push("\n## Materials");
+      plan.materials.forEach((m: string) => lines.push(`- ${m}`));
+    }
+    if (plan.activities?.length) {
+      lines.push("\n## Activities");
+      plan.activities.forEach((a: any) => {
+        const title = typeof a === "string" ? a : a.title || a;
+        const desc = typeof a === "object" ? (a.description ? ` — ${a.description}` : "") : "";
+        const dur = typeof a === "object" && a.duration ? ` (${a.duration})` : "";
+        lines.push(`- **${title}**${desc}${dur}`);
+      });
+    }
+    if (plan.udl?.engagement?.length || plan.udl?.representation?.length || plan.udl?.actionExpression?.length) {
+      lines.push("\n## Universal Design for Learning (UDL)");
+      if (plan.udl.engagement?.length) {
+        lines.push("\n### Multiple Means of Engagement");
+        plan.udl.engagement.forEach((s: string) => lines.push(`- ${s}`));
+      }
+      if (plan.udl.representation?.length) {
+        lines.push("\n### Multiple Means of Representation");
+        plan.udl.representation.forEach((s: string) => lines.push(`- ${s}`));
+      }
+      if (plan.udl.actionExpression?.length) {
+        lines.push("\n### Multiple Means of Action and Expression");
+        plan.udl.actionExpression.forEach((s: string) => lines.push(`- ${s}`));
+      }
+    }
+    if (plan.practiceQuestions?.length) {
+      lines.push("\n## Practice Questions");
+      plan.practiceQuestions.forEach((q: any, i: number) => {
+        const text = typeof q === "string" ? q : q.question || q;
+        lines.push(`${i + 1}. ${text}`);
+      });
+    }
+    if (plan.accessibilityNotes) {
+      lines.push("\n## Accessibility Notes");
+      lines.push(plan.accessibilityNotes);
+    }
+    res.json({ ok: true, markdown: lines.join("\n") });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Export failed" });
+  }
+});
+
 // Choice Boards (Choice Board Studio)
 app.get("/api/academic/choice-boards", (req, res) => {
   try {
@@ -3120,6 +3255,95 @@ app.delete("/api/academic/choice-boards/:id", (req, res) => {
     res.json({ ok: true, deleted: ok });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || "Failed to delete choice board" });
+  }
+});
+
+app.get("/api/academic/choice-boards/:id", (req, res) => {
+  try {
+    const all = sharedDatabase.getChoiceBoards();
+    const board = all.find((b: any) => b.id === req.params.id);
+    if (!board) return res.status(404).json({ ok: false, error: "Choice board not found" });
+    res.json({ ok: true, choiceBoard: board });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get choice board" });
+  }
+});
+
+app.patch("/api/academic/choice-boards/:id", (req, res) => {
+  try {
+    const all = sharedDatabase.getChoiceBoards();
+    const board = all.find((b: any) => b.id === req.params.id);
+    if (!board) return res.status(404).json({ ok: false, error: "Choice board not found" });
+    const updated = { ...board, ...req.body, id: req.params.id, updatedAt: Date.now() };
+    sharedDatabase.upsertChoiceBoard(updated);
+    res.json({ ok: true, choiceBoard: updated });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to update choice board" });
+  }
+});
+
+app.post("/api/education/choice-board/generate", async (req, res) => {
+  try {
+    const { courseId, subject, academicLevel, objectives } = req.body || {};
+    if (!subject) return res.status(400).json({ ok: false, error: "subject is required" });
+    const level = academicLevel || "undergraduate";
+    const objs = Array.isArray(objectives) ? objectives.join(", ") : objectives || "general competency";
+    const APP_OPTIONS = ["YouTube Learning Studio", "Digital Flashcards", "Finals Study Guide", "Essay to Slides", "Scientific Graphing", "Whiteboard", "Sticky Notes", "Student Command Center"];
+    const prompt = `Generate a 9-activity choice board for ${subject} at ${level} level.
+Learning objectives: ${objs}
+Available learning apps: ${APP_OPTIONS.join(", ")}
+Return ONLY valid JSON with this exact structure (exactly 9 activities):
+{
+  "title": "choice board title",
+  "activities": [
+    {
+      "id": "act_1",
+      "title": "activity title",
+      "description": "Brief description of what student does",
+      "objective": "which learning objective this addresses",
+      "difficulty": "beginner",
+      "launchApp": "app name from available list or null",
+      "completed": false
+    }
+  ]
+}
+Difficulty values: "beginner", "intermediate", "advanced"
+Distribute difficulties: 3 beginner, 3 intermediate, 3 advanced.
+Assign launchApp to activities that naturally connect to those apps.`;
+    const raw = await generateWithOllama(prompt, 45000);
+    const data = extractJSON(raw);
+    if (!data) return res.status(500).json({ ok: false, error: "AI did not return valid JSON" });
+    const activities = Array.isArray(data.activities) ? data.activities.slice(0, 9) : [];
+    activities.forEach((a: any, i: number) => { if (!a.id) a.id = `act_${i + 1}`; });
+    const board = {
+      id: `choice_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      courseId: courseId || "CS-304",
+      title: data.title || `${subject} Choice Board`,
+      grid: activities,
+      surveyResponses: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    sharedDatabase.upsertChoiceBoard(board);
+    res.json({ ok: true, choiceBoard: board });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Choice board generation failed" });
+  }
+});
+
+app.patch("/api/academic/choice-boards/:boardId/activities/:activityId/complete", (req, res) => {
+  try {
+    const all = sharedDatabase.getChoiceBoards();
+    const board = all.find((b: any) => b.id === req.params.boardId);
+    if (!board) return res.status(404).json({ ok: false, error: "Choice board not found" });
+    const grid = Array.isArray(board.grid) ? board.grid : [];
+    const idx = grid.findIndex((a: any) => a.id === req.params.activityId);
+    if (idx === -1) return res.status(404).json({ ok: false, error: "Activity not found" });
+    grid[idx] = { ...grid[idx], completed: req.body?.completed !== false, completedAt: Date.now() };
+    sharedDatabase.upsertChoiceBoard({ ...board, grid, updatedAt: Date.now() });
+    res.json({ ok: true, activity: grid[idx] });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to update activity" });
   }
 });
 
