@@ -410,6 +410,13 @@ function recordActivity(
 }
 
 // REST endpoints
+
+// Slate Edition: lightweight liveness probe used by the Slate host runtime
+// (slate/server/services/foundry-host.js) for start/stop/restart/health monitoring.
+app.get("/api/health", (_req, res) => {
+  res.json({ ok: true, app: "FOUNDRY", edition: "slate", time: new Date().toISOString() });
+});
+
 app.get("/api/boards", async (req, res) => {
   try {
     const allBoards = await boardStore.getAllBoards();
