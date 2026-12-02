@@ -6,6 +6,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { SqliteBoardStore } from "./src/server/persistence/SqliteBoardStore";
+import { exportPortableBoard, importPortableBoard } from "./src/server/persistence/PortableBoardPackage";
 import { BoardRecord, BoardStore } from "./src/server/persistence/BoardStore";
 import { reconcileUpdateWithConflict } from "./src/utils/undoManager";
 import { ollamaAdapter, validateOllamaBaseUrl } from "./src/server/ai/OllamaAdapter";
@@ -277,6 +278,9 @@ function getInitialElements(): BoardElement[] {
 
 // Durable SQLite persistence authority & in-memory runtime caches partitioned by boardId
 const boardStore: BoardStore = new SqliteBoardStore();
+// Slate Edition: typed handle for the Wave 1 backup/restore/health surface
+// (methods live on SqliteBoardStore, ported from MORPH).
+const sqliteBoardStore = boardStore as SqliteBoardStore;
 const DEFAULT_BOARD_ID = "default";
 const boardsCache: Map<string, Map<string, BoardElement>> = new Map();
 const revisionsCache: Map<string, Map<string, number>> = new Map();
@@ -505,6 +509,92 @@ app.delete("/api/boards/:id", async (req, res) => {
     res.json({ success: true, fallbackBoardId: DEFAULT_BOARD_ID });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Failed to delete board" });
+  }
+});
+
+// ---------------------------------------------------------------------
+// Wave 1 (MORPH transfer): verified backups, guarded restore, storage
+// health, portable export/import. Routes use literal paths before any
+// future /api/boards/:id GET routes.
+// ---------------------------------------------------------------------
+
+app.get("/api/boards/backup-status", (_req, res) => {
+  try {
+    res.json(sqliteBoardStore.getBackupStatus());
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to read backup status" });
+  }
+});
+
+app.get("/api/boards/health", (_req, res) => {
+  try {
+    res.json(sqliteBoardStore.getStorageHealth());
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to read storage health" });
+  }
+});
+
+app.post("/api/boards/backup", async (req, res) => {
+  try {
+    const reason = typeof req.body?.reason === "string" ? req.body.reason : "manual";
+    const backup = await sqliteBoardStore.createBackup(reason);
+    res.json({ success: true, backup });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Backup failed", code: err?.code || null });
+  }
+});
+
+app.get("/api/boards/backups", (_req, res) => {
+  try {
+    res.json({ backups: sqliteBoardStore.listBackups() });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to list backups" });
+  }
+});
+
+app.post("/api/boards/backups/:backupId/restore", async (req, res) => {
+  try {
+    const status = await sqliteBoardStore.restoreBackup(req.params.backupId);
+    // Drop stale in-memory board state so clients rehydrate from the restored DB.
+    boardsCache.clear();
+    revisionsCache.clear();
+    broadcast({ type: "board:reset", boardId: DEFAULT_BOARD_ID }, undefined, DEFAULT_BOARD_ID);
+    res.json({ success: true, status });
+  } catch (err: any) {
+    const code = err?.code || null;
+    const httpStatus = code === "BACKUP_NOT_FOUND" ? 404 : code === "BACKUP_INCOMPATIBLE" ? 409 : 500;
+    res.status(httpStatus).json({ error: err?.message || "Restore failed", code });
+  }
+});
+
+app.get("/api/boards/:id/export", async (req, res) => {
+  try {
+    const portable = await exportPortableBoard(sqliteBoardStore, req.params.id);
+    const safeTitle = portable.board.title.replace(/[^a-z0-9_-]+/gi, "-").slice(0, 60) || "board";
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${safeTitle}-${portable.board.id}.foundry.json"`
+    );
+    res.json(portable);
+  } catch (err: any) {
+    const httpStatus = err?.code === "BOARD_NOT_FOUND" ? 404 : 500;
+    res.status(httpStatus).json({ error: err?.message || "Export failed", code: err?.code || null });
+  }
+});
+
+app.post("/api/boards/import", async (req, res) => {
+  try {
+    const result = await importPortableBoard(sqliteBoardStore, req.body);
+    res.json({ success: true, ...result });
+  } catch (err: any) {
+    const code = err?.code || null;
+    const httpStatus =
+      code === "PACKAGE_TOO_LARGE" ? 413 :
+      code === "PACKAGE_UNSUPPORTED_VERSION" || code === "PACKAGE_INVALID_STRUCTURE" ||
+      code === "PACKAGE_INVALID_ELEMENT" || code === "PACKAGE_INVALID_ASSET_PATH" ||
+      code === "PACKAGE_PRIVATE_DATA" ? 400 : 500;
+    res.status(httpStatus).json({ error: err?.message || "Import failed", code });
   }
 });
 
@@ -3905,6 +3995,21 @@ setInterval(() => {
 
 async function startServer() {
   await initializePersistence();
+
+  // Wave 1 (MORPH transfer): daily 02:00 verified backups with catch-up.
+  try {
+    sqliteBoardStore.scheduleAutomaticBackups();
+  } catch (err) {
+    console.error("[BoardBackup] Failed to schedule automatic backups:", err);
+  }
+
+  // Slate Edition: stop the store cleanly when the host shuts FOUNDRY down.
+  const shutdown = () => {
+    try { boardStore.close(); } catch { /* best effort */ }
+    process.exit(0);
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
 
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({

@@ -2,6 +2,14 @@
 
 **Status:** AUDIT — no code has been changed in MORPH or FOUNDRY as part of this roadmap.
 **Date:** 2026-12-02
+
+> ## Implementation status
+>
+> **Wave 1 — IMPLEMENTED & VERIFIED (2026-12-02, commit on `slate-edition`).**
+> T1, T2, T3, T4, T5 and the T8 health/backup indicators are complete.
+> Implementation: `src/server/persistence/SqliteBoardStore.ts` (schema v2 migration framework, verified backups via `VACUUM INTO`, retention 14 daily / 8 weekly, integrity checks, guarded restore with pre-restore safety backup, storage health, daily 02:00 scheduler with catch-up), `src/server/persistence/PortableBoardPackage.ts` (export/import with server-side validation; accepts both `foundry-board` and `morph-board` packages), routes in `server.ts` (`/api/boards/backup|backups|backup-status|health|:id/export|import`), and a new "Board Data & Backups" tab in `SettingsModal.tsx`.
+> Verification (17/17 checks passed on isolated scratch installs): v1→v2 migration preserving boards, manual + catch-up backups, restore round trip (delete → restore → board recovered), corrupted-backup rejection (409 `BACKUP_INCOMPATIBLE`, database stays HEALTHY), export→import round trip with new board id, MORPH-package cross-compatibility, credential-key/path-traversal/element-id/version rejections, retention pruning (16 → 14), restart persistence (boards + backup ledger intact), and cross-installation import into a second fresh FOUNDRY install. The production database on port 3210 was migrated live with all boards preserved.
+> T6/T7/T9/T10/T11 remain planned (Waves 2–3). T12/T13 decisions unchanged.
 **Scope:** Compare Slate's MORPH — Infinite Collaborative Canvas (`Slate/apps/collaborative-whiteboard/`, internal id `collaborative-whiteboard`) against FOUNDRY (Slate Edition, `<FOUNDRY_ROOT>`, port 3210) and identify MORPH functionality worth transferring.
 
 ---
@@ -33,7 +41,7 @@ Shared files verified near-identical (no transfer needed): `undoManager.ts` (245
 
 Priority scale: **P1** = transfer first (data safety / core UX), **P2** = second wave (resilience/insight), **P3** = optional/adapt-only.
 
-### T1. Board export (portable `.morph`-style package) — P1
+### T1. Board export (portable package) — P1 — IMPLEMENTED 2026-12-02
 
 - **MORPH implementation:** `GET /api/boards/:id/export` in `Slate/server/services/collaborative-whiteboard-service.js` produces a portable package (board JSON + assets + metadata).
 - **FOUNDRY equivalent:** none. FOUNDRY boards are locked inside its SQLite DB; nothing leaves the app.
@@ -42,7 +50,7 @@ Priority scale: **P1** = transfer first (data safety / core UX), **P2** = second
 - **Transfer method:** copy the route handler into FOUNDRY's Express server (`server.ts`, then rebuild `dist/server.cjs`); adapt the package extension/name to `.foundry` (or keep `.morph` layout for cross-edition import). No Slate-host APIs involved.
 - **Education Challenge support:** students can hand in, back up, and share board work; enables cross-edition transfer of improvements.
 
-### T2. Board import with server-side sanitization — P1
+### T2. Board import with server-side sanitization — P1 — IMPLEMENTED 2026-12-02
 
 - **MORPH implementation:** `POST /api/boards/import` accepts an exported package; the **server** validates and sanitizes all object payloads before persistence.
 - **FOUNDRY equivalent:** none.
@@ -51,7 +59,7 @@ Priority scale: **P1** = transfer first (data safety / core UX), **P2** = second
 - **Transfer method:** port together with T1 (round-trip pair); add FOUNDRY-side size limits and object-schema validation matching its board schema.
 - **Education Challenge support:** teachers can distribute starter boards/templates; students can import shared work.
 
-### T3. Automatic backups (VACUUM INTO) + retention — P1
+### T3. Automatic backups (VACUUM INTO) + retention — P1 — IMPLEMENTED 2026-12-02
 
 - **MORPH implementation:** `/api/boards/backup` (on-demand) + daily 02:00 scheduler with catch-up if the host was down; backups via SQLite `VACUUM INTO` (consistent snapshot, no lock issues with WAL); retention 14 daily / 8 weekly.
 - **FOUNDRY equivalent:** none. FOUNDRY's SQLite DB has no backup path; a corrupted write is unrecoverable.
@@ -60,7 +68,7 @@ Priority scale: **P1** = transfer first (data safety / core UX), **P2** = second
 - **Transfer method:** port `VACUUM INTO` backup + retention into FOUNDRY's server startup path; store backups under `FOUNDRY/data/backups/` (inside FOUNDRY's isolated storage, per the Slate integration contract).
 - **Education Challenge support:** a semester of student work must never be lost; this is the highest-value resilience transfer.
 
-### T4. Backup listing + guarded restore — P1
+### T4. Backup listing + guarded restore — P1 — IMPLEMENTED 2026-12-02
 
 - **MORPH implementation:** `/api/boards/backups` (list) and `/api/boards/backups/:backupId/restore`; restore takes a **safety backup of the current DB first**, then swaps; `integrity_check` before and after.
 - **FOUNDRY equivalent:** none.
@@ -69,7 +77,7 @@ Priority scale: **P1** = transfer first (data safety / core UX), **P2** = second
 - **Transfer method:** port with T3 as one "backup system" unit; expose a minimal "Backups" section in FOUNDRY's existing `SettingsModal`.
 - **Education Challenge support:** recovery from accidental deletion is a common student scenario.
 
-### T5. SQLite WAL + schema versioning with refusal — P1 (enabler for T3/T4)
+### T5. SQLite WAL + schema versioning with refusal — P1 — IMPLEMENTED 2026-12-02
 
 - **MORPH implementation:** WAL journal mode; schema version table; on version mismatch the store **refuses to open and reports the required migration** instead of silently corrupting data.
 - **FOUNDRY equivalent:** `SqliteBoardStore.ts` is line-identical in lineage but FOUNDRY's copy does not exercise WAL/version gating (verified: no integrity/backup/version endpoints exist).
@@ -96,7 +104,7 @@ Priority scale: **P1** = transfer first (data safety / core UX), **P2** = second
 - **Transfer method:** direct port; surface as a context-menu item in FOUNDRY's board list/home view (FOUNDRY's ContextMenu is already ahead of MORPH's, so only the action + API call are added).
 - **Education Challenge support:** "fork my work to try another approach" — iteration-friendly.
 
-### T8. Home dashboard with database health — P2 (adapt, do not clone)
+### T8. Home dashboard with database health — P2 (adapt, do not clone) — indicators IMPLEMENTED 2026-12-02 (Settings "Board Data & Backups" tab)
 
 - **MORPH implementation:** `MorphHomeDashboard.tsx` — saved-board management, recent boards, and a **database health card** (integrity, backup age, size).
 - **FOUNDRY equivalent:** no homepage; FOUNDRY lands directly in the workspace. Health data doesn't exist (until T3/T4).
