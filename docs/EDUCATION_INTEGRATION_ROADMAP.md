@@ -1,0 +1,21 @@
+# EDU-01 — Integration Roadmap
+
+## Phase A — identity and contracts
+
+Inventory application IDs, owners, health probes, data classifications and stable course/project/material IDs. Define request/response schemas and mode negotiation. Acceptance: no duplicate databases or tool registries.
+
+## Phase B — read-only federation
+
+Expose bounded read-only summaries for materials, routines, projects, research and demonstrations through the shared registry. Acceptance: citations/provenance and unavailable-state handling.
+
+## Phase C — teacher workflow proposals
+
+Slate Mode may request FOUNDRY previews through approved `canvas.*` tools. Add teacher-role policy and evaluation records. Acceptance: all mutations require approval and Standalone Mode works with Slate unavailable.
+
+## Phase D — reviewed optional components
+
+Run license, dependency, resource, accessibility and security reviews before adopting any assessed library. Prefer adapters/export formats to bundled competing applications.
+
+## Outstanding Wave 2 performance acceptance
+
+Run real browser fixtures at 100, 500, 1,000 and 5,000 elements; record initial render, heap/memory, pan/zoom responsiveness, selection/drag manipulation and visible-vs-total DOM counts before and after culling. This remains separate from EDU-01 and is not accepted by deterministic culling benchmarks alone.
