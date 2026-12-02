@@ -512,6 +512,17 @@ app.post("/api/education/bridge/request", async (req, res) => {
 
 app.get("/api/education/trace", (_req, res) => res.json({ ok: true, trace: educationTrace }));
 
+// EDU-06: Localhost-only guard for Slate proxy routes.
+// FOUNDRY listens on 0.0.0.0:3210 so we enforce origin on routes that
+// forward requests to Slate services (personal notes, timers).
+const requireLocalhost = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const raw = req.ip || (req.socket as any)?.remoteAddress || "";
+  const ip = raw.replace(/^::ffff:/, "");
+  if (ip === "127.0.0.1" || ip === "::1") return next();
+  return res.status(403).json({ ok: false, error: "Proxy endpoints are localhost-only" });
+};
+app.use(/^\/api\/education\/slate/ as any, requireLocalhost);
+
 // EDU-05D: Slate notes proxy — FOUNDRY exposes Slate's notes service under its
 // own API so the FOUNDRY frontend can read/write Slate sticky notes without the
 // browser needing Slate's URL. Preserves Standalone Mode (no-ops when SLATE_HOST_URL
@@ -2646,6 +2657,193 @@ app.delete("/api/academic/presentations/:id", (req, res) => {
     res.json({ ok: true, deleted: ok });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || "Failed to delete presentation" });
+  }
+});
+
+app.get("/api/academic/presentations/:id", (req, res) => {
+  try {
+    const all = sharedDatabase.getPresentations();
+    const pres = all.find((p: any) => p.id === req.params.id);
+    if (!pres) return res.status(404).json({ ok: false, error: "Presentation not found" });
+    res.json({ ok: true, presentation: pres });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get presentation" });
+  }
+});
+
+app.patch("/api/academic/presentations/:id", (req, res) => {
+  try {
+    const all = sharedDatabase.getPresentations();
+    const existing = all.find((p: any) => p.id === req.params.id);
+    if (!existing) return res.status(404).json({ ok: false, error: "Presentation not found" });
+    const updated = { ...existing, ...req.body, id: existing.id, updatedAt: Date.now() };
+    sharedDatabase.upsertPresentation(updated);
+    res.json({ ok: true, presentation: updated });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to update presentation" });
+  }
+});
+
+// EDU-06: Presentation & Teaching Engine — AI-powered generation routes
+
+// Shared Ollama helper using the FOUNDRY-side ollamaAdapter
+async function generateWithOllama(prompt: string, timeoutMs = 60000): Promise<string> {
+  const settings = aiStore.getOllamaSettings();
+  const baseUrl = settings?.baseUrl || "http://127.0.0.1:11434";
+  const model = settings?.selectedModel || "llama3.2:3b";
+  const result = await ollamaAdapter.generate(baseUrl, { model, prompt }, timeoutMs);
+  return result.response || "";
+}
+
+function extractJSON(text: string): any {
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  try { return JSON.parse(match[0]); } catch { return null; }
+}
+
+// Analyze essay text — returns outline + themes (non-destructive, no DB write)
+app.post("/api/education/presentations/analyze", async (req, res) => {
+  try {
+    const { text, format = "essay-to-slides", subject } = req.body || {};
+    if (!text || typeof text !== "string" || text.trim().length < 50) {
+      return res.status(400).json({ ok: false, error: "text must be at least 50 characters" });
+    }
+    const prompt = format === "teaching-deck"
+      ? `Analyze this educational content about "${subject || "the topic"}". Extract key information and return ONLY valid JSON with these fields: {"subject":"...","academicLevel":"undergraduate","learningObjectives":["..."],"mainTopics":["..."],"estimatedSlides":8}\n\nContent:\n${text.slice(0, 4000)}`
+      : `Analyze this essay. Return ONLY valid JSON: {"thesis":"...","mainArguments":["..."],"keyPoints":["..."],"conclusion":"...","suggestedTitle":"...","estimatedSlides":8}\n\nEssay:\n${text.slice(0, 4000)}`;
+
+    const response = await generateWithOllama(prompt, 45000);
+    const analysis = extractJSON(response) || { raw: response.slice(0, 500) };
+    res.json({ ok: true, analysis, format });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Analysis failed" });
+  }
+});
+
+// Generate full presentation from essay or educational content
+app.post("/api/education/presentations/generate", async (req, res) => {
+  try {
+    const { text, title, courseId, slideCount = 8, template = "academic", format = "essay-to-slides", subject, level } = req.body || {};
+    if (!text || typeof text !== "string" || text.trim().length < 50) {
+      return res.status(400).json({ ok: false, error: "text must be at least 50 characters" });
+    }
+
+    const isTeachingDeck = format === "teaching-deck";
+    const prompt = isTeachingDeck
+      ? `You are an educational content designer. Create a ${slideCount}-slide teaching deck about "${title || subject}" for ${level || "undergraduate"} students.\n\nReturn ONLY valid JSON — no markdown, no explanation:\n{"title":"...","slides":[{"index":0,"type":"title","title":"...","bullets":["..."],"speakerNotes":"...","teacherTip":"..."}]}\n\nTypes: title, objectives, section, content, activity, assessment, summary\n\nContent:\n${text.slice(0, 3000)}`
+      : `You are a presentation designer. Convert this essay into ${slideCount} slides.\n\nReturn ONLY valid JSON — no markdown, no explanation:\n{"title":"...","slides":[{"index":0,"type":"title","title":"...","bullets":["..."],"speakerNotes":"..."}]}\n\nTypes: title, thesis, argument, evidence, analysis, conclusion\n\nEssay:\n${text.slice(0, 3000)}`;
+
+    const response = await generateWithOllama(prompt, 90000);
+    const generated = extractJSON(response) || { slides: [] };
+
+    const rawSlides = Array.isArray(generated.slides) ? generated.slides : [];
+    const slides = rawSlides.map((s: any, i: number) => ({
+      id: `slide_${i}_${Date.now()}`,
+      index: i,
+      type: s.type || "content",
+      title: s.title || `Slide ${i + 1}`,
+      bullets: Array.isArray(s.bullets) ? s.bullets : [],
+      speakerNotes: s.speakerNotes || "",
+      teacherTip: s.teacherTip || "",
+      content: s.content || "",
+    }));
+
+    const pres = {
+      id: `pres_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      courseId: courseId || "CS-304",
+      title: title || generated.title || (isTeachingDeck ? `${subject} Teaching Deck` : "Untitled Presentation"),
+      slides,
+      sourceDocumentId: null,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+
+    sharedDatabase.upsertPresentation(pres);
+    res.json({ ok: true, presentation: pres });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Generation failed" });
+  }
+});
+
+// PPTX export using pptxgenjs (EDU-06)
+app.post("/api/education/presentations/export/pptx", async (req, res) => {
+  try {
+    const { presentationId, presentation: inlinePres } = req.body || {};
+    let pres = inlinePres;
+    if (!pres && presentationId) {
+      const all = sharedDatabase.getPresentations();
+      pres = all.find((p: any) => p.id === presentationId);
+    }
+    if (!pres) return res.status(404).json({ ok: false, error: "Presentation not found" });
+
+    // pptxgenjs is a CJS package loaded at runtime
+    const PptxGenJS = require("pptxgenjs");
+    const pptx = new PptxGenJS();
+    pptx.layout = "LAYOUT_WIDE";
+    pptx.title = pres.title || "Presentation";
+    pptx.subject = pres.title || "Generated by FOUNDRY";
+    pptx.author = "Slate FOUNDRY";
+
+    const slides: any[] = Array.isArray(pres.slides) ? pres.slides : [];
+    for (const s of slides) {
+      const pptxSlide = pptx.addSlide();
+      const isTitle = s.type === "title";
+      // Background
+      pptxSlide.background = { color: isTitle ? "1a2d4a" : "0f1b2d" };
+      // Title text
+      pptxSlide.addText(s.title || "Slide", {
+        x: 0.4, y: isTitle ? 1.8 : 0.3,
+        w: "92%", h: isTitle ? 1.5 : 1.0,
+        fontSize: isTitle ? 36 : 26,
+        bold: true,
+        color: isTitle ? "7dd3fc" : "e2e8f0",
+        align: isTitle ? "center" : "left",
+      });
+      // Bullets
+      const bullets: string[] = Array.isArray(s.bullets) ? s.bullets : [];
+      if (bullets.length > 0) {
+        const bulletObjs = bullets.map((b: string) => ({
+          text: b,
+          options: { bullet: { type: "bullet" }, fontSize: 16, color: "cbd5e1", breakLine: true },
+        }));
+        pptxSlide.addText(bulletObjs, {
+          x: 0.4, y: isTitle ? 3.6 : 1.5,
+          w: "92%", h: isTitle ? 2.4 : 4.2,
+          fontSize: 16, color: "cbd5e1",
+        });
+      }
+      // Speaker notes
+      if (s.speakerNotes) pptxSlide.addNotes(s.speakerNotes);
+    }
+
+    const buffer = await pptx.write({ outputType: "nodebuffer" });
+    const filename = `${(pres.title || "presentation").replace(/[^a-z0-9]/gi, "_")}.pptx`;
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send(buffer);
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "PPTX export failed" });
+  }
+});
+
+// Google Slides export — requires OAuth; returns auth URL when not authorized
+app.post("/api/education/presentations/export/google-slides", async (req, res) => {
+  try {
+    const { presentationId } = req.body || {};
+    // Google Slides export requires OAuth 2.0 flow with slides.readonly scope
+    // The existing Google OAuth in Slate root handles this; FOUNDRY defers to it.
+    const authUrl = process.env.SLATE_HOST_URL
+      ? `${process.env.SLATE_HOST_URL}/auth/google?scope=slides&redirect_foundry=true&presentationId=${encodeURIComponent(presentationId || "")}`
+      : null;
+    res.json({
+      ok: false,
+      requiresAuth: true,
+      message: "Google Slides export requires Google OAuth authorization.",
+      authUrl,
+      instructions: "Complete Google OAuth in Slate, then return to retry the export.",
+    });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message });
   }
 });
 

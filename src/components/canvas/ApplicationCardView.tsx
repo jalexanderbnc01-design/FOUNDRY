@@ -8,8 +8,12 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
+  Download,
   ExternalLink,
+  FileText,
   Layers,
   Lock,
   Maximize2,
@@ -21,6 +25,7 @@ import {
   RotateCcw,
   Sparkles,
   Timer,
+  Upload,
 } from "lucide-react";
 import { BoardElement } from "../../types";
 import { sharedDatabaseClient } from "../../services/data/SharedDatabaseClient";
@@ -65,6 +70,18 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
   // EDU-05D: Slate-sourced productivity data for Student Command Center
   const [slateTimers, setSlateTimers] = useState<any[]>([]);
   const [slateNotes, setSlateNotes] = useState<any[]>([]);
+  // EDU-06: Essay to Slides / Teaching Deck generation state
+  const [essayText, setEssayText] = useState("");
+  const [essayMode, setEssayMode] = useState<"essay-to-slides" | "teaching-deck">("essay-to-slides");
+  const [essaySubject, setEssaySubject] = useState("");
+  const [essayLevel, setEssayLevel] = useState("undergraduate");
+  const [analyzing, setAnalyzing] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+  const [previewSlideIdx, setPreviewSlideIdx] = useState(0);
+  const [showNotes, setShowNotes] = useState(false);
+  const [localPresentation, setLocalPresentation] = useState<any | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   // Subscribe to manager suspension & SharedDatabase updates
   useEffect(() => {
@@ -605,26 +622,232 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
       }
 
       case "essay-to-slides": {
-        const pres = presentations[0];
-        const slides = Array.isArray(pres?.slides) ? pres.slides : [];
+        // EDU-06: Full AI presentation generation engine
+        const activePres = localPresentation || presentations[0];
+        const slides: any[] = Array.isArray(activePres?.slides) ? activePres.slides : [];
+        const currentSlide = slides[previewSlideIdx];
+        const isTeachingDeck = essayMode === "teaching-deck";
+
+        const handleGenerate = async () => {
+          if (!essayText.trim() || essayText.trim().length < 50) {
+            setGenerationError("Please enter at least 50 characters of content.");
+            return;
+          }
+          setGenerating(true);
+          setGenerationError(null);
+          try {
+            const r = await fetch("/api/education/presentations/generate", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                text: essayText,
+                format: essayMode,
+                subject: essaySubject || undefined,
+                level: essayLevel,
+                courseId,
+                slideCount: 8,
+                template: "academic",
+              }),
+            });
+            const d = await r.json();
+            if (d.ok && d.presentation) {
+              setLocalPresentation(d.presentation);
+              setPreviewSlideIdx(0);
+              setPresentations((prev: any[]) => [d.presentation, ...prev.filter((p: any) => p.id !== d.presentation.id)]);
+            } else {
+              setGenerationError(d.error || "Generation failed");
+            }
+          } catch (e: any) {
+            setGenerationError(e?.message || "Network error");
+          } finally {
+            setGenerating(false);
+          }
+        };
+
+        const handleExportPptx = async (presId: string) => {
+          setExporting(true);
+          try {
+            const r = await fetch("/api/education/presentations/export/pptx", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ presentationId: presId }),
+            });
+            if (r.ok) {
+              const blob = await r.blob();
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `${activePres?.title || "presentation"}.pptx`;
+              a.click();
+              URL.revokeObjectURL(url);
+            } else {
+              const d = await r.json();
+              setGenerationError(d.error || "Export failed");
+            }
+          } catch (e: any) {
+            setGenerationError(e?.message || "Export error");
+          } finally {
+            setExporting(false);
+          }
+        };
+
         return (
-          <div className="flex-1 flex flex-col p-3 gap-2 overflow-y-auto text-xs">
-            <div className="text-[11px] font-medium text-cyan-300">
-              {pres?.title || `${courseId} Presentation Deck`} ({slides.length} slides)
+          <div className="flex-1 flex flex-col p-2 gap-2 overflow-y-auto text-xs">
+            {/* Mode switcher */}
+            <div className="flex gap-1">
+              <button
+                onClick={() => setEssayMode("essay-to-slides")}
+                className={`flex-1 py-1 px-2 rounded text-[10px] font-medium transition-colors ${!isTeachingDeck ? "bg-cyan-600 text-white" : "bg-slate-800 text-slate-400 hover:bg-slate-700"}`}
+              >Essay → Slides</button>
+              <button
+                onClick={() => setEssayMode("teaching-deck")}
+                className={`flex-1 py-1 px-2 rounded text-[10px] font-medium transition-colors ${isTeachingDeck ? "bg-indigo-600 text-white" : "bg-slate-800 text-slate-400 hover:bg-slate-700"}`}
+              >Teaching Deck</button>
             </div>
-            {slides.length > 0 ? (
-              <div className="space-y-1.5">
-                {slides.slice(0, 5).map((s: any, i: number) => (
-                  <div key={i} className="p-2 rounded bg-slate-900/85 border border-slate-800">
-                    <div className="text-slate-100 font-medium">
-                      {i + 1}. {s.title || "Slide"}
-                    </div>
+
+            {/* Input section */}
+            {slides.length === 0 || !activePres ? (
+              <div className="flex flex-col gap-1.5">
+                {isTeachingDeck && (
+                  <div className="flex gap-1">
+                    <input
+                      value={essaySubject}
+                      onChange={(e) => setEssaySubject(e.target.value)}
+                      placeholder="Subject (e.g. Computer Architecture)"
+                      className="flex-1 text-[10px] p-1.5 rounded bg-slate-900 border border-slate-700 text-slate-200 placeholder-slate-500"
+                    />
+                    <select
+                      value={essayLevel}
+                      onChange={(e) => setEssayLevel(e.target.value)}
+                      className="text-[10px] p-1 rounded bg-slate-900 border border-slate-700 text-slate-300"
+                    >
+                      <option value="high school">High School</option>
+                      <option value="undergraduate">Undergrad</option>
+                      <option value="graduate">Graduate</option>
+                    </select>
                   </div>
-                ))}
+                )}
+                <textarea
+                  value={essayText}
+                  onChange={(e) => setEssayText(e.target.value)}
+                  placeholder={isTeachingDeck ? "Paste course content, notes, or textbook excerpt..." : "Paste essay or document text here..."}
+                  rows={5}
+                  className="w-full text-[10px] p-2 rounded bg-slate-900 border border-slate-700 text-slate-200 placeholder-slate-500 resize-none"
+                />
+                <div className="flex gap-1">
+                  <label className="flex items-center gap-1 cursor-pointer py-1 px-2 rounded bg-slate-800 text-slate-400 hover:bg-slate-700 text-[10px] transition-colors">
+                    <Upload size={10} />
+                    Import File
+                    <input
+                      type="file"
+                      accept=".txt,.md,.doc,.docx"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const text = await file.text();
+                        setEssayText(text);
+                        if (isTeachingDeck && !essaySubject) setEssaySubject(file.name.replace(/\.[^.]+$/, ""));
+                      }}
+                    />
+                  </label>
+                  <button
+                    onClick={handleGenerate}
+                    disabled={generating || essayText.trim().length < 50}
+                    className="flex-1 flex items-center justify-center gap-1 py-1 px-2 rounded bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-white text-[10px] font-medium transition-colors"
+                  >
+                    <Sparkles size={10} />
+                    {generating ? "Generating..." : isTeachingDeck ? "Create Teaching Deck" : "Generate Slides"}
+                  </button>
+                </div>
+                {generationError && (
+                  <div className="text-[10px] text-red-400 bg-red-900/20 p-1.5 rounded border border-red-800">{generationError}</div>
+                )}
               </div>
             ) : (
-              <div className="text-[11px] text-slate-400 bg-slate-900/60 p-3 rounded border border-dashed border-slate-700">
-                No slide outlines saved yet for {courseId}. Open Essay to Slides to generate or edit slides.
+              /* Presentation preview */
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between">
+                  <div className="text-[11px] font-medium text-cyan-300 truncate max-w-[65%]">{activePres.title}</div>
+                  <div className="flex gap-1">
+                    <button
+                      onClick={() => { setLocalPresentation(null); setEssayText(""); setGenerationError(null); }}
+                      className="text-[9px] py-0.5 px-1.5 rounded bg-slate-800 text-slate-400 hover:bg-slate-700"
+                    >New</button>
+                    <button
+                      onClick={() => handleExportPptx(activePres.id)}
+                      disabled={exporting}
+                      className="flex items-center gap-0.5 text-[9px] py-0.5 px-1.5 rounded bg-slate-700 text-slate-300 hover:bg-slate-600 disabled:opacity-40"
+                      title="Export as PowerPoint"
+                    >
+                      <Download size={9} /> PPTX
+                    </button>
+                  </div>
+                </div>
+
+                {/* Slide preview */}
+                {currentSlide && (
+                  <div className="rounded bg-slate-900 border border-slate-700 p-2.5 min-h-[100px]">
+                    <div className="text-[10px] text-slate-500 mb-1">
+                      Slide {previewSlideIdx + 1}/{slides.length} · {currentSlide.type}
+                    </div>
+                    <div className="text-[12px] font-semibold text-slate-100 mb-1.5">{currentSlide.title}</div>
+                    <ul className="space-y-0.5">
+                      {(currentSlide.bullets || []).slice(0, 4).map((b: string, i: number) => (
+                        <li key={i} className="text-[10px] text-slate-300 flex gap-1">
+                          <span className="text-cyan-500 shrink-0">•</span>
+                          <span className="line-clamp-2">{b}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {showNotes && currentSlide.speakerNotes && (
+                      <div className="mt-2 pt-1.5 border-t border-slate-700 text-[9px] text-amber-300/80 italic">
+                        {currentSlide.speakerNotes}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Navigation + controls */}
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setPreviewSlideIdx((i) => Math.max(0, i - 1))}
+                    disabled={previewSlideIdx === 0}
+                    className="p-1 rounded bg-slate-800 text-slate-400 hover:bg-slate-700 disabled:opacity-30"
+                  ><ChevronLeft size={12} /></button>
+                  <div className="flex-1 flex justify-center gap-0.5 overflow-hidden">
+                    {slides.slice(0, 8).map((_: any, i: number) => (
+                      <button
+                        key={i}
+                        onClick={() => setPreviewSlideIdx(i)}
+                        className={`w-1.5 h-1.5 rounded-full transition-colors ${i === previewSlideIdx ? "bg-cyan-400" : "bg-slate-600 hover:bg-slate-500"}`}
+                      />
+                    ))}
+                  </div>
+                  <button
+                    onClick={() => setPreviewSlideIdx((i) => Math.min(slides.length - 1, i + 1))}
+                    disabled={previewSlideIdx >= slides.length - 1}
+                    className="p-1 rounded bg-slate-800 text-slate-400 hover:bg-slate-700 disabled:opacity-30"
+                  ><ChevronRight size={12} /></button>
+                  <button
+                    onClick={() => setShowNotes((n) => !n)}
+                    className={`p-1 rounded text-[9px] transition-colors ${showNotes ? "bg-amber-700/50 text-amber-300" : "bg-slate-800 text-slate-400 hover:bg-slate-700"}`}
+                    title="Toggle speaker notes"
+                  ><FileText size={10} /></button>
+                </div>
+
+                {/* Outline list */}
+                <div className="space-y-0.5 max-h-[80px] overflow-y-auto">
+                  {slides.map((s: any, i: number) => (
+                    <button
+                      key={i}
+                      onClick={() => setPreviewSlideIdx(i)}
+                      className={`w-full text-left text-[10px] px-1.5 py-0.5 rounded truncate transition-colors ${i === previewSlideIdx ? "bg-cyan-900/40 text-cyan-300" : "text-slate-400 hover:bg-slate-800"}`}
+                    >
+                      {i + 1}. {s.title}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
