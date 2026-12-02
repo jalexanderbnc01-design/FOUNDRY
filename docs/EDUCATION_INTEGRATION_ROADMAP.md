@@ -16,6 +16,8 @@ Slate Mode may request FOUNDRY previews through approved `canvas.*` tools. Add t
 
 **EDU-03 status:** Slate AI now has an explicit Ollama-only Education Teacher Mode using the existing Native Tool Registry and authenticated EDU-02 read bridge. The five operational FOUNDRY reads are grounded before reasoning; no write authority, provider fallback, AXISTRATUM integration, or unverified external application capability was added. Actual runtime evidence is recorded in `EDU_03_SLATE_TEACHER_CONNECTION_RESULTS.md`.
 
+**EDU-04 status:** AXISTRATUM remains unavailable after its implementation audit: no owning application, authenticated API, persistent knowledge store, search service, citation model, or read tool was found. No proposed `axistratum.*` capability was registered. Teacher Mode now prevents explicit AXISTRATUM requests from silently substituting FOUNDRY material or another source. See `EDU_04_AXISTRATUM_CONNECTIVITY_RESULTS.md`.
+
 ## Phase D — reviewed optional components
 
 Run license, dependency, resource, accessibility and security reviews before adopting any assessed library. Prefer adapters/export formats to bundled competing applications.
