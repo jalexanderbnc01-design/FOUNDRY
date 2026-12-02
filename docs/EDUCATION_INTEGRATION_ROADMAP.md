@@ -18,6 +18,8 @@ Slate Mode may request FOUNDRY previews through approved `canvas.*` tools. Add t
 
 **EDU-04 status:** AXISTRATUM remains unavailable after its implementation audit: no owning application, authenticated API, persistent knowledge store, search service, citation model, or read tool was found. No proposed `axistratum.*` capability was registered. Teacher Mode now prevents explicit AXISTRATUM requests from silently substituting FOUNDRY material or another source. See `EDU_04_AXISTRATUM_CONNECTIVITY_RESULTS.md`.
 
+**EDU-05 status:** Slate Regimen and Slate Calendar are connected through the existing Native Tool Registry: bounded reads are operational, while routine activation and study-session proposals stop at approval before any mutation. Teacher Mode can compose those reads with FOUNDRY courses and tasks for Student Command Center requests. Chrono, Sticky Notes, File Browser course materials, and AXISTRATUM remain explicitly unavailable because their owner contracts are unverified; no replacement persistence or synchronization system was added. Challenge #1 remains blocked by the missing Chrono contract. See `EDU_05_EDUCATION_APP_CONNECTION_RESULTS.md`.
+
 ## Phase D — reviewed optional components
 
 Run license, dependency, resource, accessibility and security reviews before adopting any assessed library. Prefer adapters/export formats to bundled competing applications.
