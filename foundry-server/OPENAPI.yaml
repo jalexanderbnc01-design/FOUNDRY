@@ -1,0 +1,1814 @@
+openapi: 3.1.0
+info:
+  title: Foundry Education Server — Stage A-F Release Candidate API Specification
+  version: 1.5.0
+  description: Authoritative REST API specification for Foundry Education Server (Stages A-F: Auth, Institutions, Academic Structure, LMS, Attendance, Learning Resources, Media, Announcements, Calendar, Messaging, Discussions, Notifications, Student Support, Synchronization, Standardized Handshake, Diagnostics, Backup/Recovery, and Foundry 1.1 Student Contract Compatibility).
+servers:
+  - url: http://localhost:4000/api/v1
+    description: Local Development Education Server
+paths:
+  /health:
+    get:
+      summary: Health check and connection handshake
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  status:
+                    type: string
+                  version:
+                    type: string
+                  institution:
+                    type: string
+                  database:
+                    type: string
+  /ready:
+    get:
+      summary: Readiness probe validating database connectivity and migrations
+      responses:
+        '200':
+          description: Service is ready to accept traffic
+        '503':
+          description: Database unavailable or maintenance mode active
+  /system/version:
+    get:
+      summary: Get server version and protocol metadata
+      responses:
+        '200':
+          description: Version metadata
+  /system/capabilities:
+    get:
+      summary: Get truthful server capability descriptors
+      responses:
+        '200':
+          description: Capabilities object
+  /system/handshake:
+    get:
+      summary: Standardized application connection handshake for Admin Portal, Educator Portal, and School Platform
+      parameters:
+        - name: appId
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [foundry-school-platform, foundry-administration-portal, foundry-educator-portal]
+      responses:
+        '200':
+          description: Handshake payload with health, capabilities, endpoints, and optional authenticated permissions
+        '503':
+          description: Server database unavailable
+  /auth/login:
+    post:
+      summary: Authenticate user credentials and issue JWT + refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Login successful
+        '401':
+          description: Invalid credentials
+  /auth/logout:
+    post:
+      summary: Revoke session
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Successfully logged out
+  /auth/refresh:
+    post:
+      summary: Rotate access token using refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - refreshToken
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Token refreshed
+        '401':
+          description: Invalid or expired refresh token
+  /auth/me:
+    get:
+      summary: Get authenticated user identity
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User profile
+  /permissions/me:
+    get:
+      summary: Get granular role permissions for authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Permission list
+  /institutions/me:
+    get:
+      summary: Get institution profile
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Organization record
+  /institution/info:
+    get:
+      summary: Contract alias for institution info
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Institution info
+  /students/me:
+    get:
+      summary: Get student profile (Student or Admin role)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: userId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Student profile record
+        '403':
+          description: Access denied
+  /student/profile:
+    get:
+      summary: Contract alias for student profile
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Student profile record
+  /educators/me:
+    get:
+      summary: Get educator profile (Educator or Admin role)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: userId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Educator profile record
+        '403':
+          description: Access denied
+
+  # Academic Terms & Years (ES-C01)
+  /academic-years:
+    get:
+      summary: List academic years for institution
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of academic years
+    post:
+      summary: Create academic year (Admin only)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Created academic year
+
+  /terms:
+    get:
+      summary: List academic terms
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of academic terms
+    post:
+      summary: Create academic term (Admin only)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Created academic term
+        '400':
+          description: Invalid term parameters
+
+  /terms/active:
+    get:
+      summary: Get active academic term
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Active term details
+
+  /terms/{id}/grading-periods:
+    post:
+      summary: Create grading period within term
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Created grading period
+
+  # Academic Programs (ES-C02)
+  /programs:
+    get:
+      summary: List academic programs
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of programs
+    post:
+      summary: Create academic program
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Created program
+
+  /programs/{id}/students:
+    get:
+      summary: List students enrolled in program
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Enrolled students list
+    post:
+      summary: Associate student with program
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Association created
+
+  # Course Catalog (ES-C03)
+  /courses:
+    get:
+      summary: Search and list courses
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: departmentId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Filtered course catalog
+    post:
+      summary: Create course (Admin only)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Created course
+        '400':
+          description: Duplicate code or invalid data
+
+  /courses/{id}/prerequisites:
+    get:
+      summary: Get course prerequisites
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of prerequisite courses
+    post:
+      summary: Add prerequisite course
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Prerequisite added
+        '400':
+          description: Circular prerequisite rejected
+
+  # Class Sections (ES-C04 & ES-C05)
+  /sections:
+    get:
+      summary: List class sections
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Class sections
+    post:
+      summary: Create class section
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Created section
+        '400':
+          description: Invalid course or term
+
+  /sections/{id}:
+    get:
+      summary: Get section details
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Section details
+        '404':
+          description: Not found
+
+  /sections/{id}/educators:
+    get:
+      summary: List educators assigned to section
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Section instructors
+    post:
+      summary: Assign educator to section (Admin only)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Educator assigned
+        '403':
+          description: Unauthorized
+
+  /sections/{id}/educators/{educatorId}:
+    delete:
+      summary: Remove educator from section
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Educator removed
+
+  /sections/{id}/roster:
+    get:
+      summary: Get authorized class roster (Assigned Educator or Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Class roster with student records
+        '403':
+          description: Forbidden (students cannot access full roster)
+
+  # Student Enrollments (ES-C06)
+  /enrollments:
+    get:
+      summary: List enrollments
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Enrollments list
+    post:
+      summary: Enroll student in section (supports waitlisting)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Enrolled or waitlisted record
+
+  /enrollments/{id}:
+    patch:
+      summary: Update enrollment status (e.g. withdraw, drop)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Updated enrollment record
+
+  # Academic Scheduling (ES-C07)
+  /schedules:
+    get:
+      summary: List class schedules
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Schedule items
+    post:
+      summary: Create schedule meeting
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Schedule meeting created
+
+  /schedules/check-conflicts:
+    post:
+      summary: Detect instructor, room, and student schedule conflicts
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Conflict detection outcome
+
+  # Curriculum Management (ES-C08)
+  /courses/{id}/curriculum:
+    get:
+      summary: List curriculum modules (students receive published only)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Curriculum modules
+    post:
+      summary: Create curriculum module (Educators and Admins)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Curriculum module created
+
+  # Shared Portals & Platform API (ES-C09)
+  /students/me/courses:
+    get:
+      summary: Get student authorized enrolled courses
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of enrolled course sections
+
+  /educators/me/classes:
+    get:
+      summary: Get educator authorized teaching assignments
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of assigned class sections
+
+  /admin/dashboard:
+    get:
+      summary: Get administration dashboard metrics & counts
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Dashboard statistics
+        '403':
+          description: Forbidden for non-admins
+
+  # Stage D: Assignment Manager (ES-D01)
+  /students/me/assignments:
+    get:
+      summary: List published assignments across student's enrolled sections
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Student assignments list
+
+  /students/me/deadlines:
+    get:
+      summary: List upcoming student assignment deadlines (including extensions)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Upcoming deadlines
+
+  /sections/{id}/assignments:
+    get:
+      summary: List assignments for class section (students receive published/open/closed only)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Section assignments
+    post:
+      summary: Create coursework assignment (Educator or Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Assignment created
+        '400':
+          description: Validation error
+        '403':
+          description: Forbidden
+
+  /assignments/{id}:
+    get:
+      summary: Get assignment details (students cannot access draft assignments)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Assignment details
+        '403':
+          description: Draft hidden from student
+        '404':
+          description: Not found
+    patch:
+      summary: Update assignment metadata, dates, or limits
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Updated assignment
+
+  /assignments/{id}/publish:
+    post:
+      summary: Publish assignment
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Assignment published
+
+  /assignments/{id}/close:
+    post:
+      summary: Close assignment to further submissions
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Assignment closed
+
+  /assignments/{id}/reopen:
+    post:
+      summary: Reopen closed or archived assignment
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Assignment reopened
+
+  /assignments/{id}/archive:
+    post:
+      summary: Archive assignment preserving historical submissions
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Assignment archived
+
+  /assignments/{id}/extensions:
+    post:
+      summary: Grant authorized due-date extension for a student
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Extension granted
+
+  /assignments/{id}/statistics:
+    get:
+      summary: Get assignment submission & completion statistics
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Assignment statistics
+
+  # Stage D: Submission Manager (ES-D02)
+  /students/me/submissions:
+    get:
+      summary: List submissions owned by authenticated student
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Student submissions
+
+  /assignments/{id}/submissions:
+    get:
+      summary: List all submissions for assignment (Assigned Educator or Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Assignment submissions
+        '403':
+          description: Unassigned educator or unauthorized role
+    post:
+      summary: Submit assignment attempt (Student only; validates enrollment, limits, file rules)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Submission recorded
+        '400':
+          description: Validation, enrollment, attempt limit, or file safety error
+
+  /submissions/{id}:
+    get:
+      summary: Get submission detail (owner student or educator/admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Submission record
+        '403':
+          description: Access denied
+    patch:
+      summary: Update student's own draft/resubmission-requested submission
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Updated submission
+        '403':
+          description: Ownership check failed
+
+  /submissions/{id}/return:
+    post:
+      summary: Return reviewed submission to student
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Submission returned
+
+  /submissions/{id}/request-revision:
+    post:
+      summary: Request student revision preserving revision history
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Revision requested
+
+  /submissions/{id}/attempts:
+    get:
+      summary: Get submission attempt and revision history
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Attempt history
+
+  # Stage D: Gradebook & Grading System (ES-D03, ES-D04)
+  /students/me/grades:
+    get:
+      summary: List published/corrected/excused grades for student (drafts excluded)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Student official grades
+
+  /students/me/grades/summary:
+    get:
+      summary: Get calculated course grade summaries per enrolled section
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Course grade summaries
+
+  /students/me/grades/projection:
+    post:
+      summary: Calculate unofficial hypothetical "what-if" grade projection (does not persist)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Unofficial projection result
+
+  /sections/{id}/gradebook:
+    get:
+      summary: Get full section gradebook (Assigned Educator or Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Section gradebook
+        '403':
+          description: Forbidden
+
+  /sections/{id}/grades:
+    post:
+      summary: Record draft, published, or excused grade entry
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Grade entry created
+
+  /sections/{id}/grades/publish:
+    post:
+      summary: Bulk publish draft grades for a section
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Published count
+
+  /sections/{id}/grading-categories:
+    get:
+      summary: List weighted grading categories for section
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Grading categories
+    post:
+      summary: Configure grading category weight
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Category created
+
+  /grades/{id}:
+    get:
+      summary: Get grade entry (students cannot see unpublished drafts)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Grade record
+        '403':
+          description: Forbidden
+
+  /grades/{id}/publish:
+    post:
+      summary: Publish an individual draft grade
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Grade published
+
+  /grades/{id}/correct:
+    post:
+      summary: Apply audited correction to a published grade with mandatory reason
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Grade corrected and revision logged
+        '403':
+          description: Forbidden
+
+  /grades/{id}/history:
+    get:
+      summary: Get immutable revision audit history for a grade
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Grade revision history
+
+  # Stage D: Rubric Manager (ES-D05)
+  /rubrics:
+    get:
+      summary: List reusable assessment rubrics
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Rubrics list
+    post:
+      summary: Create assessment rubric
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Rubric created
+
+  /rubrics/{id}:
+    get:
+      summary: Get rubric detail
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Rubric record
+
+  /rubrics/{id}/duplicate:
+    post:
+      summary: Duplicate rubric template
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Duplicated rubric
+
+  /submissions/{id}/rubric-evaluation:
+    get:
+      summary: Get rubric evaluation for submission
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Rubric evaluation
+    post:
+      summary: Evaluate submission using rubric criteria
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Evaluation recorded
+
+  # Stage D: Feedback Manager (ES-D06)
+  /students/me/feedback:
+    get:
+      summary: Get published academic feedback for student (private notes strictly excluded)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Published feedback records
+
+  /submissions/{id}/feedback:
+    get:
+      summary: Get feedback for submission (students receive published non-private items only)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Feedback list
+        '403':
+          description: Ownership check failed
+    post:
+      summary: Add written feedback, revision request, or private educator note
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Feedback created
+
+  /feedback/{id}:
+    patch:
+      summary: Edit feedback record
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Updated feedback
+
+  /feedback/{id}/publish:
+    post:
+      summary: Publish feedback to student (rejected for private notes)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Feedback published
+
+  # Stage D: Assessment Engine & Question Banks (ES-D07)
+  /question-banks:
+    get:
+      summary: List question banks (Educator or Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Question banks
+    post:
+      summary: Create question bank
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Question bank created
+
+  /question-banks/{id}/questions:
+    get:
+      summary: List questions in question bank
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Questions list
+    post:
+      summary: Add question to question bank
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Question added
+
+  /sections/{id}/assessments:
+    get:
+      summary: List assessments in section (students receive published only, answer keys stripped)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Section assessments
+    post:
+      summary: Create quiz, test, or exam assessment
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Assessment created
+
+  /assessments/{id}:
+    get:
+      summary: Get assessment details (answer keys stripped for students)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Assessment record
+
+  /assessments/{id}/publish:
+    post:
+      summary: Publish assessment
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Assessment published
+
+  /assessments/{id}/accommodations:
+    post:
+      summary: Configure student timing/attempt accommodation
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Accommodation saved
+
+  /assessments/{id}/attempts:
+    post:
+      summary: Start timed assessment attempt (server enforces accommodations & attempt limits)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Attempt started
+
+  /assessment-attempts/{id}:
+    get:
+      summary: Get assessment attempt details (hides scores if results unpublished)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Attempt detail
+
+  /assessment-attempts/{id}/submit:
+    post:
+      summary: Submit assessment attempt for deterministic objective auto-scoring
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Attempt scored and submitted
+
+  /assessment-attempts/{id}/grade-subjective:
+    post:
+      summary: Record subjective question score from educator review
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Subjective score applied
+
+  /assessments/{id}/publish-results:
+    post:
+      summary: Publish assessment results to students
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Results published
+
+  # Stage D: Academic Progress (ES-D08)
+  /students/me/progress:
+    get:
+      summary: Get authenticated student's authoritative classroom progress dashboard
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Student progress summary
+
+  /sections/{id}/progress:
+    get:
+      summary: Get educator classroom progress & submission statistics
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Section progress metrics
+
+  /admin/academic-progress:
+    get:
+      summary: Get institution-scoped academic progress statistics (Admin or Auditor)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Institution aggregate progress
+
+  # Stage E: Attendance Manager (ES-E01)
+  /students/me/attendance:
+    get:
+      summary: Get authenticated student's published attendance records
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Student attendance records
+
+  /students/me/attendance/summary:
+    get:
+      summary: Get authenticated student's attendance rate and status counts
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Student attendance summary
+
+  /sections/{id}/attendance:
+    get:
+      summary: List classroom attendance records for a section
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Section attendance list
+    post:
+      summary: Record individual student attendance for a section
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Attendance recorded
+
+  /sections/{id}/attendance/bulk:
+    post:
+      summary: Record bulk classroom attendance entries for a session date
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Bulk attendance recorded
+
+  /attendance/{id}:
+    get:
+      summary: Get individual attendance record (unpublished hidden from students)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Attendance record
+    patch:
+      summary: Correct an attendance record and log revision history
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Attendance corrected
+
+  /attendance/{id}/history:
+    get:
+      summary: Get attendance correction revision history
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Revision history entries
+
+  /admin/attendance/report:
+    get:
+      summary: Get institution-wide aggregate attendance report
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Aggregate attendance report
+
+  # Stage E: Learning Resource Manager (ES-E02)
+  /students/me/materials:
+    get:
+      summary: List published learning materials for enrolled sections
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Authorized student learning resources
+
+  /sections/{id}/materials:
+    get:
+      summary: List learning resources for a class section
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Section learning resources
+    post:
+      summary: Upload or register a learning resource or external OER link
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Learning resource created
+
+  /materials/{id}:
+    get:
+      summary: Get learning resource metadata
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Learning resource record
+    patch:
+      summary: Update learning resource and create new version entry
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Learning resource updated
+
+  /materials/{id}/publish:
+    post:
+      summary: Publish a learning resource
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Resource published
+
+  /materials/{id}/unpublish:
+    post:
+      summary: Revert a learning resource to draft state
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Resource unpublished
+
+  /materials/{id}/archive:
+    post:
+      summary: Archive a learning resource
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Resource archived
+
+  /materials/{id}/versions:
+    get:
+      summary: Get version history for a learning resource
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Resource version history
+
+  /materials/{id}/download:
+    get:
+      summary: Download authorized learning resource file payload
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: File binary stream
+
+  # Stage E: Educational Media Manager (ES-E03)
+  /sections/{id}/media:
+    get:
+      summary: List educational media resources for a section
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Section media resources
+    post:
+      summary: Register educational media with optional transcript, chapters, and WebVTT captions
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Media resource registered
+
+  /media/{id}:
+    get:
+      summary: Get educational media resource metadata
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Media metadata
+
+  /media/{id}/publish:
+    post:
+      summary: Publish an educational media resource
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Media published
+
+  /media/{id}/transcript:
+    get:
+      summary: Get transcript and chapter markers for an educational media resource
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Media transcript
+
+  /media/{id}/captions:
+    get:
+      summary: Get WebVTT/SRT captions for an educational media resource
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Media captions
+
+  # Stage E: Announcement Manager (ES-E04)
+  /announcements:
+    get:
+      summary: List institution announcements (Admin, Educator, or Auditor)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Institution announcements
+    post:
+      summary: Create announcement scoped to institution, department, program, section, or individual
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Announcement created
+
+  /students/me/announcements:
+    get:
+      summary: Get eligible published announcements for authenticated student
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Student announcements
+
+  /sections/{id}/announcements:
+    get:
+      summary: List announcements for a class section
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Section announcements
+
+  /announcements/{id}:
+    get:
+      summary: Get announcement details
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Announcement record
+    patch:
+      summary: Update announcement and append revision history
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Announcement updated
+
+  /announcements/{id}/publish:
+    post:
+      summary: Publish announcement and trigger notifications/sync
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Announcement published
+
+  /announcements/{id}/read:
+    post:
+      summary: Record read and optional acknowledgment timestamp for announcement
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Read receipt saved
+
+  # Stage E: Academic Calendar (ES-E05)
+  /students/me/calendar:
+    get:
+      summary: Get unified student academic calendar with timezone metadata
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Student calendar events
+
+  /educators/me/calendar:
+    get:
+      summary: Get educator academic calendar across assigned sections
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Educator calendar events
+
+  /sections/{id}/calendar:
+    get:
+      summary: Get unified calendar events for a class section
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Section calendar events
+
+  /institutions/me/calendar:
+    get:
+      summary: Get institution academic calendar
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Institution calendar events
+
+  /calendar/events:
+    post:
+      summary: Create manual institutional or section calendar event
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Calendar event created
+
+  /calendar/events/{id}:
+    patch:
+      summary: Update calendar event
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Calendar event updated
+
+  # Stage E: Academic Messaging System (ES-E06)
+  /conversations:
+    get:
+      summary: List conversations where authenticated user is a participant
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User conversations
+    post:
+      summary: Start conversation enforcing tenant isolation and student-to-student policy
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Conversation created
+
+  /conversations/{id}:
+    get:
+      summary: Get conversation metadata (participants only)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Conversation detail
+
+  /conversations/{id}/messages:
+    get:
+      summary: List messages in a conversation (participants only)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Conversation messages
+    post:
+      summary: Send message with optional validated attachments
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Message sent
+
+  /conversations/{id}/read:
+    post:
+      summary: Mark conversation as read for authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Conversation marked read
+
+  /message-attachments/{id}:
+    get:
+      summary: Get message attachment metadata (participants only)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Attachment metadata
+
+  /admin/communication-policy:
+    patch:
+      summary: Update institutional communication policy (e.g. student-to-student messaging)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Policy updated
+
+  # Stage E: Class Discussion Manager (ES-E07)
+  /sections/{id}/discussions:
+    get:
+      summary: List discussion topics for a section
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Discussion topics
+    post:
+      summary: Create discussion topic in a section
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Discussion topic created
+
+  /discussions/{id}:
+    get:
+      summary: Get discussion topic and threaded posts
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Topic and posts
+    patch:
+      summary: Update discussion topic status (open/locked/archived) or pin state
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Discussion topic updated
+
+  /discussions/{id}/posts:
+    get:
+      summary: List posts for a discussion topic
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Discussion posts
+    post:
+      summary: Post root reply or threaded reply to an open discussion topic
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Post created
+
+  /discussion-posts/{id}/moderate:
+    post:
+      summary: Moderate a discussion post with explicit audit reason
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Post moderated
+
+  # Stage E: Notification Engine (ES-E08)
+  /notifications:
+    get:
+      summary: List notifications for authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User notifications
+
+  /notifications/preferences:
+    get:
+      summary: Get user notification preferences
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Notification preferences
+    patch:
+      summary: Update user notification preferences (categories, channels, quiet hours)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Preferences updated
+
+  /notifications/{id}/read:
+    post:
+      summary: Mark notification as read
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Notification marked read
+
+  /notifications/{id}/delivery:
+    get:
+      summary: Get truthful channel delivery attempt logs for a notification
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Delivery attempt history
+
+  /notifications/dispatch:
+    post:
+      summary: Dispatch notification (blocks draft grades and private notes)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Notification dispatched
+
+  # Stage E: Student Support Services (ES-E09)
+  /support/services:
+    get:
+      summary: List institutional student support services directory
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Support services list
+    post:
+      summary: Create student support service (Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Support service created
+
+  /support/services/{id}/providers:
+    get:
+      summary: List providers for a support service
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Service providers
+    post:
+      summary: Register a provider for a support service (Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Provider added
+
+  /students/me/appointments:
+    get:
+      summary: List authenticated student's support appointments (private provider notes stripped)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Student appointments
+
+  /support/appointments:
+    post:
+      summary: Request a support appointment with provider overlap conflict detection
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Appointment requested
+
+  /support/appointments/{id}:
+    get:
+      summary: Get support appointment details (restricted for sensitive counseling/accessibility records)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Appointment detail
+
+  /support/appointments/{id}/confirm:
+    post:
+      summary: Confirm support appointment
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Appointment confirmed
+
+  /support/appointments/{id}/cancel:
+    post:
+      summary: Cancel support appointment
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Appointment cancelled
+
+  /support/appointments/{id}/reschedule:
+    post:
+      summary: Reschedule support appointment with conflict detection
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Appointment rescheduled
+
+  # Stage E: Academic Synchronization Service (ES-E10)
+  /sync:
+    get:
+      summary: Pull incremental access-scoped synchronization deltas by cursor
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Incremental sync events and revoked sections
+
+  /sync/ack:
+    post:
+      summary: Acknowledge device synchronization cursor
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Cursor acknowledged
+
+  /sync/workspace-push:
+    post:
+      summary: Blocked endpoint enforcing separation between personal client workspaces and authoritative records
+      security:
+        - BearerAuth: []
+      responses:
+        '403':
+          description: Personal workspace auto-sync prohibited
+
+  /sync/diagnostics:
+    get:
+      summary: Get synchronization cursor diagnostics (Admin or Auditor)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Sync diagnostics summary
+
+  /sync/delta:
+    get:
+      summary: Foundry 1.1 compatibility alias for incremental synchronization pull
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Incremental sync events and compatibility timestamp
+
+  # Foundry 1.1 Student API Contract Compatibility Aliases (ES-F03)
+  /grades:
+    get:
+      summary: Foundry 1.1 compatibility alias returning published grades for authenticated student
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Published student grades
+  /assignments:
+    get:
+      summary: Foundry 1.1 compatibility alias returning published assignments for authenticated student
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Student assignments
+  /attendance:
+    get:
+      summary: Foundry 1.1 compatibility alias returning attendance records for authenticated student
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Student attendance records
+  /feedback:
+    get:
+      summary: Foundry 1.1 compatibility alias returning published academic feedback for authenticated student
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Student academic feedback
+  /materials:
+    get:
+      summary: Foundry 1.1 compatibility alias returning published learning materials for authenticated student
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Student learning materials
+
+  # Stage F: System Intelligence, Diagnostics, Backup & Recovery, and Demo Reset (ES-F07, ES-F09, ES-F10)
+  /admin/diagnostics:
+    get:
+      summary: Full system diagnostics, telemetry, database stats, sync health, and upload storage metrics (Admin or Auditor)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Diagnostics snapshot
+        '403':
+          description: Forbidden for non-admin/non-auditor roles
+  /admin/database/integrity-check:
+    post:
+      summary: Run SQLite PRAGMA integrity_check and foreign_key_check (Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Integrity check report
+  /admin/database/optimize:
+    post:
+      summary: Run ANALYZE and PRAGMA optimize index maintenance (Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Optimization report
+  /admin/database/capacity:
+    get:
+      summary: Inspect table counts, database/upload disk footprint, and archive policy guidance (Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Database capacity report
+  /admin/database/backups:
+    get:
+      summary: List verified database + uploads backup bundles (Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Backup bundle list
+    post:
+      summary: Create consistent VACUUM INTO + uploads backup bundle with SHA-256 manifest (Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Backup bundle manifest
+  /admin/database/backups/{id}/verify:
+    post:
+      summary: Verify SHA-256 checksums of a backup bundle (Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Verification report
+  /admin/database/backups/{id}/verify-restore:
+    post:
+      summary: Test restoring backup bundle into an isolated temporary SQLite database and verify integrity (Admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Isolated restore verification report
+  /admin/demo/reset:
+    post:
+      summary: Deterministically reset synthetic demonstration institution dataset (disabled in production mode)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Demo dataset reset complete
+        '403':
+          description: Disabled in production mode
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+

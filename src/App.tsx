@@ -32,7 +32,15 @@ import { StatusBar } from "./components/StatusBar";
 import { BoardSearchModal } from "./components/BoardSearchModal";
 import { ExportModal } from "./components/ExportModal";
 import { SettingsModal, SettingsTab } from "./components/SettingsModal";
+import { GoogleConfirmModal } from "./components/GoogleConfirmModal";
+import { AccountLoginPanel } from "./components/AccountLoginPanel";
+import { StickyNotesPanel } from "./components/StickyNotesPanel";
+import { YouTubeLearningStudio } from "./components/YouTubeLearningStudio";
+import { AIApprovalModal } from "./components/AIApprovalModal";
+import { googleOAuthManager, GoogleAccountState } from "./services/google/GoogleOAuthManager";
 import { mountEducationController } from "./services/educationController";
+import { mountResearchController } from "./services/researchController";
+import { studioManager } from "./services/studios/StudioManager";
 import { educationControllerAdapter } from "./services/educationControllerAdapter";
 import { windowManager } from "./services/WindowManager";
 import { communicationBridge } from "./services/CommunicationBridge";
@@ -43,6 +51,8 @@ import { eventBus, FOUNDRY_EVENTS } from "./services/EventBus";
 import { foundryAIService } from "./services/ai/FoundryAIService";
 import { aiContextManager } from "./services/ai/AIContextManager";
 import { aiToolRegistry } from "./services/ai/AIToolRegistry";
+import { canvasIntelligenceService } from "./services/canvas/CanvasIntelligenceService";
+import { sharedDatabaseClient } from "./services/data/SharedDatabaseClient";
 import { FOUNDRY_Z_LAYERS, THEME } from "./theme";
 import { computeSelectionBounds, generateId } from "./utils/canvasMath";
 import {
@@ -78,6 +88,7 @@ export default function App() {
     activityHistory,
     conflictNotice,
     clearConflictNotice,
+    executeOperation,
     recordCustomOperation,
     peerLaserPoints,
     activeReactions,
@@ -143,9 +154,67 @@ export default function App() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>("general");
+  const [isAppMenuOpen, setIsAppMenuOpen] = useState(true);
+  const [googleState, setGoogleState] = useState<GoogleAccountState>(() =>
+    googleOAuthManager.getState()
+  );
+  const [accountPanelState, setAccountPanelState] = useState<"auto" | "open" | "dismissed">("auto");
+  const [authCheckFallback, setAuthCheckFallback] = useState(false);
   const [isPropertiesPanelOpen, setIsPropertiesPanelOpen] = useState(false);
   const [followingUserId, setFollowingUserId] = useState<string | null>(null);
   const [showPeerCursors, setShowPeerCursors] = useState(true);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAuthCheckFallback(true), 400);
+    let wasAuthenticated = googleOAuthManager.getState().accountAuthenticated;
+    const unsub = googleOAuthManager.subscribe((nextState) => {
+      setGoogleState(nextState);
+      if (nextState.accountAuthenticated && !wasAuthenticated) {
+        setAccountPanelState("dismissed");
+      } else if (!nextState.accountAuthenticated && wasAuthenticated) {
+        setAccountPanelState("auto");
+      }
+      wasAuthenticated = nextState.accountAuthenticated;
+    });
+    return () => {
+      window.clearTimeout(timer);
+      unsub();
+    };
+  }, []);
+
+  const isAuthReady = googleState.authInitialized || authCheckFallback;
+  const isAccountPanelOpen =
+    !showSettingsModal &&
+    (accountPanelState === "open" ||
+      (accountPanelState === "auto" && isAuthReady && !googleState.accountAuthenticated));
+
+  const effectiveCurrentUser = useMemo(() => {
+    if (googleState.accountAuthenticated) {
+      const displayName =
+        googleState.displayName ||
+        (googleState.email ? googleState.email.split("@")[0] : "") ||
+        currentUser.name;
+      return {
+        ...currentUser,
+        name: displayName,
+        email: googleState.email || undefined,
+        photoUrl: googleState.photoUrl || null,
+      };
+    }
+    return {
+      id: currentUser.id,
+      name: "Guest",
+      color: currentUser.color,
+      email: "Not signed in",
+      photoUrl: null,
+    };
+  }, [
+    currentUser,
+    googleState.accountAuthenticated,
+    googleState.displayName,
+    googleState.email,
+    googleState.photoUrl,
+  ]);
 
   // Canvas View & Interaction Settings
   const [gridEnabled, setGridEnabled] = useState(true);
@@ -199,9 +268,15 @@ export default function App() {
     elements,
     selectedIds,
     viewport,
+    viewMode,
     isDarkMode,
     createElement,
     updateElement,
+    batchUpdateElements,
+    deleteElements,
+    executeOperation,
+    undo,
+    redo,
     setViewport,
     setSelectedIds,
   });
@@ -212,23 +287,61 @@ export default function App() {
     elements,
     selectedIds,
     viewport,
+    viewMode,
     isDarkMode,
     createElement,
     updateElement,
+    batchUpdateElements,
+    deleteElements,
+    executeOperation,
+    undo,
+    redo,
     setViewport,
     setSelectedIds,
   };
 
   useEffect(() => {
     const settings = settingsManager.getSettings();
-    const ctrl = mountEducationController({
+    let ctrl = mountEducationController({
       zIndex: FOUNDRY_Z_LAYERS.floatingWorkspaceMin,
       topInset: 48,
       companionGap: settings.windowManagement.companionGap,
     });
     setEduController(ctrl);
 
-    const unbindAdapter = educationControllerAdapter.bind(ctrl);
+    let unbindAdapter = educationControllerAdapter.bind(ctrl);
+    let researchCtrl: any = null;
+
+    const unsubStudio = studioManager.subscribe(() => {
+      const studio = studioManager.getCurrentStudio();
+      if (studio.id === "research-studio") {
+        if (ctrl) {
+          unbindAdapter();
+          ctrl.destroy?.();
+          ctrl = null;
+          setEduController(null);
+        }
+        if (!researchCtrl) {
+          researchCtrl = mountResearchController({
+            zIndex: FOUNDRY_Z_LAYERS.floatingWorkspaceMin,
+          });
+        }
+      } else {
+        if (researchCtrl) {
+          researchCtrl.destroy?.();
+          researchCtrl = null;
+        }
+        if (!ctrl) {
+          ctrl = mountEducationController({
+            zIndex: FOUNDRY_Z_LAYERS.floatingWorkspaceMin,
+            topInset: 48,
+            companionGap: settings.windowManagement.companionGap,
+          });
+          setEduController(ctrl);
+          unbindAdapter = educationControllerAdapter.bind(ctrl);
+        }
+      }
+    });
 
     let eduToken: string | null = null;
     let eduWindow: Window | null = null;
@@ -276,6 +389,8 @@ export default function App() {
     syncControllerFrame();
     syncAIFrame();
 
+    void sharedDatabaseClient.init();
+
     const onFrameHandshakeReady = (event: MessageEvent) => {
       const data = event.data;
       if (!data || typeof data !== "object") return;
@@ -289,9 +404,61 @@ export default function App() {
         if (frame?.contentWindow && event.source === frame.contentWindow) {
           syncControllerFrame();
         }
+      } else if (data.type === "foundry:sim-changed") {
+        void sharedDatabaseClient.fetchSimulationState(data.courseId, true);
+        void sharedDatabaseClient.fetchDocuments();
+      } else if (data.type === "foundry:sticky-notes-action") {
+        const frame = ctrl.getFrame?.();
+        if (
+          (event.origin === window.location.origin || event.origin === "null") &&
+          frame?.contentWindow &&
+          event.source === frame.contentWindow
+        ) {
+          if (data.action === "open") windowManager.open("sticky-notes");
+          else if (data.action === "close") windowManager.close("sticky-notes");
+          else if (data.action === "minimize") windowManager.minimize("sticky-notes");
+          else if (data.action === "restore") windowManager.restore("sticky-notes");
+        }
+      } else if (data.type === "foundry:youtube-studio-action") {
+        const frame = ctrl.getFrame?.();
+        if (
+          (event.origin === window.location.origin || event.origin === "null") &&
+          frame?.contentWindow &&
+          event.source === frame.contentWindow
+        ) {
+          if (data.action === "open") windowManager.open("youtube-learning-studio");
+          else if (data.action === "close") windowManager.close("youtube-learning-studio");
+          else if (data.action === "minimize") windowManager.minimize("youtube-learning-studio");
+          else if (data.action === "restore") windowManager.restore("youtube-learning-studio");
+        }
       }
     };
     window.addEventListener("message", onFrameHandshakeReady);
+
+    const onYouTubeInsertWhiteboard = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (!detail || !detail.content) return;
+      const vp = liveHostStateRef.current.viewport;
+      const cx = Math.round((window.innerWidth / 2 - vp.x) / vp.zoom);
+      const cy = Math.round((window.innerHeight / 2 - vp.y) / vp.zoom);
+      const els = liveHostStateRef.current.elements;
+      const nextZ = (els.length > 0 ? Math.max(...els.map((e) => e.zIndex || 0)) : 0) + 1;
+      const noteEl: BoardElement = {
+        id: generateId("note"),
+        type: "sticky",
+        x: cx - 135,
+        y: cy - 105,
+        width: 270,
+        height: 210,
+        content: String(detail.content),
+        color: "#b4e4f8",
+        zIndex: nextZ,
+        authorName: "YouTube Learning Studio",
+      };
+      liveHostStateRef.current.createElement(noteEl);
+      liveHostStateRef.current.setSelectedIds([noteEl.id]);
+    };
+    window.addEventListener("foundry:youtube-insert-whiteboard", onYouTubeInsertWhiteboard);
 
     communicationBridge.setHostCanvasProvider({
       getWorkspaceInfo: () => ({
@@ -496,6 +663,42 @@ export default function App() {
       },
     });
 
+    canvasIntelligenceService.setAdapter({
+      getBoardId: () => liveHostStateRef.current.boardId,
+      getBoardName: () => liveHostStateRef.current.boardTitle,
+      getConnectionStatus: () => liveHostStateRef.current.connectionStatus,
+      getPerspectiveMode: () =>
+        liveHostStateRef.current.viewMode === "soft-3d" || liveHostStateRef.current.viewMode === "deep-3d"
+          ? "3d"
+          : "2d",
+      getElements: () => liveHostStateRef.current.elements,
+      getSelectedIds: () => liveHostStateRef.current.selectedIds,
+      setSelectedIds: (ids) => liveHostStateRef.current.setSelectedIds(ids),
+      getViewport: () => ({ ...liveHostStateRef.current.viewport }),
+      setViewport: (vp) => liveHostStateRef.current.setViewport(vp),
+      getContainerSize: () => ({ width: window.innerWidth, height: window.innerHeight }),
+      createElement: (el) => liveHostStateRef.current.createElement(el),
+      updateElement: (id, partial, rec) => liveHostStateRef.current.updateElement(id, partial, rec),
+      batchUpdateElements: (updated, rec) => liveHostStateRef.current.batchUpdateElements(updated, rec),
+      deleteElements: (ids) => liveHostStateRef.current.deleteElements(ids),
+      commitOperation: (op) => liveHostStateRef.current.executeOperation(op),
+      undo: () => liveHostStateRef.current.undo(),
+      redo: () => liveHostStateRef.current.redo(),
+      openAppCard: (appId) => {
+        educationControllerAdapter.openApp(appId);
+      },
+      openSourceDocument: () => {
+        educationControllerAdapter.openApp("knowledge-base");
+      },
+      askAIForSelection: (prompt, scope) => {
+        if (scope) {
+          canvasIntelligenceService.setActiveScope(scope);
+        }
+        educationControllerAdapter.openApp("education-ai");
+        void foundryAIService.sendMessage({ text: prompt });
+      },
+    });
+
     foundryAIService.setOpenSettingsCallback((tab) => {
       setSettingsInitialTab((tab as SettingsTab) || "ollama");
       setShowSettingsModal(true);
@@ -534,8 +737,10 @@ export default function App() {
 
     return () => {
       window.removeEventListener("message", onFrameHandshakeReady);
+      window.removeEventListener("foundry:youtube-insert-whiteboard", onYouTubeInsertWhiteboard);
       offControllerReady();
       foundryAIService.setOpenSettingsCallback(null);
+      canvasIntelligenceService.setAdapter(null);
       aiToolRegistry.setCanvasHandler(null);
       aiContextManager.setHostProvider(null);
       communicationBridge.unregisterFrameSource("education-ai");
@@ -543,9 +748,13 @@ export default function App() {
       detachTransport();
       communicationBridge.destroy();
       unbindAdapter();
+      unsubStudio();
       windowManager.destroy();
       try {
-        ctrl.destroy();
+        ctrl?.destroy?.();
+      } catch {}
+      try {
+        researchCtrl?.destroy?.();
       } catch {}
     };
   }, []);
@@ -1526,8 +1735,12 @@ export default function App() {
           onUndo={undo}
           onRedo={redo}
           activeUsers={activeUsers}
-          currentUser={currentUser}
+          currentUser={effectiveCurrentUser}
           onJumpToUser={handleJumpToUser}
+          isAppMenuOpen={isAppMenuOpen}
+          onAppMenuOpenChange={setIsAppMenuOpen}
+          onOpenAccount={() => setAccountPanelState("open")}
+          preventDrawerOutsideClose={isAccountPanelOpen}
           connectionStatus={connectionStatus}
           onExportPng={handleExportPng}
           onExportJson={handleExportJson}
@@ -1791,6 +2004,7 @@ export default function App() {
 
       {/* Infinite Canvas Engine */}
       <Canvas
+        boardId={boardId}
         elements={elements}
         viewport={viewport}
         setViewport={setViewport}
@@ -2024,6 +2238,31 @@ export default function App() {
         isOpen={showSettingsModal}
         onClose={() => setShowSettingsModal(false)}
         initialTab={settingsInitialTab}
+      />
+
+      {/* Explicit Confirmation Modal for Mutating Google Workspace Operations */}
+      <GoogleConfirmModal />
+
+      {/* AI Tool Execution Approval Modal */}
+      <AIApprovalModal isDarkMode={isDarkMode} />
+
+      {/* Detached Workspace Sticky Notes Studio Panel */}
+      <StickyNotesPanel />
+
+      {/* Detached Workspace YouTube Learning Studio Module */}
+      <YouTubeLearningStudio />
+
+      {/* Integrated Foundry Account Login & Management Panel */}
+      <AccountLoginPanel
+        isOpen={isAccountPanelOpen}
+        isDrawerOpen={isAppMenuOpen && !isCleanBoardMode}
+        googleState={googleState}
+        onClose={() => setAccountPanelState("dismissed")}
+        onOpenWorkspaceSettings={() => {
+          setIsAppMenuOpen(false);
+          setSettingsInitialTab("google");
+          setShowSettingsModal(true);
+        }}
       />
     </div>
   );

@@ -29,8 +29,10 @@ interface ContextMenuProps {
   isOpen: boolean;
   position: { x: number; y: number };
   targetElement: BoardElement | null;
-  selectedElements: BoardElement[];
-  hasClipboard: boolean;
+  selectedElements?: BoardElement[];
+  selectedIds?: string[];
+  elements?: BoardElement[];
+  hasClipboard?: boolean;
   onClose: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -42,16 +44,21 @@ interface ContextMenuProps {
   onBringToFront: () => void;
   onSendToBack: () => void;
   onConvertToVector?: (id: string) => void;
+  onConvertToPath?: (id: string) => void;
   onEditNodes?: (id: string) => void;
-  onRasterize?: () => void;
+  onRasterize?: (elements?: BoardElement[]) => void;
+  onCopy?: () => void;
   onPaste: () => void;
-  onCreateSticky: () => void;
-  onCreateShape: () => void;
-  onCreateFrame: () => void;
-  onCreateHtmlCard: () => void;
-  onZoomFit: () => void;
-  onResetZoom: () => void;
-  onToggleCleanBoard: () => void;
+  onCreateSticky?: () => void;
+  onCreateShape?: () => void;
+  onCreateFrame?: () => void;
+  onCreateHtmlCard?: () => void;
+  onZoomFit?: () => void;
+  onResetZoom?: () => void;
+  onToggleCleanBoard?: () => void;
+  onAskAI?: (prompt: string) => void;
+  onOrganizeSelection?: () => void;
+  onSuggestConnections?: () => void;
   isDarkMode?: boolean;
 }
 
@@ -59,8 +66,10 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   isOpen,
   position,
   targetElement,
-  selectedElements,
-  hasClipboard,
+  selectedElements: propSelectedElements,
+  selectedIds = [],
+  elements = [],
+  hasClipboard = true,
   onClose,
   onDuplicate,
   onDelete,
@@ -72,8 +81,10 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   onBringToFront,
   onSendToBack,
   onConvertToVector,
+  onConvertToPath,
   onEditNodes,
   onRasterize,
+  onCopy,
   onPaste,
   onCreateSticky,
   onCreateShape,
@@ -82,8 +93,15 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   onZoomFit,
   onResetZoom,
   onToggleCleanBoard,
+  onAskAI,
+  onOrganizeSelection,
+  onSuggestConnections,
   isDarkMode = false,
 }) => {
+  const [askAiExpanded, setAskAiExpanded] = React.useState(false);
+  const selectedElements =
+    propSelectedElements ||
+    elements.filter((el) => selectedIds.includes(el.id));
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -145,7 +163,83 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     >
       {isElementMenu ? (
         <>
+          {/* Stage 5: Ask AI Context Actions */}
+          {onAskAI && (
+            <>
+              <button
+                onClick={() => setAskAiExpanded((v) => !v)}
+                className={`${itemClass} font-semibold text-sky-400`}
+              >
+                <div className="flex items-center gap-2">
+                  <Sparkles size={14} className="text-sky-400" />
+                  <span>Ask AI</span>
+                </div>
+                <span className="text-[10px] opacity-75">{askAiExpanded ? "▾" : "▸"}</span>
+              </button>
+              {askAiExpanded && (
+                <div className="pl-2 pr-1 py-1 space-y-0.5 max-h-48 overflow-y-auto border-l border-sky-500/30 ml-2 mb-1">
+                  {[
+                    { label: "Explain", prompt: "Explain the selected canvas object(s) clearly." },
+                    { label: "Summarize", prompt: "Summarize the selected canvas object(s) concisely." },
+                    { label: "Improve", prompt: "Suggest clear improvements for the selected object(s)." },
+                    { label: "Find related", prompt: "Find related objects, notes, or course sources for this selection." },
+                    ...(selectedElements.length > 1 || targetElement?.type === "frame"
+                      ? [{ label: "Organize", prompt: "__ORGANIZE__" }]
+                      : []),
+                    ...(targetElement?.type === "sticky" ||
+                    targetElement?.type === "text" ||
+                    targetElement?.type === "document-card" ||
+                    targetElement?.type === "frame"
+                      ? [
+                          { label: "Generate flashcards", prompt: "Generate study flashcards from the selected canvas content." },
+                          { label: "Generate study guide", prompt: "Generate a structured study guide note from the selected canvas content." },
+                          { label: "Create presentation", prompt: "Create a structured presentation slide outline from the selected content." },
+                        ]
+                      : []),
+                    { label: "Connect objects", prompt: "__CONNECT__" },
+                    { label: "Inspect structure", prompt: "Inspect the spatial and semantic structure of this selection." },
+                    { label: "Create similar", prompt: "Create a complementary similar object next to the selected object." },
+                  ].map((act) => (
+                    <button
+                      key={act.label}
+                      onClick={() => {
+                        if (act.prompt === "__ORGANIZE__") {
+                          onOrganizeSelection?.();
+                        } else if (act.prompt === "__CONNECT__") {
+                          onSuggestConnections?.();
+                        } else {
+                          onAskAI(act.prompt);
+                        }
+                        setAskAiExpanded(false);
+                        onClose();
+                      }}
+                      className={itemClass}
+                    >
+                      <span>{act.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className={`my-1 h-px ${isDarkMode ? "bg-[#39433F]" : "bg-[#C7AE82]/40"}`} />
+            </>
+          )}
+
           {/* Element Actions */}
+          {onCopy && (
+            <button
+              onClick={() => {
+                onCopy();
+                onClose();
+              }}
+              className={itemClass}
+            >
+              <div className="flex items-center gap-2">
+                <Copy size={14} className="text-[#557C7B]" />
+                <span>Copy</span>
+              </div>
+              <kbd className={kbdClass}>⌘C</kbd>
+            </button>
+          )}
           <button
             onClick={() => {
               onDuplicate();
@@ -267,24 +361,24 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             <kbd className={kbdClass}>⇧⌘[</kbd>
           </button>
 
-          {/* Type-Specific Converters */}
-          {(targetElement?.type === "freehand" || targetElement?.type === "shape") && onConvertToVector && (
-            <>
-              <div className={`my-1 h-px ${isDarkMode ? "bg-[#39433F]" : "bg-[#C7AE82]/40"}`} />
-              <button
-                onClick={() => {
-                  onConvertToVector(targetElement.id);
-                  onClose();
-                }}
-                className={itemClass}
-              >
-                <div className="flex items-center gap-2">
-                  <PenTool size={14} className="text-[#7E9B78]" />
-                  <span>Convert to Vector Path</span>
-                </div>
-              </button>
-            </>
-          )}
+          {(targetElement?.type === "freehand" || targetElement?.type === "shape") &&
+            (onConvertToVector || onConvertToPath) && (
+              <>
+                <div className={`my-1 h-px ${isDarkMode ? "bg-[#39433F]" : "bg-[#C7AE82]/40"}`} />
+                <button
+                  onClick={() => {
+                    (onConvertToVector || onConvertToPath)?.(targetElement.id);
+                    onClose();
+                  }}
+                  className={itemClass}
+                >
+                  <div className="flex items-center gap-2">
+                    <PenTool size={14} className="text-[#7E9B78]" />
+                    <span>Convert to Vector Path</span>
+                  </div>
+                </button>
+              </>
+            )}
 
           {targetElement?.type === "vectorPath" && onEditNodes && (
             <>
@@ -308,7 +402,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           {onRasterize && (
             <button
               onClick={() => {
-                onRasterize();
+                onRasterize(selectedElements);
                 onClose();
               }}
               className={itemClass}
@@ -359,7 +453,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 
           <button
             onClick={() => {
-              onCreateSticky();
+              onCreateSticky?.();
               onClose();
             }}
             className={itemClass}
@@ -373,7 +467,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 
           <button
             onClick={() => {
-              onCreateShape();
+              onCreateShape?.();
               onClose();
             }}
             className={itemClass}
@@ -387,7 +481,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 
           <button
             onClick={() => {
-              onCreateFrame();
+              onCreateFrame?.();
               onClose();
             }}
             className={itemClass}
@@ -401,7 +495,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 
           <button
             onClick={() => {
-              onCreateHtmlCard();
+              onCreateHtmlCard?.();
               onClose();
             }}
             className={itemClass}
@@ -416,7 +510,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 
           <button
             onClick={() => {
-              onZoomFit();
+              onZoomFit?.();
               onClose();
             }}
             className={itemClass}
@@ -430,7 +524,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 
           <button
             onClick={() => {
-              onResetZoom();
+              onResetZoom?.();
               onClose();
             }}
             className={itemClass}
@@ -444,7 +538,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 
           <button
             onClick={() => {
-              onToggleCleanBoard();
+              onToggleCleanBoard?.();
               onClose();
             }}
             className={itemClass}

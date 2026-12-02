@@ -49,6 +49,7 @@ class AIProviderManagerService {
       supportsVision: boolean;
       supportsThinking: boolean;
       contextLength: number | null;
+      configuredContextLength?: number | null;
       details: Record<string, any>;
     }
   > = new Map();
@@ -159,6 +160,12 @@ class AIProviderManagerService {
           this.settings.connectionMode = data.connectionMode || "backend";
           this.settings.selectedModel = data.selectedModel ?? null;
           this.settings.enabled = data.enabled !== false;
+          if (typeof data.numCtx === "number" && data.numCtx >= 512) {
+            this.settings.numCtx = data.numCtx;
+          }
+          if (typeof data.numPredict === "number" && data.numPredict >= 64) {
+            this.settings.numPredict = data.numPredict;
+          }
           this.saveLocal();
         }
       }
@@ -349,6 +356,7 @@ class AIProviderManagerService {
       supportsVision: info.supportsVision,
       supportsThinking: info.supportsThinking,
       contextLength: info.contextLength,
+      configuredContextLength: info.configuredContextLength ?? null,
       details: info.details,
     };
     this.modelCapsCache.set(model, entry);
@@ -360,6 +368,31 @@ class AIProviderManagerService {
   getCachedModelCapabilities(model: string | null) {
     if (!model) return null;
     return this.modelCapsCache.get(model) || null;
+  }
+
+  getModelContextInfo(model?: string | null): {
+    modelContextLength: number | null;
+    modelConfiguredContextLength: number | null;
+    configuredNumCtx: number;
+    effectiveMaxContextTokens: number;
+  } {
+    const target = model ?? this.settings.selectedModel;
+    const caps = target ? this.modelCapsCache.get(target) : null;
+    const matchedModel = target ? this.models.find((m) => m.name === target) : null;
+    const modelContextLength = caps?.contextLength ?? matchedModel?.contextLength ?? null;
+    const modelConfiguredContextLength =
+      caps?.configuredContextLength ?? matchedModel?.configuredContextLength ?? null;
+    const configuredNumCtx = Math.max(512, Math.round(Number(this.settings.numCtx) || 4096));
+    const effectiveMaxContextTokens =
+      modelContextLength && modelContextLength > 0
+        ? Math.min(configuredNumCtx, modelContextLength)
+        : configuredNumCtx;
+    return {
+      modelContextLength,
+      modelConfiguredContextLength,
+      configuredNumCtx,
+      effectiveMaxContextTokens,
+    };
   }
 
   async testGenerate(prompt = "Reply with OK if you are operational.") {

@@ -201,6 +201,48 @@ const DEFAULT_STAGE1_MANIFESTS: ApplicationManifest[] = [
     dependencies: ["education-controller"],
   },
   {
+    id: "sticky-notes",
+    name: "Sticky Notes Studio",
+    description: "Floating window sticky notes and tear-out note cards across the Foundry workspace.",
+    category: "education",
+    version: "1.0.0",
+    host: "foundry-host",
+    status: "installed",
+    enabled: true,
+    displayModes: ["floating"],
+    defaultWindow: { width: 396, height: 640, resizable: true, draggable: true },
+    capabilities: ["open", "close", "focus", "minimize", "restore", "drag", "resize", "tear_out"],
+    plannedCapabilities: ["cloud_note_sync"],
+    ai: { enabled: false, connected: false },
+    dependencies: [],
+  },
+  {
+    id: "youtube-learning-studio",
+    name: "YouTube Learning Studio",
+    description: "Educational YouTube playlist generator, IFrame video player, timestamped bookmarks, and study notes.",
+    category: "education",
+    version: "1.0.0",
+    host: "foundry-host",
+    status: "installed",
+    enabled: true,
+    displayModes: ["floating"],
+    defaultWindow: { width: 880, height: 610, resizable: true, draggable: true },
+    capabilities: [
+      "open",
+      "close",
+      "focus",
+      "minimize",
+      "restore",
+      "drag",
+      "resize",
+      "youtube_playlist_generator",
+      "youtube_player",
+    ],
+    plannedCapabilities: [],
+    ai: { enabled: true, connected: true },
+    dependencies: [],
+  },
+  {
     id: "student-command-center",
     name: "Student Command Center",
     description: "Course overview, task queue, and academic schedule companion panel.",
@@ -448,6 +490,13 @@ class ApplicationRegistryService {
       return educationControllerAdapter.getAppRuntimeStatus(app.id);
     }
 
+    if (app.displayModes.includes("floating")) {
+      const win = windowManager.getWindows().find((w) => w.appId === app.id);
+      if (win) {
+        return win.visible ? "running" : "hidden";
+      }
+    }
+
     return app.status;
   }
 
@@ -547,6 +596,22 @@ class ApplicationRegistryService {
       };
     }
 
+    if (app.displayModes.includes("floating")) {
+      const windowMatch = windowManager.getWindows().find((w) => w.appId === appId);
+      if (windowMatch) {
+        const opened = windowManager.open(windowMatch.windowId);
+        if (opened) {
+          this.notify();
+          return {
+            success: true,
+            appId,
+            status: "running",
+            windowId: opened.windowId,
+          };
+        }
+      }
+    }
+
     // Native host engine apps (e.g. html-engine, vector-engine, realtime-sync)
     return {
       success: true,
@@ -579,6 +644,19 @@ class ApplicationRegistryService {
         appId,
         status: this.computeLiveStatus(app),
       };
+    }
+
+    if (app.displayModes.includes("floating")) {
+      const windowMatch = windowManager.getWindows().find((w) => w.appId === appId);
+      if (windowMatch) {
+        windowManager.close(windowMatch.windowId);
+        this.notify();
+        return {
+          success: true,
+          appId,
+          status: this.computeLiveStatus(app),
+        };
+      }
     }
 
     return {
@@ -620,6 +698,20 @@ class ApplicationRegistryService {
         status: this.computeLiveStatus(app),
         windowId: MAIN_CONTROLLER_WINDOW_ID,
       };
+    }
+
+    if (app.displayModes.includes("floating")) {
+      const windowMatch = windowManager.getWindows().find((w) => w.appId === appId);
+      if (windowMatch) {
+        const focused = windowManager.focus(windowMatch.windowId);
+        this.notify();
+        return {
+          success: Boolean(focused),
+          appId,
+          status: this.computeLiveStatus(app),
+          windowId: windowMatch.windowId,
+        };
+      }
     }
 
     return {

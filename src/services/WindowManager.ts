@@ -169,6 +169,8 @@ class WindowManagerService {
     };
   }
 
+  private isFocusing = false;
+
   private allocateZIndex(): number {
     this.topZIndex += 1;
     if (this.topZIndex > FOUNDRY_Z_LAYERS.floatingWorkspaceMax) {
@@ -177,11 +179,14 @@ class WindowManagerService {
       let cursor: number = FOUNDRY_Z_LAYERS.floatingWorkspaceMin;
       ordered.forEach((w) => {
         w.zIndex = cursor;
-        const hooks = this.adapters.get(w.windowId);
-        hooks?.onFocus?.(w.zIndex);
         cursor = Math.min(FOUNDRY_Z_LAYERS.floatingWorkspaceMax - 5, cursor + 1);
       });
       this.topZIndex = cursor + 1;
+      ordered.forEach((w) => {
+        if (w.displayMode === "controller") {
+          this.adapters.get(w.windowId)?.onFocus?.(w.zIndex);
+        }
+      });
     }
     return this.topZIndex;
   }
@@ -254,6 +259,10 @@ class WindowManagerService {
     this.initialized = true;
   }
 
+  unmount(windowId: string): void {
+    this.adapters.delete(windowId);
+  }
+
   register(config: WindowRegistrationConfig): FoundryWindow {
     this.initialized = true;
     const existing = this.windows.get(config.windowId);
@@ -315,9 +324,30 @@ class WindowManagerService {
     const prevSize = { ...win.size };
     const prevVisible = win.visible;
 
+    const posChanged = Boolean(
+      patch.position && (patch.position.x !== prevPos.x || patch.position.y !== prevPos.y)
+    );
+    const sizeChanged = Boolean(
+      patch.size && (patch.size.width !== prevSize.width || patch.size.height !== prevSize.height)
+    );
+    const stateChanged = patch.state !== undefined && patch.state !== prevState;
+    const visibleChanged = patch.visible !== undefined && patch.visible !== prevVisible;
+    const scalarChanged = Boolean(
+      (patch.focused !== undefined && patch.focused !== win.focused) ||
+        (patch.zIndex !== undefined && patch.zIndex !== win.zIndex) ||
+        (patch.title !== undefined && patch.title !== win.title) ||
+        (patch.dockPosition !== undefined && patch.dockPosition !== win.dockPosition) ||
+        (patch.wasVisibleBeforeParentMinimize !== undefined &&
+          patch.wasVisibleBeforeParentMinimize !== win.wasVisibleBeforeParentMinimize)
+    );
+
+    if (!posChanged && !sizeChanged && !stateChanged && !visibleChanged && !scalarChanged) {
+      return { ...win };
+    }
+
     Object.assign(win, patch);
 
-    if (patch.position && (patch.position.x !== prevPos.x || patch.position.y !== prevPos.y)) {
+    if (posChanged) {
       eventBus.emitThrottled(
         FOUNDRY_EVENTS.WINDOW_MOVED,
         { windowId: win.windowId, appId: win.appId, position: { ...win.position } },
@@ -326,10 +356,7 @@ class WindowManagerService {
       );
     }
 
-    if (
-      patch.size &&
-      (patch.size.width !== prevSize.width || patch.size.height !== prevSize.height)
-    ) {
+    if (sizeChanged) {
       eventBus.emitThrottled(
         FOUNDRY_EVENTS.WINDOW_RESIZED,
         { windowId: win.windowId, appId: win.appId, size: { ...win.size } },
@@ -435,34 +462,43 @@ class WindowManagerService {
   focus(windowId: string): FoundryWindow | null {
     const win = this.windows.get(windowId);
     if (!win) return null;
-
-    this.windows.forEach((w) => {
-      w.focused = w.windowId === windowId;
-    });
-
-    if (!win.visible) {
-      win.visible = true;
-      if (win.state === "hidden") win.state = "normal";
-      this.adapters.get(windowId)?.onShow?.();
+    if (this.isFocusing) return { ...win };
+    if (win.visible && win.focused && win.zIndex === this.topZIndex) {
+      return { ...win };
     }
 
-    const z = this.allocateZIndex();
-    win.zIndex = z;
-    this.adapters.get(windowId)?.onFocus?.(z);
+    this.isFocusing = true;
+    try {
+      this.windows.forEach((w) => {
+        w.focused = w.windowId === windowId;
+      });
 
-    sharedContextManager.updateContext({
-      focusedWindowId: win.windowId,
-      activeApplicationId: win.appId,
-    });
+      if (!win.visible) {
+        win.visible = true;
+        if (win.state === "hidden") win.state = "normal";
+        this.adapters.get(windowId)?.onShow?.();
+      }
 
-    eventBus.emit(
-      FOUNDRY_EVENTS.WINDOW_FOCUSED,
-      { windowId: win.windowId, appId: win.appId, zIndex: z },
-      "window-manager"
-    );
+      const z = this.allocateZIndex();
+      win.zIndex = z;
+      this.adapters.get(windowId)?.onFocus?.(z);
 
-    this.notify();
-    return { ...win };
+      sharedContextManager.updateContext({
+        focusedWindowId: win.windowId,
+        activeApplicationId: win.appId,
+      });
+
+      eventBus.emit(
+        FOUNDRY_EVENTS.WINDOW_FOCUSED,
+        { windowId: win.windowId, appId: win.appId, zIndex: z },
+        "window-manager"
+      );
+
+      this.notify();
+      return { ...win };
+    } finally {
+      this.isFocusing = false;
+    }
   }
 
   blur(windowId: string): boolean {
@@ -504,7 +540,17 @@ class WindowManagerService {
     if (!win || !win.resizable) return null;
     if (!Number.isFinite(size.width) || !Number.isFinite(size.height)) return null;
 
-    const clamped = this.clampToViewport(win.position, size, win.state === "minimized");
+    const vw = typeof window !== "undefined" ? Math.max(320, window.innerWidth) : 1440;
+    const vh = typeof window !== "undefined" ? Math.max(320, window.innerHeight) : 900;
+    const boundedSize =
+      win.displayMode === "floating"
+        ? {
+            width: Math.min(size.width, Math.max(220, vw - win.position.x - 8)),
+            height: Math.min(size.height, Math.max(180, vh - win.position.y - 8)),
+          }
+        : size;
+
+    const clamped = this.clampToViewport(win.position, boundedSize, win.state === "minimized");
     win.size = clamped.size;
     if (win.state === "expanded") {
       win.state = "normal";

@@ -17,10 +17,14 @@ import {
   ChevronRight,
   FolderPlus,
   Check,
+  GraduationCap,
+  BookOpen,
 } from "lucide-react";
 import { Logo } from "./Logo";
 import { THEME } from "../theme";
 import { BoardMetadata } from "../types";
+import { studioManager } from "../services/studios/StudioManager";
+
 
 export interface AppMenuDrawerProps {
   isOpen: boolean;
@@ -35,7 +39,9 @@ export interface AppMenuDrawerProps {
   onOpenShortcuts: () => void;
   onOpenImports: () => void;
   onOpenSettings?: () => void;
-  currentUser: { name: string; color: string; email?: string };
+  onOpenAccount?: () => void;
+  preventOutsideClose?: boolean;
+  currentUser: { name: string; color: string; email?: string; photoUrl?: string | null };
 }
 
 interface BoardMeta {
@@ -77,6 +83,8 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
   onOpenShortcuts,
   onOpenImports,
   onOpenSettings,
+  onOpenAccount,
+  preventOutsideClose = false,
   currentUser,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
@@ -85,7 +93,12 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
   const [projects, setProjects] = useState<string[]>(["VIREHOLD", "Slate UI", "Research"]);
   const [newProjectInput, setNewProjectInput] = useState("");
   const [isAddingProject, setIsAddingProject] = useState(false);
+  const [avatarImgError, setAvatarImgError] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setAvatarImgError(false);
+  }, [currentUser.photoUrl]);
 
   const activeBoards: BoardMeta[] =
     boardsList && boardsList.length > 0
@@ -98,13 +111,16 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
         }))
       : SAMPLE_BOARDS;
 
-  // Close on Escape or click outside
+  // Close on Escape or click outside (unless Account Panel is guarding interaction)
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !preventOutsideClose) onClose();
     };
     const handleClickOutside = (e: MouseEvent) => {
+      if (preventOutsideClose) return;
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl?.closest?.("[data-foundry-account-panel]")) return;
       if (drawerRef.current && !drawerRef.current.contains(e.target as Node)) {
         onClose();
       }
@@ -115,7 +131,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
       window.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, preventOutsideClose]);
 
   if (!isOpen) return null;
 
@@ -143,7 +159,11 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-[200] flex pointer-events-auto bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
+    <div
+      className={`fixed inset-0 z-[200] flex pointer-events-auto animate-in fade-in duration-150 ${
+        preventOutsideClose ? "bg-[#080b10a0] backdrop-blur-[5px]" : "bg-black/40 backdrop-blur-xs"
+      }`}
+    >
       <div
         ref={drawerRef}
         className="w-72 sm:w-80 h-full flex flex-col border-r shadow-2xl animate-in slide-in-from-left duration-200 select-none overflow-hidden"
@@ -233,6 +253,35 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
 
         {/* Scrollable Navigation Body */}
         <div className="flex-1 overflow-y-auto px-2 space-y-4 text-xs">
+          {/* SECTION: STUDIOS */}
+          <div>
+            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#BCE5F8]">
+              Studios (Priority)
+            </div>
+            <div className="space-y-0.5">
+              <button
+                onClick={() => {
+                  studioManager.setCurrentStudio("education-studio");
+                  onClose();
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer hover:bg-[#202327] text-[#F5F5F5]"
+              >
+                <GraduationCap size={14} className="text-[#BCE5F8]" />
+                <span className="font-semibold">Education Studio</span>
+              </button>
+              <button
+                onClick={() => {
+                  studioManager.setCurrentStudio("research-studio");
+                  onClose();
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer hover:bg-[#202327] text-[#F5F5F5]"
+              >
+                <BookOpen size={14} className="text-[#B8A5F5]" />
+                <span className="font-semibold">Research Studio</span>
+              </button>
+            </div>
+          </div>
+
           {/* SECTION: WORKSPACE */}
           <div>
             <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: THEME.secondaryText }}>
@@ -568,37 +617,57 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
           </div>
         </div>
 
-        {/* Bottom Profile Bar: User Avatar + Name + Settings Icon */}
+        {/* Bottom Profile Bar: User Avatar + Name (click to open Account Panel) + Settings Icon */}
         <div
-          className="p-3 border-t flex items-center justify-between shrink-0"
+          className="p-3 border-t flex items-center justify-between gap-2 shrink-0"
           style={{
             borderColor: THEME.borderMain,
             backgroundColor: THEME.mainBar,
           }}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className="w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 text-white shadow-xs"
-              style={{ backgroundColor: currentUser.color || THEME.selected }}
-            >
-              {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : "J"}
-            </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenAccount) onOpenAccount();
+            }}
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left p-1 -m-1 rounded-lg transition-colors cursor-pointer"
+            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = THEME.menuHover)}
+            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
+            title="Account & Sign-in"
+          >
+            {currentUser.photoUrl && !avatarImgError ? (
+              <img
+                src={currentUser.photoUrl}
+                alt={currentUser.name}
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarImgError(true)}
+                className="w-7 h-7 rounded-full object-cover shrink-0 border border-white/15 shadow-xs"
+              />
+            ) : (
+              <div
+                className="w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 text-white shadow-xs"
+                style={{ backgroundColor: currentUser.color || THEME.selected }}
+              >
+                {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : "G"}
+              </div>
+            )}
             <div className="truncate">
               <span className="font-semibold text-xs truncate block" style={{ color: THEME.mainText }}>
-                {currentUser.name || "Synthetic Test Name"}
+                {currentUser.name || "Guest"}
               </span>
               <span className="text-[10px] truncate block opacity-70" style={{ color: THEME.secondaryText }}>
-                {currentUser.email || "Pro Workspace"}
+                {currentUser.email || "Not signed in"}
               </span>
             </div>
-          </div>
+          </button>
 
           <button
+            type="button"
             onClick={() => {
               if (onOpenSettings) onOpenSettings();
               onClose();
             }}
-            className="p-1.5 rounded-md transition-colors cursor-pointer"
+            className="p-1.5 rounded-md transition-colors cursor-pointer shrink-0"
             style={{ color: THEME.secondaryText }}
             onMouseEnter={(e) => {
               e.currentTarget.style.backgroundColor = THEME.menuHover;

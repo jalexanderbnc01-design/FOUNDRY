@@ -11,6 +11,7 @@ import { reconcileUpdateWithConflict } from "./src/utils/undoManager";
 import { ollamaAdapter, validateOllamaBaseUrl } from "./src/server/ai/OllamaAdapter";
 import { aiStore } from "./src/server/ai/AIConversationStore";
 import { sharedDatabase } from "./src/server/database/SharedDatabase";
+import { youtubeService, extractYouTubeVideoId } from "./src/server/youtube/YouTubeService";
 
 const app = express();
 const server = http.createServer(app);
@@ -793,6 +794,8 @@ app.get("/api/ai/providers/ollama/status", async (req, res) => {
         baseUrl: targetUrl,
         connectionMode: settings.connectionMode,
         selectedModel: settings.selectedModel,
+        numCtx: settings.numCtx,
+        numPredict: settings.numPredict,
         version: null,
         latencyMs: 0,
         error: "Ollama provider is disabled in settings.",
@@ -804,6 +807,8 @@ app.get("/api/ai/providers/ollama/status", async (req, res) => {
       enabled: settings.enabled,
       connectionMode: settings.connectionMode,
       selectedModel: settings.selectedModel,
+      numCtx: settings.numCtx,
+      numPredict: settings.numPredict,
       ...probe,
     });
   } catch (err: any) {
@@ -919,6 +924,12 @@ app.post("/api/ai/providers/ollama/generate", async (req, res) => {
       return res.status(400).json({ ok: false, errorCode: "MODEL_NOT_SELECTED", error: "No Ollama model selected." });
     }
 
+    const rawNumCtx = req.body?.numCtx ?? req.body?.options?.num_ctx;
+    const effectiveNumCtx =
+      typeof rawNumCtx === "number" && Number.isFinite(rawNumCtx)
+        ? Math.max(512, Math.min(131072, Math.round(rawNumCtx)))
+        : settings.numCtx;
+
     const t0 = Date.now();
     const result = await ollamaAdapter.generate(
       targetUrl,
@@ -927,7 +938,7 @@ app.post("/api/ai/providers/ollama/generate", async (req, res) => {
         prompt,
         options: {
           temperature: settings.temperature,
-          num_ctx: settings.numCtx,
+          num_ctx: effectiveNumCtx,
           num_predict: Math.min(256, settings.numPredict),
         },
         keep_alive: settings.keepAlive,
@@ -1298,10 +1309,18 @@ app.post("/api/academic/courses", (req, res) => {
       id: body.id || `course_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       code: body.code || "COURSE",
       name: body.name || "Untitled Course",
-      term: body.term || "Current Term",
+      term: body.term || "Fall 2026",
       instructor: body.instructor,
       description: body.description,
       color: body.color,
+      credits: typeof body.credits === "number" ? body.credits : 3,
+      currentGrade: typeof body.currentGrade === "number" ? body.currentGrade : undefined,
+      letterGrade: body.letterGrade,
+      days: Array.isArray(body.days) ? body.days : undefined,
+      time: body.time,
+      location: body.location,
+      category: body.category,
+      isDemo: Boolean(body.isDemo),
       active: body.active !== undefined ? Boolean(body.active) : true,
       createdAt: body.createdAt || now,
       updatedAt: now,
@@ -1332,6 +1351,10 @@ app.post("/api/academic/assignments", (req, res) => {
       title: body.title || "Untitled Assignment",
       description: body.description,
       dueDate: body.dueDate || "Due Soon",
+      dueLabel: body.dueLabel || body.dueDate,
+      progress: typeof body.progress === "number" ? body.progress : 0,
+      featured: Boolean(body.featured),
+      isDemo: Boolean(body.isDemo),
       status: body.status || "not_started",
       weight: typeof body.weight === "number" ? body.weight : undefined,
       points: typeof body.points === "number" ? body.points : undefined,
@@ -1342,6 +1365,20 @@ app.post("/api/academic/assignments", (req, res) => {
     res.json({ ok: true, assignment });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || "Failed to save assignment" });
+  }
+});
+
+app.patch("/api/academic/assignments/:id", (req, res) => {
+  try {
+    const body = req.body || {};
+    const updated = sharedDatabase.updateAssignmentProgress(req.params.id, {
+      progress: typeof body.progress === "number" ? body.progress : undefined,
+      status: body.status,
+    });
+    if (!updated) return res.status(404).json({ ok: false, error: "Assignment not found" });
+    res.json({ ok: true, assignment: updated });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to update assignment" });
   }
 });
 
@@ -1357,15 +1394,38 @@ app.get("/api/academic/tasks", (req, res) => {
 app.post("/api/academic/tasks", (req, res) => {
   try {
     const body = req.body || {};
+    const externalGoogleTaskId =
+      typeof body.externalGoogleTaskId === "string" && body.externalGoogleTaskId.trim()
+        ? body.externalGoogleTaskId.trim()
+        : undefined;
+    if (externalGoogleTaskId && !body.id) {
+      const existing = sharedDatabase.findTaskByExternalGoogleId(externalGoogleTaskId);
+      if (existing) {
+        const merged = {
+          ...existing,
+          status: (body.status || existing.status) as "pending" | "completed",
+          title: body.title || existing.title,
+          dueDate: body.dueDate || existing.dueDate,
+          updatedAt: Date.now(),
+        };
+        sharedDatabase.upsertTask(merged);
+        return res.json({ ok: true, task: merged, deduped: true });
+      }
+    }
     const now = Date.now();
     const task = {
       id: body.id || `task_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       courseId: body.courseId,
       assignmentId: body.assignmentId,
+      playlistId: typeof body.playlistId === "string" ? body.playlistId : undefined,
+      videoId: typeof body.videoId === "string" ? body.videoId : undefined,
+      sectionLabel: typeof body.sectionLabel === "string" ? body.sectionLabel : undefined,
+      externalGoogleTaskId,
       title: body.title || "Untitled Task",
       status: body.status || "pending",
       priority: body.priority || "medium",
       dueDate: body.dueDate,
+      isDemo: Boolean(body.isDemo),
       createdAt: body.createdAt || now,
       updatedAt: now,
     };
@@ -1375,6 +1435,35 @@ app.post("/api/academic/tasks", (req, res) => {
     res.status(500).json({ ok: false, error: err?.message || "Failed to save task" });
   }
 });
+
+app.patch("/api/academic/tasks/:id", (req, res) => {
+  try {
+    const body = req.body || {};
+    let updated =
+      body.status !== undefined
+        ? sharedDatabase.updateTaskStatus(req.params.id, body.status === "completed" ? "completed" : "pending")
+        : sharedDatabase.getTasks().find((t) => t.id === req.params.id) || null;
+    if (!updated) return res.status(404).json({ ok: false, error: "Task not found" });
+    if (typeof body.externalGoogleTaskId === "string" && body.externalGoogleTaskId.trim()) {
+      updated =
+        sharedDatabase.linkTaskExternalGoogleId(req.params.id, body.externalGoogleTaskId.trim()) ||
+        updated;
+    }
+    res.json({ ok: true, task: updated });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to update task" });
+  }
+});
+
+app.delete("/api/academic/tasks/:id", (req, res) => {
+  try {
+    const deleted = sharedDatabase.deleteTask(req.params.id);
+    res.json({ ok: true, deleted });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to delete task" });
+  }
+});
+
 
 app.get("/api/academic/notes", (req, res) => {
   try {
@@ -1394,6 +1483,11 @@ app.post("/api/academic/notes", (req, res) => {
       workspaceId: body.workspaceId,
       courseId: body.courseId,
       assignmentId: body.assignmentId,
+      playlistId: typeof body.playlistId === "string" ? body.playlistId : undefined,
+      videoId: typeof body.videoId === "string" ? body.videoId : undefined,
+      timestampSeconds:
+        typeof body.timestampSeconds === "number" ? Math.max(0, Math.floor(body.timestampSeconds)) : undefined,
+      color: typeof body.color === "string" ? body.color : undefined,
       title: body.title || "Untitled Note",
       content: body.content || "",
       format: body.format || "markdown",
@@ -1405,6 +1499,391 @@ app.post("/api/academic/notes", (req, res) => {
     res.json({ ok: true, note });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || "Failed to save note" });
+  }
+});
+
+app.get("/api/academic/student-profile", (_req, res) => {
+  try {
+    const profiles = sharedDatabase.getSimulationCollection("profile");
+    const customName = sharedDatabase.getMeta("student_display_name");
+    const customBio = sharedDatabase.getMeta("student_bio");
+    const customLoc = sharedDatabase.getMeta("student_location");
+    const base = profiles[0] || {
+      id: "usr_stu_local",
+      displayName: "Local Student",
+      studentId: "LOCAL-001",
+      email: "student@local.foundry",
+      institution: "Personal Foundry Workspace",
+      institutionCode: "LOCAL",
+      program: "Independent Study",
+      academicYear: "Active",
+      semester: "Current Term",
+      semesterDates: "Active",
+      creditHours: 0,
+      xp: 0,
+      gpa: 0,
+      academicStatus: "Active",
+      bio: "Demo Semester is currently turned off. Personal workspace active.",
+      location: "Local Mode",
+      avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80",
+      isDemo: false,
+    };
+    res.json({
+      ok: true,
+      demoSemesterEnabled: sharedDatabase.isDemoSemesterEnabled(),
+      profile: {
+        ...base,
+        displayName: customName || base.displayName,
+        bio: customBio || base.bio,
+        location: customLoc || base.location,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get student profile" });
+  }
+});
+
+app.post("/api/academic/student-profile", (req, res) => {
+  try {
+    const body = req.body || {};
+    if (typeof body.displayName === "string") sharedDatabase.setMeta("student_display_name", body.displayName.trim());
+    if (typeof body.bio === "string") sharedDatabase.setMeta("student_bio", body.bio.trim());
+    if (typeof body.location === "string") sharedDatabase.setMeta("student_location", body.location.trim());
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to update student profile" });
+  }
+});
+
+app.get("/api/academic/grades", (req, res) => {
+  try {
+    const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
+    const courses = sharedDatabase.getCourses();
+    const records = sharedDatabase.getSimulationCollection("grades", courseId);
+    const courseSummaries = courses.map((c) => {
+      const pct = typeof c.currentGrade === "number" ? c.currentGrade : 0;
+      const letter =
+        c.letterGrade ||
+        (pct >= 93 ? "A" : pct >= 90 ? "A-" : pct >= 87 ? "B+" : pct >= 83 ? "B" : pct >= 80 ? "B-" : "C+");
+      return {
+        code: c.code,
+        title: `${c.code} ${c.name}`,
+        name: c.name,
+        instructor: c.instructor,
+        credits: c.credits ?? 3,
+        percentage: pct,
+        letter,
+      };
+    });
+    const avgPct = courseSummaries.length > 0
+      ? Number((courseSummaries.reduce((s, c) => s + c.percentage, 0) / courseSummaries.length).toFixed(1))
+      : 0;
+    const gpa = courseSummaries.length > 0 ? 3.62 : 0;
+    res.json({
+      ok: true,
+      gpa,
+      averagePercentage: avgPct,
+      grades: courseSummaries,
+      records,
+    });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get grades" });
+  }
+});
+
+app.get("/api/academic/feed", (req, res) => {
+  try {
+    const courseId = typeof req.query.courseId === "string" && req.query.courseId !== "ALL" ? req.query.courseId : undefined;
+    const posts = sharedDatabase.getSimulationCollection("feed_posts", courseId);
+    const stories = sharedDatabase.getSimulationCollection("feed_stories", courseId);
+    const notes = sharedDatabase.getNotes(courseId);
+    // Include any non-demo user notes created inside the session
+    const userNotePosts = notes
+      .filter((n) => !String(n.id).startsWith("demo_note_"))
+      .map((n) => ({
+        id: n.id,
+        courseId: n.courseId || "CS-304",
+        user: "alex.rivera",
+        authorName: "Alex Rivera",
+        location: "Solaris University of Technology",
+        avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80",
+        image: "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=900&q=80",
+        likes: 1,
+        liked: false,
+        saved: true,
+        kind: "note",
+        caption: `### ${n.title}\n${n.content}\n${(n.tags || []).map((t) => "#" + t).join(" ")}`,
+        time: "JUST NOW",
+        comments: [],
+      }));
+
+    res.json({ ok: true, stories, posts: [...userNotePosts, ...posts] });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get feed" });
+  }
+});
+
+app.post("/api/academic/feed", (req, res) => {
+  try {
+    const body = req.body || {};
+    const id = body.id || `user_post_${Date.now()}`;
+    const post = {
+      id,
+      courseId: body.courseId || "CS-304",
+      user: body.user || "alex.rivera",
+      authorName: body.authorName || "Alex Rivera",
+      location: body.location || "Solaris University of Technology",
+      avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80",
+      image: body.image || "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=900&q=80",
+      likes: 0,
+      liked: false,
+      saved: false,
+      kind: body.kind || "note",
+      caption: String(body.caption || "").trim(),
+      time: "JUST NOW",
+      comments: [],
+      isDemo: false,
+    };
+    sharedDatabase.upsertSimulationRecord("feed_posts", String(id), post, post.courseId, false);
+    res.json({ ok: true, post });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to publish feed post" });
+  }
+});
+
+app.post("/api/academic/feed/:id/like", (req, res) => {
+  try {
+    const updated = sharedDatabase.updateFeedPost(req.params.id, (p) => {
+      const nextLiked = typeof req.body?.liked === "boolean" ? req.body.liked : !p.liked;
+      const delta = nextLiked === p.liked ? 0 : nextLiked ? 1 : -1;
+      return { ...p, liked: nextLiked, likes: Math.max(0, (p.likes || 0) + delta) };
+    });
+    if (!updated) return res.status(404).json({ ok: false, error: "Post not found" });
+    res.json({ ok: true, post: updated });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to toggle like" });
+  }
+});
+
+app.post("/api/academic/feed/:id/save", (req, res) => {
+  try {
+    const updated = sharedDatabase.updateFeedPost(req.params.id, (p) => ({
+      ...p,
+      saved: typeof req.body?.saved === "boolean" ? req.body.saved : !p.saved,
+    }));
+    if (!updated) return res.status(404).json({ ok: false, error: "Post not found" });
+    res.json({ ok: true, post: updated });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to toggle save" });
+  }
+});
+
+app.post("/api/academic/feed/:id/comment", (req, res) => {
+  try {
+    const text = String(req.body?.text || "").trim();
+    if (!text) return res.status(400).json({ ok: false, error: "Comment text required" });
+    const updated = sharedDatabase.updateFeedPost(req.params.id, (p) => ({
+      ...p,
+      comments: [...(p.comments || []), { user: req.body?.user || "alex.rivera", text }],
+    }));
+    if (!updated) return res.status(404).json({ ok: false, error: "Post not found" });
+    res.json({ ok: true, post: updated });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to add comment" });
+  }
+});
+
+// Semester Simulation 01 Management & Extended Academic Collections
+app.get("/api/academic/simulation/state", (req, res) => {
+  try {
+    const courseId = typeof req.query.courseId === "string" && req.query.courseId !== "ALL" ? req.query.courseId : undefined;
+    const includeBundle = req.query.includeBundle === "true";
+    const summary = sharedDatabase.getSimulationSummary();
+    if (!includeBundle) {
+      return res.json({ ok: true, ...summary });
+    }
+    const courses = sharedDatabase.getCourses();
+    const assignments = sharedDatabase.getAssignments(courseId);
+    const tasks = sharedDatabase.getTasks(courseId);
+    const notes = sharedDatabase.getNotes(courseId);
+    const documents = sharedDatabase.getDocuments({ courseId });
+    const decks = sharedDatabase.getFlashcardDecks(courseId);
+    const flashcards = decks.flatMap((d) => sharedDatabase.getFlashcards(d.id));
+    const studyGuides = sharedDatabase.getStudyGuides(courseId);
+    const presentations = sharedDatabase.getPresentations(courseId);
+    const choiceBoards = sharedDatabase.getChoiceBoards(courseId);
+    const lessonPlans = sharedDatabase.getLessonPlans(courseId);
+    const studySessions = sharedDatabase.getStudySessions(courseId);
+
+    res.json({
+      ok: true,
+      ...summary,
+      profile: sharedDatabase.getSimulationCollection("profile")[0] || null,
+      courses,
+      teachers: sharedDatabase.getSimulationCollection("teachers", courseId),
+      classmates: sharedDatabase.getSimulationCollection("classmates"),
+      assignments,
+      tasks,
+      exams: sharedDatabase.getSimulationCollection("exams", courseId),
+      gradeRecords: sharedDatabase.getSimulationCollection("grades", courseId),
+      plannerWeeks: sharedDatabase.getSimulationCollection("planner_weeks"),
+      calendarEvents: sharedDatabase.getSimulationCollection("calendar_events", courseId),
+      notes,
+      researchSources: sharedDatabase.getSimulationCollection("research_sources", courseId),
+      documents,
+      decks,
+      flashcards,
+      studyGuides,
+      presentations,
+      choiceBoards,
+      lessonPlans,
+      studySessions,
+      announcements: sharedDatabase.getSimulationCollection("announcements", courseId),
+      feedStories: sharedDatabase.getSimulationCollection("feed_stories", courseId),
+      feedPosts: sharedDatabase.getSimulationCollection("feed_posts", courseId),
+      notifications: sharedDatabase.getSimulationCollection("notifications", courseId),
+      teacherFeedback: sharedDatabase.getSimulationCollection("teacher_feedback", courseId),
+      researchProjects: sharedDatabase.getSimulationCollection("research_projects", courseId),
+    });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to load simulation state" });
+  }
+});
+
+app.post("/api/academic/simulation/toggle", (req, res) => {
+  try {
+    const enabled = Boolean(req.body?.enabled);
+    sharedDatabase.setDemoSemesterEnabled(enabled);
+    res.json({ ok: true, ...sharedDatabase.getSimulationSummary() });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to toggle Demo Semester" });
+  }
+});
+
+app.post("/api/academic/simulation/reset", (_req, res) => {
+  try {
+    sharedDatabase.resetFall2026Simulation();
+    res.json({ ok: true, reset: true, ...sharedDatabase.getSimulationSummary() });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to reset Demo Semester data" });
+  }
+});
+
+app.get("/api/academic/exams", (req, res) => {
+  try {
+    const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
+    res.json({ ok: true, exams: sharedDatabase.getSimulationCollection("exams", courseId) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get exams" });
+  }
+});
+
+app.get("/api/academic/calendar-events", (req, res) => {
+  try {
+    const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
+    res.json({ ok: true, events: sharedDatabase.getSimulationCollection("calendar_events", courseId) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get calendar events" });
+  }
+});
+
+app.get("/api/academic/schedule", (req, res) => {
+  try {
+    const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
+    const courses = sharedDatabase.getCourses().filter((c) => !courseId || c.id === courseId);
+    const schedule = courses.map((c) => ({
+      courseId: c.id,
+      code: c.code,
+      name: c.name,
+      instructor: c.instructor,
+      days: c.days || [],
+      time: c.time || "",
+      location: c.location || "",
+      credits: c.credits ?? 3,
+      currentGrade: c.currentGrade,
+    }));
+    res.json({ ok: true, schedule, plannerWeeks: sharedDatabase.getSimulationCollection("planner_weeks") });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get schedule" });
+  }
+});
+
+app.get("/api/academic/notifications", (req, res) => {
+  try {
+    const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
+    res.json({ ok: true, notifications: sharedDatabase.getSimulationCollection("notifications", courseId) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get notifications" });
+  }
+});
+
+app.post("/api/academic/notifications/:id/read", (req, res) => {
+  try {
+    const updated = sharedDatabase.markNotificationRead(req.params.id);
+    if (!updated) return res.status(404).json({ ok: false, error: "Notification not found" });
+    res.json({ ok: true, notification: updated });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to mark notification read" });
+  }
+});
+
+app.get("/api/academic/feedback", (req, res) => {
+  try {
+    const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
+    res.json({ ok: true, feedback: sharedDatabase.getSimulationCollection("teacher_feedback", courseId) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get teacher feedback" });
+  }
+});
+
+app.get("/api/academic/research-projects", (req, res) => {
+  try {
+    const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
+    res.json({ ok: true, projects: sharedDatabase.getSimulationCollection("research_projects", courseId) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get research projects" });
+  }
+});
+
+app.get("/api/academic/classmates", (_req, res) => {
+  try {
+    res.json({ ok: true, classmates: sharedDatabase.getSimulationCollection("classmates") });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get classmates" });
+  }
+});
+
+app.get("/api/academic/announcements", (req, res) => {
+  try {
+    const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
+    res.json({ ok: true, announcements: sharedDatabase.getSimulationCollection("announcements", courseId) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get announcements" });
+  }
+});
+
+app.get("/api/academic/teachers", (_req, res) => {
+  try {
+    res.json({ ok: true, teachers: sharedDatabase.getSimulationCollection("teachers") });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get teachers" });
+  }
+});
+
+app.get("/api/academic/planner-weeks", (_req, res) => {
+  try {
+    res.json({ ok: true, weeks: sharedDatabase.getSimulationCollection("planner_weeks") });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get planner weeks" });
+  }
+});
+
+app.get("/api/academic/research-sources", (req, res) => {
+  try {
+    const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
+    res.json({ ok: true, sources: sharedDatabase.getSimulationCollection("research_sources", courseId) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get research sources" });
   }
 });
 
@@ -1805,8 +2284,8 @@ app.get("/api/data/diagnostics", async (_req, res) => {
       },
       googleServices: {
         status: "implementation_complete_pending_auth",
-        services: ["drive", "docs", "slides", "sheets", "calendar", "tasks", "forms", "classroom"],
-        note: "All service adapters implemented. All operations require active Google OAuth session.",
+        services: ["drive", "picker", "docs", "slides", "sheets", "calendar", "tasks", "forms", "classroom", "gmail"],
+        note: "All 10 service adapters implemented. Connected status requires live client-side Google OAuth verification.",
       },
       synchronization: {
         status: "operational",
@@ -2106,6 +2585,46 @@ app.post("/api/sync/jobs", (req, res) => {
   }
 });
 
+app.get("/api/sync/external-records", (req, res) => {
+  try {
+    const provider = typeof req.query.provider === "string" ? req.query.provider : undefined;
+    const accountEmail = typeof req.query.accountEmail === "string" ? req.query.accountEmail : undefined;
+    const kind = typeof req.query.kind === "string" ? req.query.kind : undefined;
+    const records = sharedDatabase.listExternalSyncRecords({ provider, accountEmail, kind });
+    res.json({ ok: true, records });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to list external sync records" });
+  }
+});
+
+app.post("/api/sync/external-records", (req, res) => {
+  try {
+    const body = req.body || {};
+    if (!body.provider || !body.accountEmail || !body.externalId || !body.localTable || !body.localId) {
+      return res.status(400).json({
+        ok: false,
+        error: "provider, accountEmail, externalId, localTable, and localId are required",
+      });
+    }
+    const record = sharedDatabase.upsertExternalSyncRecord({
+      id: body.id,
+      provider: String(body.provider),
+      accountEmail: String(body.accountEmail),
+      externalId: String(body.externalId),
+      localTable: String(body.localTable),
+      localId: String(body.localId),
+      courseId: body.courseId || null,
+      kind: body.kind || "item",
+      checksum: body.checksum || null,
+      metadata: body.metadata || {},
+      lastSyncedAt: body.lastSyncedAt || Date.now(),
+    });
+    res.json({ ok: true, record });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to upsert external sync record" });
+  }
+});
+
 app.get("/api/data/stats", (_req, res) => {
   try {
     res.json({ ok: true, stats: sharedDatabase.getStats() });
@@ -2125,11 +2644,648 @@ app.get("/api/data/export", (_req, res) => {
       notes: sharedDatabase.getNotes(),
       documents: sharedDatabase.getDocuments(),
       memories: sharedDatabase.getMemories(),
+      canvasRelationships: sharedDatabase.getCanvasRelationships(),
+      workspaceTemplates: sharedDatabase.getWorkspaceTemplates(true),
     });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || "Failed to export data" });
   }
 });
+
+// Stage 5 — Canvas Relationships, Workspace Templates & Canvas AI Diagnostics
+app.get("/api/canvas/relationships", (req, res) => {
+  try {
+    const boardId = typeof req.query.boardId === "string" ? req.query.boardId : undefined;
+    res.json({ ok: true, relationships: sharedDatabase.getCanvasRelationships(boardId) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to list canvas relationships" });
+  }
+});
+
+app.post("/api/canvas/relationships", (req, res) => {
+  try {
+    const body = req.body || {};
+    if (!body.fromId || !body.toId) {
+      return res.status(400).json({ ok: false, error: "fromId and toId are required" });
+    }
+    const now = Date.now();
+    const rel = {
+      id: body.id || `rel_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      boardId: body.boardId || DEFAULT_BOARD_ID,
+      fromId: String(body.fromId),
+      toId: String(body.toId),
+      type: String(body.type || "related_to"),
+      label: body.label ? String(body.label) : undefined,
+      strength: typeof body.strength === "number" ? Math.max(0, Math.min(1, body.strength)) : 0.75,
+      evidence: body.evidence ? String(body.evidence) : undefined,
+      sourceDocumentIds: Array.isArray(body.sourceDocumentIds) ? body.sourceDocumentIds : [],
+      status: body.status || "approved",
+      createdBy: body.createdBy || "user",
+      createdAt: body.createdAt || now,
+      updatedAt: now,
+    };
+    sharedDatabase.upsertCanvasRelationship(rel);
+    res.json({ ok: true, relationship: rel });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to save relationship" });
+  }
+});
+
+app.patch("/api/canvas/relationships/:id", (req, res) => {
+  try {
+    const all = sharedDatabase.getCanvasRelationships();
+    const existing = all.find((r) => r.id === req.params.id);
+    if (!existing) return res.status(404).json({ ok: false, error: "Relationship not found" });
+    const body = req.body || {};
+    const updated = {
+      ...existing,
+      ...body,
+      id: existing.id,
+      updatedAt: Date.now(),
+    };
+    sharedDatabase.upsertCanvasRelationship(updated);
+    res.json({ ok: true, relationship: updated });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to update relationship" });
+  }
+});
+
+app.delete("/api/canvas/relationships/:id", (req, res) => {
+  try {
+    const ok = sharedDatabase.deleteCanvasRelationship(req.params.id);
+    res.json({ ok: true, deleted: ok });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to delete relationship" });
+  }
+});
+
+app.get("/api/workspaces/templates", (req, res) => {
+  try {
+    const includeArchived = req.query.includeArchived === "true";
+    res.json({ ok: true, templates: sharedDatabase.getWorkspaceTemplates(includeArchived) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to list workspace templates" });
+  }
+});
+
+app.post("/api/workspaces/templates", (req, res) => {
+  try {
+    const body = req.body || {};
+    if (!body.name) return res.status(400).json({ ok: false, error: "Template name is required" });
+    const now = Date.now();
+    const tpl = {
+      id: body.id || `tpl_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      name: String(body.name).slice(0, 120),
+      description: body.description ? String(body.description).slice(0, 500) : "",
+      category: body.category === "educational" ? "educational" : "general",
+      templateType: String(body.templateType || "custom"),
+      layoutType: String(body.layoutType || "study_board"),
+      schema: body.schema || {},
+      courseId: body.courseId || undefined,
+      archived: Boolean(body.archived),
+      source: body.source || "user",
+      createdAt: body.createdAt || now,
+      updatedAt: now,
+    };
+    sharedDatabase.upsertWorkspaceTemplate(tpl);
+    res.json({ ok: true, template: tpl });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to save workspace template" });
+  }
+});
+
+app.patch("/api/workspaces/templates/:id", (req, res) => {
+  try {
+    const all = sharedDatabase.getWorkspaceTemplates(true);
+    const existing = all.find((t) => t.id === req.params.id);
+    if (!existing) return res.status(404).json({ ok: false, error: "Template not found" });
+    const body = req.body || {};
+    const updated = {
+      ...existing,
+      ...body,
+      id: existing.id,
+      updatedAt: Date.now(),
+    };
+    sharedDatabase.upsertWorkspaceTemplate(updated);
+    res.json({ ok: true, template: updated });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to update workspace template" });
+  }
+});
+
+app.delete("/api/workspaces/templates/:id", (req, res) => {
+  try {
+    const ok = sharedDatabase.deleteWorkspaceTemplate(req.params.id);
+    res.json({ ok: true, deleted: ok });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to delete workspace template" });
+  }
+});
+
+app.get("/api/canvas/ai-operations", (req, res) => {
+  try {
+    const boardId = typeof req.query.boardId === "string" ? req.query.boardId : undefined;
+    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+    res.json({ ok: true, operations: sharedDatabase.getCanvasAIOperations(boardId, limit) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to list canvas AI operations" });
+  }
+});
+
+app.post("/api/canvas/ai-operations", (req, res) => {
+  try {
+    const body = req.body || {};
+    sharedDatabase.recordCanvasAIOperation({
+      id: body.id,
+      boardId: body.boardId || DEFAULT_BOARD_ID,
+      toolName: String(body.toolName || "unknown"),
+      status: String(body.status || "executed"),
+      affectedIds: Array.isArray(body.affectedIds) ? body.affectedIds : [],
+      durationMs: Number(body.durationMs) || 0,
+      details: body.details || {},
+    });
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to record canvas AI operation" });
+  }
+});
+
+app.get("/api/canvas/diagnostics", (req, res) => {
+  try {
+    const boardId = typeof req.query.boardId === "string" ? req.query.boardId : undefined;
+    res.json({
+      ok: true,
+      stats: sharedDatabase.getStats(),
+      recentOperations: sharedDatabase.getCanvasAIOperations(boardId, 20),
+      relationshipsCount: sharedDatabase.getCanvasRelationships(boardId).length,
+      templatesCount: sharedDatabase.getWorkspaceTemplates(false).length,
+    });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to load Stage 5 diagnostics" });
+  }
+});
+
+// --- YOUTUBE LEARNING STUDIO API ---
+
+function sendYouTubeError(res: express.Response, err: any, fallbackMessage: string) {
+  if (err && typeof err === "object" && typeof err.status === "number" && err.ok === false) {
+    return res.status(err.status).json({
+      ok: false,
+      code: err.code || "YOUTUBE_API_ERROR",
+      error: err.error || fallbackMessage,
+    });
+  }
+  return res.status(500).json({
+    ok: false,
+    code: "INTERNAL_ERROR",
+    error: err?.message || fallbackMessage,
+  });
+}
+
+app.get("/api/youtube/status", (req, res) => {
+  try {
+    res.json(youtubeService.getStatus(req.headers.authorization));
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to read YouTube Studio status");
+  }
+});
+
+app.get("/api/youtube/search", async (req, res) => {
+  try {
+    const query = typeof req.query.q === "string" ? req.query.q : "";
+    const maxResults = req.query.maxResults ? Number(req.query.maxResults) : 10;
+    const language = typeof req.query.language === "string" ? req.query.language : "en";
+    const videoDuration =
+      req.query.videoDuration === "short" ||
+      req.query.videoDuration === "medium" ||
+      req.query.videoDuration === "long"
+        ? req.query.videoDuration
+        : "any";
+    const order =
+      req.query.order === "viewCount" ||
+      req.query.order === "rating" ||
+      req.query.order === "date"
+        ? req.query.order
+        : "relevance";
+    const embeddableOnly = req.query.embeddableOnly === "true";
+
+    const result = await youtubeService.searchVideos(
+      { query, maxResults, language, videoDuration, order, embeddableOnly },
+      req.headers.authorization
+    );
+    res.json({ ok: true, ...result });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "YouTube search failed");
+  }
+});
+
+app.get("/api/youtube/videos", async (req, res) => {
+  try {
+    const rawIds = typeof req.query.ids === "string" ? req.query.ids.split(",") : [];
+    if (rawIds.length === 0) {
+      return res.status(400).json({ ok: false, code: "INVALID_INPUT", error: "ids query parameter is required" });
+    }
+    const videos = await youtubeService.getVideosByIds(rawIds.slice(0, 50), req.headers.authorization);
+    res.json({ ok: true, videos });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to fetch YouTube videos");
+  }
+});
+
+app.get("/api/youtube/account/playlists", async (req, res) => {
+  try {
+    const playlists = await youtubeService.listAccountPlaylists(req.headers.authorization);
+    res.json({ ok: true, playlists });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to load YouTube account playlists");
+  }
+});
+
+app.get("/api/youtube/videos/:videoId/captions", async (req, res) => {
+  try {
+    const captions = await youtubeService.getAuthorizedCaptionTracks(
+      req.params.videoId,
+      req.headers.authorization
+    );
+    res.json({ ok: true, ...captions });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to inspect caption tracks");
+  }
+});
+
+app.get("/api/youtube/playlist/generate-status/:jobId", (req, res) => {
+  const progress = youtubeService.getGenerationJobStatus(req.params.jobId);
+  res.json({ ok: true, progress });
+});
+
+app.post("/api/youtube/playlist/generate", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await youtubeService.generatePlaylist(
+      {
+        topic: typeof body.topic === "string" ? body.topic : "",
+        courseId: typeof body.courseId === "string" ? body.courseId : null,
+        objectives: typeof body.objectives === "string" ? body.objectives : "",
+        difficulty: body.difficulty,
+        studyTimeMinutes: body.studyTimeMinutes ? Number(body.studyTimeMinutes) : 60,
+        examPrep: Boolean(body.examPrep),
+        language: typeof body.language === "string" ? body.language : "en",
+        docIds: Array.isArray(body.docIds) ? body.docIds.map(String) : [],
+        assignmentIds: Array.isArray(body.assignmentIds) ? body.assignmentIds.map(String) : [],
+        useOllama: body.useOllama !== false,
+        mode: body.mode,
+        jobId: typeof body.jobId === "string" ? body.jobId : undefined,
+        adaptiveMaxAiCalls: body.adaptiveMaxAiCalls ? Number(body.adaptiveMaxAiCalls) : undefined,
+      },
+      req.headers.authorization
+    );
+    res.json({ ok: true, ...result });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to generate learning playlist");
+  }
+});
+
+app.post("/api/youtube/playlist/import", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const playlist = await youtubeService.importPlaylist(
+      {
+        playlistInput: String(body.playlistInput || body.playlistUrl || body.playlistId || ""),
+        courseId: typeof body.courseId === "string" ? body.courseId : null,
+      },
+      req.headers.authorization
+    );
+    res.json({ ok: true, playlist });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to import YouTube playlist");
+  }
+});
+
+app.post("/api/youtube/playlist/export", async (req, res) => {
+  try {
+    const body = req.body || {};
+    if (!body.playlistId || typeof body.playlistId !== "string") {
+      return res.status(400).json({ ok: false, code: "INVALID_INPUT", error: "playlistId is required" });
+    }
+    const result = await youtubeService.exportPlaylistToAccount(
+      {
+        playlistId: body.playlistId,
+        title: typeof body.title === "string" ? body.title : undefined,
+        description: typeof body.description === "string" ? body.description : undefined,
+        privacyStatus: body.privacyStatus,
+      },
+      req.headers.authorization
+    );
+    res.json({ ok: true, ...result });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to export playlist to YouTube account");
+  }
+});
+
+app.get("/api/youtube/playlists", (req, res) => {
+  try {
+    const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
+    res.json({ ok: true, playlists: sharedDatabase.getYouTubePlaylists(courseId) });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to load playlists");
+  }
+});
+
+app.post("/api/youtube/playlists", (req, res) => {
+  try {
+    const body = req.body || {};
+    const now = Date.now();
+    const id = typeof body.id === "string" && body.id.trim()
+      ? body.id.trim()
+      : `ytpl_${now}_${Math.random().toString(36).slice(2, 7)}`;
+    const existing = sharedDatabase.getYouTubePlaylist(id);
+    const playlist = sharedDatabase.upsertYouTubePlaylist({
+      id,
+      title: String(body.title || existing?.title || "Untitled Study Playlist").slice(0, 140),
+      description: String(body.description ?? existing?.description ?? "").slice(0, 2000),
+      courseId: body.courseId !== undefined ? (body.courseId || null) : (existing?.courseId ?? null),
+      topic: String(body.topic ?? existing?.topic ?? ""),
+      objectives: String(body.objectives ?? existing?.objectives ?? ""),
+      difficulty:
+        body.difficulty === "beginner" || body.difficulty === "advanced"
+          ? body.difficulty
+          : existing?.difficulty || "intermediate",
+      language: String(body.language ?? existing?.language ?? "en"),
+      studyTimeMinutes: Number(body.studyTimeMinutes ?? existing?.studyTimeMinutes ?? 60),
+      examPrep: body.examPrep !== undefined ? Boolean(body.examPrep) : Boolean(existing?.examPrep),
+      outline: Array.isArray(body.outline) ? body.outline : (existing?.outline || []),
+      sourceType: body.sourceType || existing?.sourceType || "manual",
+      youtubePlaylistId: body.youtubePlaylistId !== undefined ? body.youtubePlaylistId : (existing?.youtubePlaylistId ?? null),
+      youtubePlaylistUrl: body.youtubePlaylistUrl !== undefined ? body.youtubePlaylistUrl : (existing?.youtubePlaylistUrl ?? null),
+      sourceDocIds: Array.isArray(body.sourceDocIds) ? body.sourceDocIds : (existing?.sourceDocIds || []),
+      sourceAssignmentIds: Array.isArray(body.sourceAssignmentIds) ? body.sourceAssignmentIds : (existing?.sourceAssignmentIds || []),
+      activeVideoId: body.activeVideoId !== undefined ? body.activeVideoId : (existing?.activeVideoId ?? null),
+      items: Array.isArray(body.items) ? body.items : (existing?.items || []),
+      createdAt: existing?.createdAt || body.createdAt || now,
+      updatedAt: now,
+    });
+    res.json({ ok: true, playlist });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to save playlist");
+  }
+});
+
+app.get("/api/youtube/playlists/:id", (req, res) => {
+  try {
+    const playlist = sharedDatabase.getYouTubePlaylist(req.params.id);
+    if (!playlist) {
+      return res.status(404).json({ ok: false, code: "NOT_FOUND", error: "Playlist not found" });
+    }
+    res.json({ ok: true, playlist });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to load playlist");
+  }
+});
+
+app.delete("/api/youtube/playlists/:id", (req, res) => {
+  try {
+    const deleted = sharedDatabase.deleteYouTubePlaylist(req.params.id);
+    res.json({ ok: true, deleted });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to delete playlist");
+  }
+});
+
+app.post("/api/youtube/playlists/:id/items", async (req, res) => {
+  try {
+    const playlistId = req.params.id;
+    const existing = sharedDatabase.getYouTubePlaylist(playlistId);
+    if (!existing) {
+      return res.status(404).json({ ok: false, code: "NOT_FOUND", error: "Playlist not found" });
+    }
+
+    const body = req.body || {};
+    let resolvedVideo = body.video && typeof body.video === "object" ? body.video : null;
+
+    if (!resolvedVideo || !resolvedVideo.title) {
+      const candidateId = extractYouTubeVideoId(String(body.videoId || body.url || body.youtubeUrl || resolvedVideo?.videoId || ""));
+      if (!candidateId) {
+        return res.status(400).json({ ok: false, code: "INVALID_INPUT", error: "Valid YouTube videoId or URL is required" });
+      }
+      const fetched = await youtubeService.getVideosByIds([candidateId], req.headers.authorization);
+      if (fetched.length === 0) {
+        return res.status(404).json({ ok: false, code: "NOT_FOUND", error: `YouTube video "${candidateId}" was not found` });
+      }
+      resolvedVideo = fetched[0];
+    }
+
+    const vidId = String(resolvedVideo.videoId);
+    if (sharedDatabase.hasYouTubeVideoInPlaylist(playlistId, vidId)) {
+      return res.json({ ok: true, skippedDuplicate: true, playlist: existing });
+    }
+
+    const now = Date.now();
+    const item = sharedDatabase.upsertYouTubePlaylistItem({
+      id: `ytitem_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      playlistId,
+      videoId: vidId,
+      title: String(resolvedVideo.title || "Untitled Video"),
+      channelTitle: String(resolvedVideo.channelTitle || "YouTube"),
+      thumbnailUrl: String(resolvedVideo.thumbnailUrl || ""),
+      durationSeconds: Number(resolvedVideo.durationSeconds) || 0,
+      durationIso: String(resolvedVideo.durationIso || ""),
+      publishedAt: resolvedVideo.publishedAt,
+      description: String(resolvedVideo.description || ""),
+      embeddable: resolvedVideo.embeddable !== false,
+      position: existing.items.length,
+      completed: false,
+      lastPositionSeconds: 0,
+      studyNotes: typeof body.studyNotes === "string" ? body.studyNotes : "",
+      sectionLabel: typeof body.sectionLabel === "string" ? body.sectionLabel : undefined,
+      addedAt: now,
+      updatedAt: now,
+    });
+    const updated = sharedDatabase.getYouTubePlaylist(playlistId);
+    res.json({ ok: true, item, playlist: updated });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to add video to playlist");
+  }
+});
+
+app.post("/api/youtube/playlists/:id/extend", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await youtubeService.extendPlaylistContinuous(
+      {
+        playlistId: req.params.id,
+        maxNewVideos: body.maxNewVideos ? Number(body.maxNewVideos) : 3,
+        useOllama: body.useOllama !== false,
+      },
+      req.headers.authorization
+    );
+    res.json({ ok: true, ...result });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to extend playlist continuously");
+  }
+});
+
+app.delete("/api/youtube/playlists/:id/items/:itemId", (req, res) => {
+  try {
+    const deleted = sharedDatabase.removeYouTubePlaylistItem(req.params.id, req.params.itemId);
+    const playlist = sharedDatabase.getYouTubePlaylist(req.params.id);
+    res.json({ ok: true, deleted, playlist });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to remove video from playlist");
+  }
+});
+
+app.put("/api/youtube/playlists/:id/reorder", (req, res) => {
+  try {
+    const orderedIds = Array.isArray(req.body?.orderedItemIds) ? req.body.orderedItemIds.map(String) : [];
+    if (orderedIds.length === 0) {
+      return res.status(400).json({ ok: false, code: "INVALID_INPUT", error: "orderedItemIds array is required" });
+    }
+    const playlist = sharedDatabase.reorderYouTubePlaylistItems(req.params.id, orderedIds);
+    if (!playlist) {
+      return res.status(404).json({ ok: false, code: "NOT_FOUND", error: "Playlist not found" });
+    }
+    res.json({ ok: true, playlist });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to reorder playlist");
+  }
+});
+
+app.patch("/api/youtube/playlists/:id/items/:itemId/progress", (req, res) => {
+  try {
+    const body = req.body || {};
+    const validFeedback =
+      body.feedback === "helpful" || body.feedback === "too_easy" || body.feedback === "too_hard"
+        ? body.feedback
+        : body.feedback === null
+        ? null
+        : undefined;
+    const item = sharedDatabase.updateYouTubeItemProgress(req.params.id, req.params.itemId, {
+      lastPositionSeconds: typeof body.lastPositionSeconds === "number" ? body.lastPositionSeconds : undefined,
+      completed: typeof body.completed === "boolean" ? body.completed : undefined,
+      studyNotes: typeof body.studyNotes === "string" ? body.studyNotes : undefined,
+      feedback: validFeedback,
+      feedbackNote: typeof body.feedbackNote === "string" ? body.feedbackNote : undefined,
+      watchSeconds: typeof body.watchSeconds === "number" ? body.watchSeconds : undefined,
+    });
+    if (!item) {
+      return res.status(404).json({ ok: false, code: "NOT_FOUND", error: "Playlist item not found" });
+    }
+    const playlist = sharedDatabase.getYouTubePlaylist(req.params.id);
+    res.json({ ok: true, item, playlist });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to update video progress");
+  }
+});
+
+app.post("/api/youtube/playlists/:id/bookmarks", (req, res) => {
+  try {
+    const body = req.body || {};
+    if (!body.videoId || typeof body.videoId !== "string") {
+      return res.status(400).json({ ok: false, code: "INVALID_INPUT", error: "videoId is required" });
+    }
+    const now = Date.now();
+    const bookmark = sharedDatabase.addYouTubeBookmark({
+      id: typeof body.id === "string" && body.id.trim() ? body.id.trim() : `ytbm_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      playlistId: req.params.id,
+      videoId: body.videoId,
+      timestampSeconds: Math.max(0, Math.floor(Number(body.timestampSeconds) || 0)),
+      label: String(body.label || "Bookmark").slice(0, 140),
+      note: String(body.note || "").slice(0, 2000),
+      createdAt: typeof body.createdAt === "number" ? body.createdAt : now,
+    });
+    const playlist = sharedDatabase.getYouTubePlaylist(req.params.id);
+    res.json({ ok: true, bookmark, playlist });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to add video bookmark");
+  }
+});
+
+app.delete("/api/youtube/playlists/:id/bookmarks/:bookmarkId", (req, res) => {
+  try {
+    const deleted = sharedDatabase.deleteYouTubeBookmark(req.params.bookmarkId);
+    const playlist = sharedDatabase.getYouTubePlaylist(req.params.id);
+    res.json({ ok: true, deleted, playlist });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to delete bookmark");
+  }
+});
+
+// AI Learning Assistance Endpoints (local Ollama with deterministic fallback)
+app.post("/api/youtube/ai/tasks-from-curriculum", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await youtubeService.generateTasksFromCurriculum({
+      playlistId: body.playlistId,
+      courseId: body.courseId,
+      topic: body.topic,
+      sections: body.sections,
+      items: body.items,
+    });
+    res.json({ ok: true, ...result });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to generate tasks from curriculum");
+  }
+});
+
+app.post("/api/youtube/ai/organize-notes", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await youtubeService.organizeNotesByTopic({
+      notes: Array.isArray(body.notes) ? body.notes : [],
+      courseId: body.courseId,
+    });
+    res.json({ ok: true, ...result });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to organize notes by topic");
+  }
+});
+
+app.post("/api/youtube/ai/identify-further-study", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await youtubeService.identifyTopicsForFurtherStudy({
+      notes: Array.isArray(body.notes) ? body.notes : [],
+      tasks: Array.isArray(body.tasks) ? body.tasks : [],
+      playlist: body.playlist,
+    });
+    res.json({ ok: true, ...result });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to identify topics for further study");
+  }
+});
+
+app.post("/api/youtube/ai/create-checklist-from-notes", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await youtubeService.createChecklistFromNotes({
+      notes: Array.isArray(body.notes) ? body.notes : [],
+      courseId: body.courseId,
+      playlistId: body.playlistId,
+    });
+    res.json({ ok: true, ...result });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to create study checklist from notes");
+  }
+});
+
+app.post("/api/youtube/ai/follow-up-playlist", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await youtubeService.generateFollowUpPlaylist(
+      {
+        unfinishedTasks: Array.isArray(body.unfinishedTasks) ? body.unfinishedTasks : [],
+        topics: Array.isArray(body.topics) ? body.topics : [],
+        courseId: body.courseId,
+        difficulty: body.difficulty,
+      },
+      req.headers.authorization
+    );
+    res.json({ ok: true, ...result });
+  } catch (err: any) {
+    sendYouTubeError(res, err, "Failed to generate follow-up playlist");
+  }
+});
+
 
 // WebSocket Server initialization
 const wss = new WebSocketServer({ server, path: "/ws" });
@@ -2466,6 +3622,7 @@ wss.on("connection", (ws: WebSocket) => {
 
           const isUndo = Boolean(data.isUndo);
           const isRedo = Boolean(data.isRedo);
+          const opVerb = isUndo ? "Undid" : isRedo ? "Redid" : "Applied";
           const user = currentUserId ? activeUsers.get(currentUserId) : null;
           const actorName = user?.name || op.actorName || "Collaborator";
           const actorId = user?.id || op.actorId || "user";
@@ -2512,7 +3669,7 @@ wss.on("connection", (ws: WebSocket) => {
               actorId,
               actorName,
               actorColor,
-              `${isUndo ? "Undid" : "Redid"} ${op.description || "delete"}`,
+              `${opVerb} ${op.description || "delete"}`,
               op.elementId,
               el.title,
               boardId
@@ -2533,7 +3690,7 @@ wss.on("connection", (ws: WebSocket) => {
               actorId,
               actorName,
               actorColor,
-              `${isUndo ? "Undid" : "Redid"} ${op.description || "create"}`,
+              `${opVerb} ${op.description || "create"}`,
               el.id,
               el.title,
               boardId
@@ -2596,7 +3753,7 @@ wss.on("connection", (ws: WebSocket) => {
               actorId,
               actorName,
               actorColor,
-              `${isUndo ? "Undid" : "Redid"} "${op.description}"`,
+              `${opVerb} "${op.description}"`,
               op.elementId,
               updated.title,
               boardId
@@ -2641,7 +3798,7 @@ wss.on("connection", (ws: WebSocket) => {
                 actorId,
                 actorName,
                 actorColor,
-                `${isUndo ? "Undid" : "Redid"} "${op.description}"`,
+                `${opVerb} "${op.description}"`,
                 undefined,
                 undefined,
                 boardId
@@ -2663,7 +3820,7 @@ wss.on("connection", (ws: WebSocket) => {
               actorId,
               actorName,
               actorColor,
-              `${isUndo ? "Undid" : "Redid"} "${op.description}"`,
+              `${opVerb} "${op.description}"`,
               undefined,
               undefined,
               boardId
@@ -2687,7 +3844,7 @@ wss.on("connection", (ws: WebSocket) => {
               actorId,
               actorName,
               actorColor,
-              `${isUndo ? "Undid" : "Redid"} "${op.description}"`,
+              `${opVerb} "${op.description}"`,
               undefined,
               undefined,
               boardId

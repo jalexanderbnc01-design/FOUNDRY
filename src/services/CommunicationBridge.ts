@@ -11,6 +11,12 @@ import { applicationRegistry } from "./ApplicationRegistry";
 import { windowManager } from "./WindowManager";
 import { sharedContextManager } from "./SharedContextManager";
 import { educationControllerAdapter } from "./educationControllerAdapter";
+import { googleOAuthManager } from "./google/GoogleOAuthManager";
+import { googleWorkspaceService } from "./google/GoogleWorkspaceService";
+import { googleConfirmManager } from "./google/GoogleConfirmManager";
+import { synchronizationManager } from "./sync/SynchronizationManager";
+import { sharedDatabaseClient } from "./data/SharedDatabaseClient";
+import { applicationDataAdapters } from "./adapters/ApplicationDataAdapters";
 import { BoardElement, Viewport } from "../types";
 
 export const BRIDGE_PROTOCOL = "foundry.bridge" as const;
@@ -110,6 +116,14 @@ class CommunicationBridgeService {
     this.registerFoundationalOperations();
     this.initialized = true;
     this.syncDiagnosticsProbe();
+    googleOAuthManager.subscribe((state) => {
+      this.pushEventToFrame("education-controller", "google:state-changed", {
+        state,
+        services: googleOAuthManager.getServiceAuthorizations(),
+        diagnostics: googleOAuthManager.getLastDiagnostics(),
+        syncCache: synchronizationManager.getWorkspaceCache(),
+      });
+    });
   }
 
   setAIStatusChecker(checker: (() => boolean) | null): void {
@@ -634,8 +648,12 @@ class CommunicationBridgeService {
       return res;
     }
 
-    // 7. Execute with timeout guard
-    const timeoutMs = Math.max(25, Math.min(30000, validatedReq.timeoutMs ?? 5000));
+    // 7. Execute with timeout guard (interactive Google Picker & confirmation flows need extended timeouts)
+    const isInteractiveWorkspaceOp =
+      operation.startsWith("google.") || operation.startsWith("academic.");
+    const defaultTimeout = isInteractiveWorkspaceOp ? 90000 : 5000;
+    const maxTimeout = isInteractiveWorkspaceOp ? 120000 : 30000;
+    const timeoutMs = Math.max(25, Math.min(maxTimeout, validatedReq.timeoutMs ?? defaultTimeout));
     let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
     try {
       const executionPromise = Promise.resolve(handler(validatedReq.payload, validatedReq));
@@ -921,6 +939,293 @@ class CommunicationBridgeService {
           throw new Error("Education Controller is not mounted");
         }
         return state;
+      },
+
+      // --- Shared Google Workspace Bridge Operations (tokens NEVER exposed to iframes) ---
+      "google.get_status": () => ({
+        state: googleOAuthManager.getState(),
+        services: googleOAuthManager.getServiceAuthorizations(),
+        diagnostics: googleOAuthManager.getLastDiagnostics(),
+        syncCache: synchronizationManager.getWorkspaceCache(),
+      }),
+      "google.sign_in": async () => {
+        const res = await googleOAuthManager.signIn();
+        let diagnostics = googleOAuthManager.getLastDiagnostics();
+        if (res.ok) {
+          const diag = await googleWorkspaceService.runLiveConnectivityDiagnostics();
+          diagnostics = diag.results;
+        }
+        return {
+          ok: res.ok,
+          state: res.state,
+          services: googleOAuthManager.getServiceAuthorizations(),
+          diagnostics,
+          error: res.error,
+        };
+      },
+      "google.sign_out": async () => {
+        await googleOAuthManager.signOut();
+        return { ok: true, state: googleOAuthManager.getState() };
+      },
+      "google.verify_connectivity": async () => {
+        const v = await googleOAuthManager.verifyConnection();
+        const diag = await googleWorkspaceService.runLiveConnectivityDiagnostics();
+        return {
+          ok: v.ok,
+          state: v.state,
+          services: googleOAuthManager.getServiceAuthorizations(),
+          diagnostics: diag.results,
+          error: v.error,
+        };
+      },
+      "google.picker.open": async (payload) => {
+        const res = await googleWorkspaceService.pickFiles({
+          view: payload?.view || "docs",
+          multiSelect: Boolean(payload?.multiSelect),
+          title: payload?.title ? String(payload.title) : undefined,
+        });
+        if (!res.ok) throw new Error(res.error || "Google Picker failed");
+        return res;
+      },
+      "google.drive.search": async (payload) => {
+        const res = await googleWorkspaceService.searchDriveFiles(
+          String(payload?.query || ""),
+          payload?.mimeType ? String(payload.mimeType) : undefined
+        );
+        if (!res.ok) throw new Error(res.error || "Drive search failed");
+        return res;
+      },
+      "google.drive.import_to_kb": async (payload) => {
+        if (!payload?.fileId) throw new Error("google.drive.import_to_kb requires fileId");
+        const res = await synchronizationManager.importDriveFileToKnowledgeBase(
+          String(payload.fileId),
+          payload.courseId ? String(payload.courseId) : null
+        );
+        if (!res.ok) throw new Error(res.error || "Failed to import Drive file to Knowledge Base");
+        return res;
+      },
+      "google.docs.read": async (payload) => {
+        if (!payload?.documentId) throw new Error("google.docs.read requires documentId");
+        const res = await googleWorkspaceService.getDocContent(String(payload.documentId));
+        if (!res.ok) throw new Error(res.error || "Failed to read Google Doc");
+        return res;
+      },
+      "google.docs.create_study_guide": async (payload) => {
+        const title = String(payload?.title || "Finals Study Guide");
+        const sections = Array.isArray(payload?.sections) ? payload.sections : undefined;
+        const bodyText = payload?.content ? String(payload.content) : undefined;
+        const ok = await googleConfirmManager.requestConfirmation({
+          service: "Google Docs",
+          actionLabel: "Create study guide document",
+          targetTitle: title,
+          details: [
+            sections ? `${sections.length} study guide section(s)` : "Formatted study guide content",
+            payload?.courseId ? `Course: ${payload.courseId}` : "Personal study guide export",
+          ],
+        });
+        if (!ok) return { cancelled: true, ok: false };
+        const res = await googleWorkspaceService.createDoc(title, bodyText, sections);
+        if (!res.ok) throw new Error(res.error || "Failed to create Google Doc");
+        return res;
+      },
+      "google.slides.read": async (payload) => {
+        if (!payload?.presentationId) throw new Error("google.slides.read requires presentationId");
+        const res = await googleWorkspaceService.getPresentation(String(payload.presentationId));
+        if (!res.ok) throw new Error(res.error || "Failed to read presentation");
+        return res;
+      },
+      "google.slides.export_deck": async (payload) => {
+        const title = String(payload?.title || "Essay Presentation");
+        const slides = Array.isArray(payload?.slides) ? payload.slides : [];
+        const ok = await googleConfirmManager.requestConfirmation({
+          service: "Google Slides",
+          actionLabel: "Create Google Slides presentation",
+          targetTitle: title,
+          affectedCount: slides.length,
+          details: [
+            `Slides to generate: ${slides.length}`,
+            "Includes slide titles, bullet content, and speaker notes",
+          ],
+        });
+        if (!ok) return { cancelled: true, ok: false };
+        const res = await googleWorkspaceService.createPopulatedPresentation(title, slides);
+        if (!res.ok) throw new Error(res.error || "Failed to export to Google Slides");
+        return res;
+      },
+      "google.sheets.read": async (payload) => {
+        if (!payload?.spreadsheetId) throw new Error("google.sheets.read requires spreadsheetId");
+        const res = await googleWorkspaceService.getSheetValues(
+          String(payload.spreadsheetId),
+          payload?.range ? String(payload.range) : "A1:Z100"
+        );
+        if (!res.ok) throw new Error(res.error || "Failed to read Google Sheet");
+        return res;
+      },
+      "google.sheets.create_or_update": async (payload) => {
+        const title = String(payload?.title || "Foundry Study Export");
+        const rows = Array.isArray(payload?.rows) ? payload.rows : [];
+        const spreadsheetId = payload?.spreadsheetId ? String(payload.spreadsheetId) : "";
+        const ok = await googleConfirmManager.requestConfirmation({
+          service: "Google Sheets",
+          actionLabel: spreadsheetId ? "Update Google Sheet" : "Create Google Sheet",
+          targetTitle: title,
+          affectedCount: rows.length,
+          details: [
+            spreadsheetId ? `Spreadsheet ID: ${spreadsheetId}` : "Creates a new spreadsheet in your Google Drive",
+            `Rows to write: ${rows.length}`,
+          ],
+        });
+        if (!ok) return { cancelled: true, ok: false };
+        if (spreadsheetId) {
+          const upd = await googleWorkspaceService.updateSheetValues(
+            spreadsheetId,
+            String(payload?.range || "Sheet1!A1"),
+            rows
+          );
+          if (!upd.ok) throw new Error(upd.error || "Failed to update Google Sheet");
+          return { ...upd, spreadsheetId };
+        }
+        const created = await googleWorkspaceService.createSpreadsheet(title, rows);
+        if (!created.ok) throw new Error(created.error || "Failed to create Google Sheet");
+        return created;
+      },
+      "google.calendar.list_events": async (payload) => {
+        const res = await googleWorkspaceService.listCalendarEvents(Number(payload?.maxResults) || 25);
+        if (!res.ok) throw new Error(res.error || "Failed to list calendar events");
+        return res;
+      },
+      "google.calendar.create_event": async (payload) => {
+        const summary = String(payload?.summary || "Study Block");
+        const startTime = String(payload?.startTime || new Date(Date.now() + 3600000).toISOString());
+        const endTime = String(payload?.endTime || new Date(Date.now() + 7200000).toISOString());
+        const ok = await googleConfirmManager.requestConfirmation({
+          service: "Google Calendar",
+          actionLabel: "Create calendar event",
+          targetTitle: summary,
+          details: [`Start: ${startTime}`, `End: ${endTime}`],
+        });
+        if (!ok) return { cancelled: true, ok: false };
+        const res = await googleWorkspaceService.createCalendarEvent({
+          summary,
+          description: payload?.description ? String(payload.description) : undefined,
+          startTime,
+          endTime,
+        });
+        if (!res.ok) throw new Error(res.error || "Failed to create calendar event");
+        return res;
+      },
+      "google.tasks.list": async () => {
+        const res = await googleWorkspaceService.listTasks("@default", true);
+        if (!res.ok) throw new Error(res.error || "Failed to list Google Tasks");
+        return res;
+      },
+      "google.tasks.create": async (payload) => {
+        const title = String(payload?.title || "Study Task");
+        const ok = await googleConfirmManager.requestConfirmation({
+          service: "Google Tasks",
+          actionLabel: "Create task in Google Tasks",
+          targetTitle: title,
+          details: [payload?.due ? `Due: ${payload.due}` : "No due date set"],
+        });
+        if (!ok) return { cancelled: true, ok: false };
+        const res = await googleWorkspaceService.createTask(
+          title,
+          payload?.notes ? String(payload.notes) : undefined,
+          payload?.due ? String(payload.due) : undefined
+        );
+        if (!res.ok) throw new Error(res.error || "Failed to create Google Task");
+        return res;
+      },
+      "google.tasks.toggle_complete": async (payload) => {
+        if (!payload?.taskId) throw new Error("google.tasks.toggle_complete requires taskId");
+        const completed = Boolean(payload?.completed);
+        const ok = await googleConfirmManager.requestConfirmation({
+          service: "Google Tasks",
+          actionLabel: completed ? "Mark Google Task completed" : "Reopen Google Task",
+          targetTitle: String(payload?.title || payload.taskId),
+          details: ["Updates your Google Tasks checklist status"],
+        });
+        if (!ok) return { cancelled: true, ok: false };
+        const res = await googleWorkspaceService.updateTaskStatus(String(payload.taskId), completed);
+        if (!res.ok) throw new Error(res.error || "Failed to update Google Task");
+        return res;
+      },
+      "google.classroom.sync_student_data": async () => {
+        const res = await googleWorkspaceService.fetchAllStudentClassroomData();
+        if (!res.ok) throw new Error(res.error || "Failed to read Google Classroom data");
+        return res;
+      },
+      "google.forms.create_quiz": async (payload) => {
+        const title = String(payload?.title || "Practice Quiz");
+        const questions = Array.isArray(payload?.questions) ? payload.questions : [];
+        const ok = await googleConfirmManager.requestConfirmation({
+          service: "Google Forms",
+          actionLabel: "Create practice quiz form",
+          targetTitle: title,
+          affectedCount: questions.length,
+          details: [`Questions: ${questions.length}`, "Enables Google Forms Quiz mode with answer keys"],
+        });
+        if (!ok) return { cancelled: true, ok: false };
+        const res = await googleWorkspaceService.createQuizForm(
+          title,
+          String(payload?.description || "Generated from Foundry Finals Study Guide"),
+          questions
+        );
+        if (!res.ok) throw new Error(res.error || "Failed to create Google Forms quiz");
+        return res;
+      },
+      "google.forms.create_survey": async (payload) => {
+        const title = String(payload?.title || "Choice Board Survey");
+        const items = Array.isArray(payload?.items) ? payload.items : [];
+        const ok = await googleConfirmManager.requestConfirmation({
+          service: "Google Forms",
+          actionLabel: "Create Choice Board survey form",
+          targetTitle: title,
+          affectedCount: items.length,
+          details: [`Survey questions: ${items.length}`],
+        });
+        if (!ok) return { cancelled: true, ok: false };
+        const res = await googleWorkspaceService.createSurveyForm(
+          title,
+          String(payload?.description || "Foundry Choice Board Student Survey"),
+          items
+        );
+        if (!res.ok) throw new Error(res.error || "Failed to create Google Form survey");
+        return res;
+      },
+      "google.forms.list_responses": async (payload) => {
+        if (!payload?.formId) throw new Error("google.forms.list_responses requires formId");
+        const res = await googleWorkspaceService.listFormResponses(String(payload.formId));
+        if (!res.ok) throw new Error(res.error || "Failed to load Google Form responses");
+        return res;
+      },
+      "google.gmail.list_academic": async (payload) => {
+        const res = await googleWorkspaceService.listAcademicEmails(
+          payload?.query ? String(payload.query) : undefined,
+          Number(payload?.maxResults) || 10
+        );
+        if (!res.ok) throw new Error(res.error || "Failed to read Gmail messages");
+        return res;
+      },
+      "google.sync.run": async (payload) => {
+        const targetId = payload?.targetId ? String(payload.targetId) : "all";
+        if (targetId === "all") {
+          return await synchronizationManager.syncAllGoogleTargets();
+        }
+        return await synchronizationManager.syncTarget(targetId);
+      },
+      "academic.import_flashcards": async (payload) => {
+        const deckTitle = String(payload?.title || "Imported Flashcard Deck");
+        const cards = Array.isArray(payload?.cards) ? payload.cards : [];
+        const courseId = String(payload?.courseId || "CS-304");
+        return await applicationDataAdapters.importCardsToFlashcardStudio(deckTitle, cards, courseId);
+      },
+      "academic.fetch_kb_documents": async (payload) => {
+        const docs = await sharedDatabaseClient.fetchDocuments({
+          courseId: payload?.courseId ? String(payload.courseId) : undefined,
+          query: payload?.query ? String(payload.query) : undefined,
+        });
+        return { documents: docs };
       },
     });
 

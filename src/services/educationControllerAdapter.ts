@@ -210,7 +210,12 @@ class EducationControllerAdapterService {
       windowManager.mount(mapping.windowId, {
         onShow: () => this.openApp(mapping.appId),
         onHide: () => this.closeApp(mapping.appId),
-        onFocus: () => this.focusApp(mapping.appId),
+        onFocus: () => {
+          const s = this.controller?.getState();
+          if (s?.minimized) {
+            this.controller?.show();
+          }
+        },
         onClose: () => this.closeApp(mapping.appId),
       });
     });
@@ -334,9 +339,16 @@ class EducationControllerAdapterService {
       eventBus.emit(FOUNDRY_EVENTS.COURSE_CHANGED, { courseId: detail.activeCourse }, "education-controller");
     }
 
-    sharedContextManager.updateContext({
-      openApplicationIds: Array.from(nextActiveApps),
-    });
+    const sortedNextApps = Array.from(nextActiveApps).sort();
+    const sortedPrevApps = sharedContextManager.getContext().openApplicationIds.slice().sort();
+    if (
+      sortedNextApps.length !== sortedPrevApps.length ||
+      sortedNextApps.some((id, idx) => id !== sortedPrevApps[idx])
+    ) {
+      sharedContextManager.updateContext({
+        openApplicationIds: sortedNextApps,
+      });
+    }
   }
 
   unbind(): void {
@@ -514,7 +526,10 @@ class EducationControllerAdapterService {
     if (state === "hidden" || state === "installed") {
       return this.openApp(appId);
     }
-    windowManager.focus(MAIN_CONTROLLER_WINDOW_ID);
+    const s = this.controller?.getState();
+    if (s?.minimized) {
+      this.controller?.show();
+    }
     return { ok: true };
   }
 

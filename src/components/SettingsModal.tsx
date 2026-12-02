@@ -71,8 +71,19 @@ import { sharedDatabaseClient, AcademicCourse, AcademicAssignment, AcademicTask,
 import { knowledgeBaseManager, SUPPORTED_EXTRACTION_FORMATS } from "../services/knowledge/KnowledgeBaseManager";
 import { ragEngine, RAGSettings } from "../services/rag/RAGEngine";
 import { aiMemoryManager } from "../services/ai/AIMemoryManager";
-import { googleOAuthManager, GoogleAccountState, WORKSPACE_SERVICES } from "../services/google/GoogleOAuthManager";
+import {
+  googleOAuthManager,
+  GoogleAccountState,
+  ServiceProbeResult,
+  WORKSPACE_SERVICES,
+} from "../services/google/GoogleOAuthManager";
+import { googleWorkspaceService } from "../services/google/GoogleWorkspaceService";
 import { synchronizationManager, SyncTarget } from "../services/sync/SynchronizationManager";
+import { canvasIntelligenceService, CanvasOperationRecord } from "../services/canvas/CanvasIntelligenceService";
+import { sharedSpatialIndex } from "../services/canvas/SpatialIndex";
+import { visualContextService, VisionCapabilityReport } from "../services/vision/VisualContextService";
+import { applicationObjectManager } from "../services/canvas/ApplicationObjectManager";
+import { institutionConnectionManager, InstitutionConfig, InstitutionConnectionStatus } from "../services/institution/InstitutionConnectionManager";
 import { THEME } from "../theme";
 
 export type SettingsTab =
@@ -173,6 +184,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
   const [aiPolicy, setAiPolicy] = useState<Record<AIToolPermissionCategory, AIPolicyDecision>>(() =>
     aiPermissionPolicy.getPolicy()
   );
+  const [aiToolOverrides, setAiToolOverrides] = useState<Record<string, AIPolicyDecision>>(() =>
+    aiPermissionPolicy.getToolOverrides()
+  );
+  const [aiSessionTools, setAiSessionTools] = useState<string[]>(() =>
+    aiPermissionPolicy.getSessionAllowedTools()
+  );
   const [aiRuns, setAiRuns] = useState<AIExecutionMetric[]>(() => aiExecutionMonitor.getRuns());
   const [aiSummary, setAiSummary] = useState(() => aiExecutionMonitor.getSummary());
 
@@ -182,6 +199,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
   const [isTestingRag, setIsTestingRag] = useState(false);
   const [googleState, setGoogleState] = useState<GoogleAccountState>(() => googleOAuthManager.getState());
   const [isSigningInGoogle, setIsSigningInGoogle] = useState(false);
+  const [isTestingGoogle, setIsTestingGoogle] = useState(false);
+  const [googleFeedback, setGoogleFeedback] = useState<string | null>(null);
+  const [googleProbes, setGoogleProbes] = useState<ServiceProbeResult[]>(() =>
+    googleOAuthManager.getLastDiagnostics()
+  );
   const [memoriesList, setMemoriesList] = useState<AIMemoryRecord[]>(() => sharedDatabaseClient.getMemories());
   const [newMemContent, setNewMemContent] = useState("");
   const [newMemType, setNewMemType] = useState<AIMemoryRecord["type"]>("preference");
@@ -192,6 +214,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
   const [dbStats, setDbStats] = useState<any>(null);
   const [syncTargetsList, setSyncTargetsList] = useState<SyncTarget[]>(() => synchronizationManager.getTargets());
   const [isSyncing, setIsSyncing] = useState<string | null>(null);
+
+  // Institution Connection State
+  const [instConfig, setInstConfig] = useState<InstitutionConfig>(() => institutionConnectionManager.getConfig());
+  const [instStatus, setInstStatus] = useState<InstitutionConnectionStatus>(() => institutionConnectionManager.getStatus());
+  const [isTestingInst, setIsTestingInst] = useState(false);
+  const [instFeedback, setInstFeedback] = useState<string | null>(null);
 
   const [metrics, setMetrics] = useState<SystemMetric[]>(() => diagnosticsManager.getMetrics());
   const [logFilter, setLogFilter] = useState<"all" | ExecutionLogStatus>("all");
@@ -204,6 +232,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
   const [pingResult, setPingResult] = useState<string | null>(null);
   const [storageProbe, setStorageProbe] = useState<StorageVerificationResult | null>(() =>
     persistenceManager.getLastVerification()
+  );
+
+  // Stage 5 Canvas Intelligence, Vision & Diagnostics State
+  const [visionReport, setVisionReport] = useState<VisionCapabilityReport | null>(null);
+  const [isCheckingVision, setIsCheckingVision] = useState(false);
+  const [canvasDiag, setCanvasDiag] = useState(() => canvasIntelligenceService.getDiagnostics());
+  const [canvasOps, setCanvasOps] = useState<CanvasOperationRecord[]>(() =>
+    canvasIntelligenceService.getRecentOperations()
   );
 
   useEffect(() => {
@@ -231,6 +267,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
       setAiMode(aiPermissionPolicy.getOperatingMode());
       setAiRequireApproval(aiPermissionPolicy.getRequireApproval());
       setAiPolicy(aiPermissionPolicy.getPolicy());
+      setAiToolOverrides(aiPermissionPolicy.getToolOverrides());
+      setAiSessionTools(aiPermissionPolicy.getSessionAllowedTools());
       setAiRuns(aiExecutionMonitor.getRuns());
       setAiSummary(aiExecutionMonitor.getSummary());
       setMemoriesList(sharedDatabaseClient.getMemories());
@@ -239,11 +277,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
       setTasksList(sharedDatabaseClient.getTasks());
       setDocsList(sharedDatabaseClient.getDocuments());
       setSyncTargetsList(synchronizationManager.getTargets());
+      setCanvasDiag(canvasIntelligenceService.getDiagnostics());
+      setCanvasOps(canvasIntelligenceService.getRecentOperations());
     };
 
     refreshAll();
     sharedDatabaseClient.init().then(() => refreshAll());
     sharedDatabaseClient.getStats().then((s) => setDbStats(s));
+    visualContextService.checkVisionCapability().then((r) => setVisionReport(r)).catch(() => {});
 
     const unsubSettings = settingsManager.subscribe(refreshAll);
     const unsubWin = windowManager.subscribe(refreshAll);
@@ -253,8 +294,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
     const unsubAI = aiProviderManager.subscribe(refreshAll);
     const unsubPolicy = aiPermissionPolicy.subscribe(refreshAll);
     const unsubMonitor = aiExecutionMonitor.subscribe(refreshAll);
-    const unsubGoogle = googleOAuthManager.subscribe((g) => setGoogleState(g));
+    const unsubGoogle = googleOAuthManager.subscribe((g) => {
+      setGoogleState(g);
+      setGoogleProbes(googleOAuthManager.getLastDiagnostics());
+    });
     const unsubDb = sharedDatabaseClient.subscribe(refreshAll);
+    const unsubCanvas = canvasIntelligenceService.subscribe(refreshAll);
+    const unsubInst = institutionConnectionManager.subscribe(() => {
+      setInstConfig(institutionConnectionManager.getConfig());
+      setInstStatus(institutionConnectionManager.getStatus());
+    });
 
     return () => {
       unsubSettings();
@@ -267,6 +316,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
       unsubMonitor();
       unsubGoogle();
       unsubDb();
+      unsubCanvas();
+      unsubInst();
     };
   }, [isOpen, logFilter]);
 
@@ -994,6 +1045,362 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
               </div>
             )}
 
+            {activeTab === "google" && (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3" style={{ borderColor: THEME.borders }}>
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#F5F5F5]">
+                      APIs & Integrations & Institution Connection Manager
+                    </h3>
+                    <p className="text-xs text-[#8B929C] mt-0.5">
+                      Configure Education Server URL, institution sync, grade synchronization, and authorized API endpoints.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={async () => {
+                        setIsTestingInst(true);
+                        setInstFeedback(null);
+                        const res = await institutionConnectionManager.testConnection();
+                        setIsTestingInst(false);
+                        if (res.success) {
+                          setInstFeedback(`Handshake successful (${res.latencyMs}ms).`);
+                        } else {
+                          setInstFeedback(`Education Server offline: ${res.error}`);
+                        }
+                      }}
+                      disabled={isTestingInst}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#BCE5F8] text-[#0B0D0F] hover:opacity-90 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                    >
+                      <Zap size={12} />
+                      {isTestingInst ? "Testing..." : "Test Connection"}
+                    </button>
+                    <button
+                      onClick={async () => {
+                        setInstFeedback("Synchronizing academic records with Education Server...");
+                        const syncRes = await institutionConnectionManager.synchronize();
+                        setInstFeedback(syncRes.message);
+                      }}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#202327] hover:bg-[#292C30] text-[#F5F5F5] border border-[#292C30] cursor-pointer whitespace-nowrap"
+                    >
+                      <RefreshCw size={12} />
+                      Synchronize
+                    </button>
+                  </div>
+                </div>
+
+                {/* Connection Status Banner */}
+                <div
+                  className={`p-3.5 rounded-lg border text-xs space-y-1.5 ${
+                    instStatus.connectionState === "connected"
+                      ? "border-[#39E58C]/30 bg-[#39E58C]/8"
+                      : "border-[#292C30] bg-[#101214]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          instStatus.connectionState === "connected"
+                            ? "bg-[#39E58C]"
+                            : instStatus.lastTestedAt
+                            ? "bg-amber-400"
+                            : "bg-[#8B929C]"
+                        }`}
+                      />
+                      <span className="font-medium text-[#F5F5F5]">
+                        {instStatus.connectionState === "connected"
+                          ? `Connected to ${instStatus.institutionName}`
+                          : instStatus.lastTestedAt
+                          ? `Awaiting Education Server (${instConfig.institutionName})`
+                          : "Education Server Connection Not Tested"}
+                      </span>
+                      {instStatus.latencyMs !== null && instStatus.connectionState === "connected" && (
+                        <span className="font-mono text-[11px] text-[#39E58C] tabular-nums">
+                          {instStatus.latencyMs}ms
+                        </span>
+                      )}
+                    </div>
+                    {renderBadge(
+                      instStatus.connectionState === "connected"
+                        ? "healthy"
+                        : instStatus.lastTestedAt
+                        ? "warning"
+                        : "unverified",
+                      instStatus.connectionState === "connected"
+                        ? "Connected"
+                        : "Awaiting Backend"
+                    )}
+                  </div>
+                  {instStatus.errorMessage && (
+                    <div className="text-[11px] text-amber-300 font-mono">{instStatus.errorMessage}</div>
+                  )}
+                  {instFeedback && (
+                    <div className="text-[11px] text-[#BCE5F8] font-mono">{instFeedback}</div>
+                  )}
+                </div>
+
+                {/* Configuration Fields */}
+                <div className="p-4 rounded-xl border border-[#292C30] bg-[#101214] space-y-4">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#BCE5F8]">Institution Server Configuration</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-[#8B929C] mb-1">Institution Name</label>
+                      <input
+                        type="text"
+                        value={instConfig.institutionName}
+                        onChange={(e) => {
+                          institutionConnectionManager.updateConfig({ institutionName: e.target.value });
+                        }}
+                        className="w-full bg-[#17191C] border border-[#292C30] rounded-lg px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#BCE5F8]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#8B929C] mb-1">Education Server Endpoint URL</label>
+                      <input
+                        type="text"
+                        value={instConfig.serverUrl}
+                        onChange={(e) => {
+                          institutionConnectionManager.updateConfig({ serverUrl: e.target.value });
+                        }}
+                        className="w-full bg-[#17191C] border border-[#292C30] rounded-lg px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#BCE5F8]"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-[#8B929C] pt-1">
+                    <span>Protocol: HTTPS / REST API (v1)</span>
+                    <span>Session: Bearer Token Authentication</span>
+                  </div>
+                </div>
+
+                {/* Academic Data Ownership & Boundary */}
+                <div className="p-4 rounded-xl border border-[#292C30] bg-[#17191C] space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Shield size={14} className="text-[#39E58C]" />
+                    <h4 className="text-xs font-semibold text-[#F5F5F5]">Academic Data Ownership & Boundary</h4>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div className="p-3 rounded-lg bg-[#101214] border border-[#292C30] space-y-1.5">
+                      <div className="font-medium text-[#BCE5F8]">Official School Records</div>
+                      <p className="text-[11px] text-[#8B929C] leading-relaxed">
+                        Authoritative source is the external Education Server. Synced data is read-only, certified by educator digital signatures, and retained under institutional academic policies.
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-lg bg-[#101214] border border-[#292C30] space-y-1.5">
+                      <div className="font-medium text-[#39E58C]">Personal Workspace Data</div>
+                      <p className="text-[11px] text-[#8B929C] leading-relaxed">
+                        Stored locally in SQLite. Your private notes, flashcards, study guides, canvas drawings, and AI chat memories remain 100% on this device and are never automatically published.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Authorized Student Data Scopes */}
+                <div className="p-4 rounded-xl border border-[#292C30] bg-[#101214] space-y-3">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#BCE5F8]">Authorized Student Data Scopes</h4>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 text-xs">
+                    {[
+                      { name: "Student Profile", desc: "Enrollment & Program" },
+                      { name: "Enrolled Courses", desc: "Terms & Course Codes" },
+                      { name: "Class Sections", desc: "Schedules & Locations" },
+                      { name: "Educator Profiles", desc: "Instructors & Office Hours" },
+                      { name: "Published Grades", desc: "Official Scores & Weights" },
+                      { name: "Assignments", desc: "Due Dates & Rubrics" },
+                      { name: "Submissions", desc: "Uploads & Versions" },
+                      { name: "Attendance", desc: "Status & Excused Notes" },
+                      { name: "Academic Feedback", desc: "Educator Comments" },
+                      { name: "Learning Materials", desc: "Syllabi & PDFs" },
+                      { name: "Calendar Events", desc: "Exams & Deadlines" },
+                      { name: "Announcements", desc: "Institution Notices" },
+                    ].map((item) => (
+                      <div key={item.name} className="p-2 rounded bg-[#17191C] border border-[#292C30]">
+                        <div className="font-medium text-[#F5F5F5] text-[11px] flex items-center gap-1.5">
+                          <CheckCircle2 size={11} className="text-[#39E58C]" />
+                          {item.name}
+                        </div>
+                        <div className="text-[10px] text-[#8B929C] mt-0.5">{item.desc}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Google Workspace & OAuth Integration */}
+                <div className="p-4 rounded-xl border border-[#292C30] bg-[#101214] space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-[#BCE5F8]">
+                        Google Workspace & Study Tools Integration
+                      </h4>
+                      <p className="text-[11px] text-[#8B929C] mt-0.5">
+                        One shared client-side Google connection for Drive, Picker, Docs, Slides, Sheets, Calendar, Tasks, Forms, Classroom (read-only), and Gmail (read-only).
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {googleState.connected && googleState.verified ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isTestingGoogle}
+                            onClick={async () => {
+                              setIsTestingGoogle(true);
+                              setGoogleFeedback("Verifying token and probing all 10 Google APIs...");
+                              const v = await googleOAuthManager.verifyConnection();
+                              const diag = await googleWorkspaceService.runLiveConnectivityDiagnostics();
+                              setGoogleProbes(diag.results);
+                              setIsTestingGoogle(false);
+                              const workingCount = diag.results.filter((r) => r.status === "working").length;
+                              setGoogleFeedback(
+                                v.ok
+                                  ? `Live verification complete: ${workingCount}/${diag.results.length} Google services working.`
+                                  : v.error || "Verification failed."
+                              );
+                            }}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#202327] hover:bg-[#292C30] text-[#F5F5F5] border border-[#292C30] disabled:opacity-50 cursor-pointer"
+                          >
+                            <RefreshCw size={12} className={isTestingGoogle ? "animate-spin" : ""} />
+                            {isTestingGoogle ? "Probing..." : "Verify APIs"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await googleOAuthManager.signOut();
+                              setGoogleProbes([]);
+                              setGoogleFeedback("Signed out. In-memory OAuth credentials cleared.");
+                            }}
+                            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#292023] hover:bg-[#3a262b] text-[#FCA5A5] border border-[#5B2D36] cursor-pointer"
+                          >
+                            Sign Out
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isSigningInGoogle}
+                            onClick={async () => {
+                              setIsSigningInGoogle(true);
+                              setGoogleFeedback("Opening Google Workspace Authorization...");
+                              const res = await googleOAuthManager.signIn();
+                              if (res.ok) {
+                                const diag = await googleWorkspaceService.runLiveConnectivityDiagnostics();
+                                setGoogleProbes(diag.results);
+                                const workingCount = diag.results.filter((r) => r.status === "working").length;
+                                setGoogleFeedback(
+                                  `Verified ${res.state.email}: ${workingCount}/${diag.results.length} Google services working.`
+                                );
+                              } else {
+                                setGoogleFeedback(res.error || "Google Workspace authorization failed.");
+                              }
+                              setIsSigningInGoogle(false);
+                            }}
+                            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium bg-white text-[#1f1f1f] hover:bg-[#f1f3f4] border border-[#dadce0] shadow-xs disabled:opacity-50 cursor-pointer"
+                          >
+                            <svg width="14" height="14" viewBox="0 0 48 48" aria-hidden="true">
+                              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                            </svg>
+                            {isSigningInGoogle
+                              ? "Connecting..."
+                              : googleState.accountAuthenticated
+                              ? "Authorize Google Workspace"
+                              : "Sign in with Google"}
+                          </button>
+                          {googleState.accountAuthenticated && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await googleOAuthManager.signOut();
+                                setGoogleProbes([]);
+                                setGoogleFeedback("Signed out.");
+                              }}
+                              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#292023] hover:bg-[#3a262b] text-[#FCA5A5] border border-[#5B2D36] cursor-pointer"
+                            >
+                              Sign Out
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Verified Connection Status Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[#17191C] border border-[#292C30]">
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-medium text-[#F5F5F5]">
+                        {googleState.connected && googleState.verified
+                          ? `Verified Workspace Account: ${googleState.email}`
+                          : googleState.accountAuthenticated
+                          ? `Signed in as ${googleState.email || googleState.displayName} (Workspace APIs not authorized)`
+                          : googleState.tokenExpired
+                          ? "Google Session Expired"
+                          : "Google Account Not Connected"}
+                      </div>
+                      <div className="text-[11px] text-[#8B929C]">
+                        {googleState.connected && googleState.verified
+                          ? `${googleState.scopes.length} OAuth scope(s) granted · In-memory session only · Project ${googleState.projectId}`
+                          : googleState.accountAuthenticated
+                          ? "Basic account access active. Click Authorize Google Workspace to enable Drive, Calendar, Classroom, Docs, Sheets, and Tasks."
+                          : googleState.verificationError || "Sign in with Google to verify live Workspace API access."}
+                      </div>
+                    </div>
+                    {googleState.connected && googleState.verified ? (
+                      <span className="text-[11px] font-mono text-[#39E58C] bg-[#39E58C]/10 border border-[#39E58C]/30 px-2 py-1 rounded">
+                        Verified Connected
+                      </span>
+                    ) : googleState.accountAuthenticated ? (
+                      <span className="text-[11px] font-mono text-[#BCE5F8] bg-[#BCE5F8]/10 border border-[#BCE5F8]/30 px-2 py-1 rounded">
+                        Basic Auth Only
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-mono text-amber-300 bg-amber-400/10 border border-amber-400/30 px-2 py-1 rounded">
+                        {googleState.tokenExpired ? "Expired" : "Disconnected"}
+                      </span>
+                    )}
+                  </div>
+
+                  {googleFeedback && (
+                    <div className="text-[11px] text-[#BCE5F8] font-mono px-1">{googleFeedback}</div>
+                  )}
+
+                  {/* Per-Service Live Authorization & Connectivity Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    {Object.entries(WORKSPACE_SERVICES).map(([id, meta]) => {
+                      const authorized = googleOAuthManager.isServiceAuthorized(id);
+                      const probe = googleProbes.find((p) => p.id === id);
+                      const statusLabel = probe
+                        ? probe.status
+                        : !googleOAuthManager.isConfigured()
+                        ? "unconfigured"
+                        : authorized
+                        ? "authorized"
+                        : "disconnected";
+                      const badgeCls =
+                        statusLabel === "working" || statusLabel === "authorized"
+                          ? "text-[#39E58C] bg-[#39E58C]/10 border-[#39E58C]/30"
+                          : statusLabel === "blocked" || statusLabel === "failed"
+                          ? "text-[#FCA5A5] bg-red-500/10 border-red-500/30"
+                          : "text-[#8B929C] bg-[#1C2026] border-[#292C30]";
+                      return (
+                        <div key={id} className="p-2.5 rounded-lg bg-[#17191C] border border-[#292C30] flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-medium text-[#F5F5F5] text-[11px]">{meta.name}</div>
+                            <div className="text-[10px] text-[#8B929C] mt-0.5 line-clamp-2">
+                              {probe ? probe.message : meta.description}
+                            </div>
+                          </div>
+                          <span className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded border shrink-0 ${badgeCls}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {activeTab === "canvas" && (
               <div className="space-y-5">
                 <div className="border-b pb-3" style={{ borderColor: THEME.borders }}>
@@ -1119,6 +1526,157 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
                       className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
                     />
                   </label>
+                </div>
+
+                {/* Stage 5: Canvas Intelligence & Scopes */}
+                <div className="pt-4 space-y-4 max-w-2xl">
+                  <div className="border-b pb-2" style={{ borderColor: THEME.borders }}>
+                    <h4 className="text-xs font-semibold text-[#F5F5F5]">
+                      Canvas Intelligence & AI Context Scopes
+                    </h4>
+                    <p className="text-[11px] text-[#8B929C] mt-0.5">
+                      Control how AI reads spatial board context, proposes links, and protects locked objects.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-[#8B929C] mb-1.5">
+                        Default AI Context Scope
+                      </label>
+                      <select
+                        value={settings.canvasIntelligence.defaultScope}
+                        onChange={(e) => {
+                          const scope = e.target.value as FoundrySettings["canvasIntelligence"]["defaultScope"];
+                          handleUpdate("canvasIntelligence", { defaultScope: scope });
+                          canvasIntelligenceService.setActiveScope(scope);
+                        }}
+                        className="w-full bg-[#101214] border border-[#292C30] rounded-lg px-3 py-1.5 text-xs text-[#F5F5F5] outline-none focus:border-[#BCE5F8]"
+                      >
+                        <option value="auto">Auto (Selection → Visible)</option>
+                        <option value="selection">Selection</option>
+                        <option value="visible">Visible Viewport</option>
+                        <option value="frame">Active Frame</option>
+                        <option value="group">Active Group</option>
+                        <option value="course">Course Objects</option>
+                        <option value="workspace">Workspace</option>
+                        <option value="all">Entire Canvas</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#8B929C] mb-1.5 tabular-nums">
+                        Default Layout Gap ({settings.intelligentLayouts.defaultGap}px)
+                      </label>
+                      <input
+                        type="range"
+                        min="12"
+                        max="64"
+                        step="4"
+                        value={settings.intelligentLayouts.defaultGap}
+                        onChange={(e) =>
+                          handleUpdate("intelligentLayouts", { defaultGap: parseInt(e.target.value, 10) })
+                        }
+                        className="w-full accent-[#BCE5F8]"
+                      />
+                    </div>
+                  </div>
+                  <div className="divide-y divide-[#292C30] border border-[#292C30] rounded-lg bg-[#101214] px-3">
+                    <label className="flex items-center justify-between py-2.5 cursor-pointer">
+                      <div>
+                        <div className="text-xs font-medium text-[#F5F5F5]">Preview Layouts Before Apply</div>
+                        <div className="text-[11px] text-[#8B929C]">Show ghost outlines and arrows before committing spatial rearrangements</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={settings.intelligentLayouts.previewBeforeApply}
+                        onChange={(e) => handleUpdate("intelligentLayouts", { previewBeforeApply: e.target.checked })}
+                        className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between py-2.5 cursor-pointer">
+                      <div>
+                        <div className="text-xs font-medium text-[#F5F5F5]">Floating Selection AI Toolbar</div>
+                        <div className="text-[11px] text-[#8B929C]">Show compact Ask AI / Organize / Connect bar over selected objects</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={settings.canvasIntelligence.showSelectionToolbar}
+                        onChange={(e) => handleUpdate("canvasIntelligence", { showSelectionToolbar: e.target.checked })}
+                        className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between py-2.5 cursor-pointer">
+                      <div>
+                        <div className="text-xs font-medium text-[#F5F5F5]">Confirm Multi-Object Mutations</div>
+                        <div className="text-[11px] text-[#8B929C]">Require explicit confirmation or preview before batch canvas edits</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={settings.canvasIntelligence.confirmMultiObjectMutations}
+                        onChange={(e) => handleUpdate("canvasIntelligence", { confirmMultiObjectMutations: e.target.checked })}
+                        className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Stage 5: Interactive Application Cards & Visual Intelligence */}
+                <div className="pt-2 space-y-4 max-w-2xl">
+                  <div className="border-b pb-2" style={{ borderColor: THEME.borders }}>
+                    <h4 className="text-xs font-semibold text-[#F5F5F5]">
+                      Interactive App Objects & Visual Intelligence
+                    </h4>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-[#8B929C] mb-1.5 tabular-nums">
+                        Max Active Expanded App Cards ({settings.interactiveApps.maxActiveInstances})
+                      </label>
+                      <input
+                        type="range"
+                        min="2"
+                        max="16"
+                        step="1"
+                        value={settings.interactiveApps.maxActiveInstances}
+                        onChange={(e) =>
+                          handleUpdate("interactiveApps", { maxActiveInstances: parseInt(e.target.value, 10) })
+                        }
+                        className="w-full accent-[#BCE5F8]"
+                      />
+                      <div className="text-[11px] text-[#8B929C] mt-1 tabular-nums">
+                        Active on canvas: {applicationObjectManager.getActiveCount()} · Suspended: {applicationObjectManager.getSuspendedCount()}
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-lg border border-[#292C30] bg-[#101214] space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-[#F5F5F5]">Local Ollama Vision</span>
+                        <button
+                          onClick={() => {
+                            setIsCheckingVision(true);
+                            visualContextService
+                              .checkVisionCapability()
+                              .then((r) => setVisionReport(r))
+                              .finally(() => setIsCheckingVision(false));
+                          }}
+                          disabled={isCheckingVision}
+                          className="px-2 py-0.5 rounded text-[10px] bg-[#202327] hover:bg-[#292C30] text-[#BCE5F8] border border-[#292C30] cursor-pointer"
+                        >
+                          {isCheckingVision ? "Checking..." : "Probe Vision"}
+                        </button>
+                      </div>
+                      <div className="text-[11px] text-[#8B929C]">
+                        {visionReport
+                          ? visionReport.activeModelSupportsVision
+                            ? `Ready via ${visionReport.activeModel}`
+                            : visionReport.limitationMessage || "No vision model active"
+                          : "Checking Ollama model capabilities..."}
+                      </div>
+                      {visionReport && visionReport.availableVisionModels.length > 0 && (
+                        <div className="text-[10px] font-mono text-[#39E58C]">
+                          Vision models: {visionReport.availableVisionModels.join(", ")}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -1694,6 +2252,78 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
                   })}
                 </div>
 
+                <div className="border-b pb-2 pt-2 flex items-center justify-between" style={{ borderColor: THEME.borders }}>
+                  <div>
+                    <h4 className="text-xs font-semibold text-[#F5F5F5]">Per-Tool Permissions &amp; Session Grants</h4>
+                    <p className="text-[11px] text-[#8B929C]">
+                      Review or revoke Always Allow overrides and temporary session permissions granted during AI Chat approvals.
+                    </p>
+                  </div>
+                  {(Object.keys(aiToolOverrides).length > 0 || aiSessionTools.length > 0) && (
+                    <button
+                      type="button"
+                      onClick={() => aiPermissionPolicy.revokeAllToolPermissions()}
+                      className="px-2.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-[11px] text-rose-300 cursor-pointer shrink-0"
+                    >
+                      Revoke All
+                    </button>
+                  )}
+                </div>
+
+                <div className="divide-y divide-[#292C30] border border-[#292C30] rounded-lg bg-[#101214]">
+                  {Object.keys(aiToolOverrides).length === 0 && aiSessionTools.length === 0 ? (
+                    <div className="p-3 text-xs text-[#8B929C]">
+                      No custom per-tool overrides or session grants active. Low-risk local academic tools run without repeated prompts; external/account tools ask first.
+                    </div>
+                  ) : (
+                    <>
+                      {Object.entries(aiToolOverrides).map(([toolName, decision]) => (
+                        <div key={`ovr_${toolName}`} className="flex items-center justify-between gap-3 p-3">
+                          <div className="min-w-0">
+                            <div className="text-xs font-mono text-[#F5F5F5] truncate">{toolName}</div>
+                            <div className="text-[10px] text-[#8B929C]">Saved tool preference</div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <select
+                              value={decision}
+                              onChange={(e) =>
+                                aiPermissionPolicy.setToolDecision(toolName, e.target.value as AIPolicyDecision)
+                              }
+                              className="bg-[#17191C] border border-[#292C30] rounded-lg px-2 py-1 text-xs text-[#F5F5F5] outline-none"
+                            >
+                              <option value="allow">Always Allow</option>
+                              <option value="ask_first">Ask First</option>
+                              <option value="deny">Deny</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => aiPermissionPolicy.clearToolOverride(toolName)}
+                              className="px-2 py-1 rounded bg-[#17191C] hover:bg-rose-500/20 border border-[#292C30] text-[11px] text-[#8B929C] hover:text-rose-300 cursor-pointer"
+                            >
+                              Reset
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      {aiSessionTools.map((toolName) => (
+                        <div key={`ses_${toolName}`} className="flex items-center justify-between gap-3 p-3">
+                          <div className="min-w-0">
+                            <div className="text-xs font-mono text-[#BCE5F8] truncate">{toolName}</div>
+                            <div className="text-[10px] text-[#8B929C]">Allowed for current session</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => aiPermissionPolicy.revokeSessionTool(toolName)}
+                            className="px-2.5 py-1 rounded bg-[#17191C] hover:bg-rose-500/20 border border-[#292C30] text-[11px] text-rose-300 cursor-pointer shrink-0"
+                          >
+                            Revoke Session
+                          </button>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+
                 <div className="border-b pb-2 pt-2" style={{ borderColor: THEME.borders }}>
                   <h4 className="text-xs font-semibold text-[#F5F5F5]">Module Bridge Scopes</h4>
                 </div>
@@ -1939,6 +2569,50 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
                               <td className="py-1.5 px-3 text-right font-mono text-[11px] text-[#8B929C] tabular-nums">
                                 {run.tokensPerSec ? `${run.tokensPerSec} tok/s` : "—"}
                               </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Stage 5 Canvas Intelligence & Spatial Telemetry */}
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-xs font-semibold text-[#F5F5F5]">
+                      Stage 5 — Canvas Spatial Index & AI Operations
+                    </h4>
+                    <div className="text-[11px] font-mono text-[#8B929C] tabular-nums">
+                      Objects: {canvasDiag.totalObjects} · Cells: {sharedSpatialIndex.getStats().cellCount} · Scope: {canvasDiag.effectiveScope} · Layout: {canvasDiag.performance.lastLayoutComputeMs}ms · Sync: {canvasDiag.performance.lastIndexSyncMs}ms
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto max-h-44 overflow-y-auto border border-[#292C30] rounded-lg bg-[#101214]">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="sticky top-0 bg-[#101214]">
+                        <tr className="border-b border-[#292C30] text-[11px] text-[#8B929C]">
+                          <th className="py-1.5 px-3 font-medium">Tool</th>
+                          <th className="py-1.5 px-3 font-medium">Status</th>
+                          <th className="py-1.5 px-3 font-medium">Affected</th>
+                          <th className="py-1.5 px-3 font-medium">Duration</th>
+                          <th className="py-1.5 px-3 font-medium">Summary</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#292C30]">
+                        {canvasOps.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="py-3 px-3 text-center text-[#8B929C]">
+                              No AI canvas operations recorded yet.
+                            </td>
+                          </tr>
+                        ) : (
+                          canvasOps.slice(0, 15).map((op) => (
+                            <tr key={op.id} className="hover:bg-[#17191C]">
+                              <td className="py-1.5 px-3 font-mono text-[#F5F5F5]">{op.toolName}</td>
+                              <td className="py-1.5 px-3">{renderBadge(op.status === "executed" ? "success" : op.status === "failed" ? "error" : "info", op.status)}</td>
+                              <td className="py-1.5 px-3 font-mono text-[11px] text-[#8B929C] tabular-nums">{op.affectedIds.length}</td>
+                              <td className="py-1.5 px-3 font-mono text-[11px] text-[#8B929C] tabular-nums">{op.durationMs}ms</td>
+                              <td className="py-1.5 px-3 text-[11px] text-[#8B929C] max-w-xs truncate">{op.summary}</td>
                             </tr>
                           ))
                         )}

@@ -16,6 +16,10 @@ import { ragEngine } from "../rag/RAGEngine";
 import { aiMemoryManager } from "./AIMemoryManager";
 import { googleWorkspaceService } from "../google/GoogleWorkspaceService";
 import { googleOAuthManager } from "../google/GoogleOAuthManager";
+import { googleConfirmManager } from "../google/GoogleConfirmManager";
+import { synchronizationManager } from "../sync/SynchronizationManager";
+import { registerStage5Tools } from "./Stage5ToolRegistrations";
+import { youtubeStudioClient } from "../youtube/YouTubeStudioClient";
 
 export interface CanvasToolHandler {
   getObjects: (filter?: { type?: string; limit?: number }) => BoardElement[];
@@ -1797,6 +1801,635 @@ class AIToolRegistryService {
       },
     });
 
+    this.tools.set("google.classroom.get_coursework", {
+      name: "google.classroom.get_coursework",
+      namespace: "google",
+      description: "Read-only fetch of student Google Classroom coursework, materials, and announcements.",
+      category: "read",
+      available: true,
+      inputSchema: { type: "object", properties: {} },
+      handler: async () => {
+        const res = await googleWorkspaceService.fetchAllStudentClassroomData();
+        if (!res.ok) throw new ToolError("GOOGLE_ERROR", res.error || "Failed to fetch Classroom coursework.");
+        return {
+          courseCount: res.courses.length,
+          courseWork: res.courseWork,
+          materials: res.materials,
+          announcements: res.announcements,
+        };
+      },
+    });
+
+    this.tools.set("google.gmail.search_academic", {
+      name: "google.gmail.search_academic",
+      namespace: "google",
+      description: "Read-only search for academic reminders and course announcements in Gmail.",
+      category: "read",
+      available: true,
+      inputSchema: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Gmail search query (e.g. CS-304 exam syllabus)." },
+          maxResults: { type: "integer", minimum: 1, maximum: 20 },
+        },
+      },
+      handler: async (args) => {
+        const res = await googleWorkspaceService.listAcademicEmails(args.query, args.maxResults || 10);
+        if (!res.ok) throw new ToolError("GOOGLE_ERROR", res.error || "Gmail search failed.");
+        return { count: res.messages.length, messages: res.messages };
+      },
+    });
+
+    this.tools.set("google.drive.import_to_kb", {
+      name: "google.drive.import_to_kb",
+      namespace: "google",
+      description: "Import an authorized Google Drive, Doc, Sheet, or Slides file into the local Knowledge Base.",
+      category: "create_modify",
+      available: true,
+      inputSchema: {
+        type: "object",
+        properties: {
+          fileId: { type: "string", description: "Google Drive file ID." },
+          courseId: { type: "string", description: "Optional course code." },
+        },
+        required: ["fileId"],
+      },
+      handler: async (args) => {
+        const res = await synchronizationManager.importDriveFileToKnowledgeBase(args.fileId, args.courseId || null);
+        if (!res.ok) throw new ToolError("GOOGLE_ERROR", res.error || "Drive import failed.");
+        return { success: true, documentId: res.document?.id, name: res.name };
+      },
+    });
+
+    this.tools.set("google.slides.export_deck", {
+      name: "google.slides.export_deck",
+      namespace: "google",
+      description: "Create a populated Google Slides presentation with titles, bullets, and speaker notes (requires confirmation).",
+      category: "create_modify",
+      available: true,
+      inputSchema: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "Deck title." },
+          slides: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                title: { type: "string" },
+                lead: { type: "string" },
+                bullets: { type: "array", items: { type: "string" } },
+                notes: { type: "string" },
+              },
+            },
+          },
+        },
+        required: ["title", "slides"],
+      },
+      handler: async (args) => {
+        const confirmed = await googleConfirmManager.requestConfirmation({
+          service: "Google Slides",
+          actionLabel: "Export AI slide deck to Google Slides",
+          targetTitle: String(args.title || "Presentation"),
+          affectedCount: Array.isArray(args.slides) ? args.slides.length : 0,
+          details: ["Triggered from Primary AI Chat"],
+        });
+        if (!confirmed) return { cancelled: true };
+        const res = await googleWorkspaceService.createPopulatedPresentation(args.title, args.slides || []);
+        if (!res.ok) throw new ToolError("GOOGLE_ERROR", res.error || "Slides export failed.");
+        return res;
+      },
+    });
+
+    this.tools.set("google.sheets.write_rows", {
+      name: "google.sheets.write_rows",
+      namespace: "google",
+      description: "Write or append structured rows to an existing Google Sheet (requires confirmation).",
+      category: "create_modify",
+      available: true,
+      inputSchema: {
+        type: "object",
+        properties: {
+          spreadsheetId: { type: "string" },
+          range: { type: "string" },
+          values: { type: "array", items: { type: "array", items: { type: "string" } } },
+        },
+        required: ["spreadsheetId", "values"],
+      },
+      handler: async (args) => {
+        const confirmed = await googleConfirmManager.requestConfirmation({
+          service: "Google Sheets",
+          actionLabel: "Update spreadsheet cells",
+          targetTitle: String(args.spreadsheetId),
+          affectedCount: Array.isArray(args.values) ? args.values.length : 0,
+          details: [`Range: ${args.range || "Sheet1!A1"}`],
+        });
+        if (!confirmed) return { cancelled: true };
+        const res = await googleWorkspaceService.updateSheetValues(
+          args.spreadsheetId,
+          args.range || "Sheet1!A1",
+          args.values
+        );
+        if (!res.ok) throw new ToolError("GOOGLE_ERROR", res.error || "Sheets update failed.");
+        return res;
+      },
+    });
+
+    this.tools.set("google.forms.create_quiz", {
+      name: "google.forms.create_quiz",
+      namespace: "google",
+      description: "Create a graded practice quiz in Google Forms (requires confirmation).",
+      category: "create_modify",
+      available: true,
+      inputSchema: {
+        type: "object",
+        properties: {
+          title: { type: "string" },
+          description: { type: "string" },
+          questions: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                prompt: { type: "string" },
+                options: { type: "array", items: { type: "string" } },
+                correctIndex: { type: "integer" },
+              },
+            },
+          },
+        },
+        required: ["title", "questions"],
+      },
+      handler: async (args) => {
+        const confirmed = await googleConfirmManager.requestConfirmation({
+          service: "Google Forms",
+          actionLabel: "Create practice quiz form",
+          targetTitle: String(args.title),
+          affectedCount: Array.isArray(args.questions) ? args.questions.length : 0,
+          details: ["Creates a self-graded Google Forms quiz"],
+        });
+        if (!confirmed) return { cancelled: true };
+        const res = await googleWorkspaceService.createQuizForm(
+          args.title,
+          args.description || "Practice Quiz",
+          args.questions || []
+        );
+        if (!res.ok) throw new ToolError("GOOGLE_ERROR", res.error || "Quiz creation failed.");
+        return res;
+      },
+    });
+
+    this.tools.set("google.forms.get_responses", {
+      name: "google.forms.get_responses",
+      namespace: "google",
+      description: "Read responses from an authorized Google Form.",
+      category: "read",
+      available: true,
+      inputSchema: {
+        type: "object",
+        properties: { formId: { type: "string" } },
+        required: ["formId"],
+      },
+      handler: async (args) => {
+        const res = await googleWorkspaceService.listFormResponses(args.formId);
+        if (!res.ok) throw new ToolError("GOOGLE_ERROR", res.error || "Failed to list form responses.");
+        return res;
+      },
+    });
+
+    this.tools.set("google.tasks.complete", {
+      name: "google.tasks.complete",
+      namespace: "google",
+      description: "Mark a Google Task as completed or pending (requires confirmation).",
+      category: "create_modify",
+      available: true,
+      inputSchema: {
+        type: "object",
+        properties: {
+          taskId: { type: "string" },
+          completed: { type: "boolean" },
+        },
+        required: ["taskId", "completed"],
+      },
+      handler: async (args) => {
+        const confirmed = await googleConfirmManager.requestConfirmation({
+          service: "Google Tasks",
+          actionLabel: args.completed ? "Complete Google Task" : "Reopen Google Task",
+          targetTitle: String(args.taskId),
+          details: ["Triggered from Primary AI Chat"],
+        });
+        if (!confirmed) return { cancelled: true };
+        const res = await googleWorkspaceService.updateTaskStatus(args.taskId, Boolean(args.completed));
+        if (!res.ok) throw new ToolError("GOOGLE_ERROR", res.error || "Failed to update task.");
+        return res;
+      },
+    });
+
+    // --- YouTube Learning Studio Tools ---
+    this.tools.set("youtube.open_studio", {
+      name: "youtube.open_studio",
+      namespace: "youtube",
+      description: "Open the floating YouTube Learning Studio module in the Foundry workspace.",
+      category: "open_focus",
+      available: true,
+      inputSchema: { type: "object", properties: {} },
+      handler: () => {
+        const win = windowManager.open("youtube-learning-studio");
+        return { opened: Boolean(win), windowId: "youtube-learning-studio" };
+      },
+    });
+
+    this.tools.set("youtube.control_playback", {
+      name: "youtube.control_playback",
+      namespace: "youtube",
+      description: "Pause, play, or toggle the active YouTube Learning Studio video player.",
+      category: "open_focus",
+      available: true,
+      inputSchema: {
+        type: "object",
+        required: ["action"],
+        properties: {
+          action: { type: "string", enum: ["pause", "play", "toggle"] },
+        },
+      },
+      handler: (args) => {
+        const action = args.action === "pause" || args.action === "play" ? args.action : "toggle";
+        if (action === "play") windowManager.open("youtube-learning-studio");
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("foundry:youtube-control", { detail: { action } }));
+        }
+        return { ok: true, action };
+      },
+    });
+
+    this.tools.set("youtube.open_video", {
+      name: "youtube.open_video",
+      namespace: "youtube",
+      description: "Open and play a specific YouTube video ID or search query inside YouTube Learning Studio.",
+      category: "open_focus",
+      available: true,
+      inputSchema: {
+        type: "object",
+        properties: {
+          videoId: { type: "string", description: "11-character YouTube video ID." },
+          query: { type: "string", description: "Topic or title to search and play if no videoId is given." },
+        },
+      },
+      handler: async (args) => {
+        windowManager.open("youtube-learning-studio");
+        if (typeof args.videoId === "string" && args.videoId.trim()) {
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("foundry:youtube-control", {
+                detail: { action: "open_video", videoId: args.videoId.trim() },
+              })
+            );
+          }
+          return { opened: true, videoId: args.videoId.trim() };
+        }
+        if (typeof args.query === "string" && args.query.trim()) {
+          const res = await youtubeStudioClient.searchVideos({
+            query: args.query.trim(),
+            maxResults: 5,
+            embeddableOnly: true,
+          });
+          const picked = res.videos[0];
+          if (picked && typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("foundry:youtube-control", {
+                detail: { action: "open_video", video: picked, videos: res.videos, query: args.query.trim() },
+              })
+            );
+          }
+          return { opened: Boolean(picked), video: picked || null };
+        }
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("foundry:youtube-control", { detail: { action: "open_video" } }));
+        }
+        return { opened: true };
+      },
+    });
+
+    this.tools.set("youtube.list_playlists", {
+      name: "youtube.list_playlists",
+      namespace: "youtube",
+      description: "List locally saved educational YouTube playlists from SQLite storage.",
+      category: "read",
+      available: true,
+      inputSchema: {
+        type: "object",
+        properties: {
+          courseId: { type: "string" },
+        },
+      },
+      handler: async (args) => {
+        const playlists = await youtubeStudioClient.listLocalPlaylists(
+          typeof args.courseId === "string" ? args.courseId : undefined
+        );
+        return {
+          count: playlists.length,
+          playlists: playlists.map((p) => ({
+            id: p.id,
+            title: p.title,
+            courseId: p.courseId,
+            videoCount: p.items.length,
+            difficulty: p.difficulty,
+          })),
+        };
+      },
+    });
+
+    this.tools.set("youtube.search_videos", {
+      name: "youtube.search_videos",
+      namespace: "youtube",
+      description: "Search real educational YouTube videos via YouTube Data API v3 (uses zero AI tokens).",
+      category: "read",
+      available: true,
+      inputSchema: {
+        type: "object",
+        required: ["query"],
+        properties: {
+          query: { type: "string", minLength: 1 },
+          maxResults: { type: "number", minimum: 1, maximum: 15 },
+          videoDuration: { type: "string", enum: ["any", "short", "medium", "long"] },
+        },
+      },
+      handler: async (args) => {
+        const res = await youtubeStudioClient.searchVideos({
+          query: String(args.query),
+          maxResults: typeof args.maxResults === "number" ? args.maxResults : 6,
+          videoDuration: args.videoDuration || "any",
+        });
+        return {
+          cached: res.cached,
+          videos: res.videos.map((v) => ({
+            videoId: v.videoId,
+            title: v.title,
+            channelTitle: v.channelTitle,
+            durationSeconds: v.durationSeconds,
+            embeddable: v.embeddable,
+            youtubeUrl: v.youtubeUrl,
+          })),
+        };
+      },
+    });
+
+    this.tools.set("youtube.generate_playlist", {
+      name: "youtube.generate_playlist",
+      namespace: "youtube",
+      description: "Generate and save an educational YouTube study playlist grounded in YouTube Data API v3 and optional local Ollama outline.",
+      category: "create_modify",
+      available: true,
+      inputSchema: {
+        type: "object",
+        required: ["topic"],
+        properties: {
+          topic: { type: "string", minLength: 1 },
+          courseId: { type: "string" },
+          objectives: { type: "string" },
+          difficulty: { type: "string", enum: ["beginner", "intermediate", "advanced"] },
+          studyTimeMinutes: { type: "number", minimum: 15, maximum: 240 },
+          examPrep: { type: "boolean" },
+          language: { type: "string" },
+          mode: { type: "string", enum: ["deterministic", "quick", "standard", "deep", "adaptive"] },
+        },
+      },
+      handler: async (args) => {
+        const mode =
+          args.mode === "deterministic" ||
+          args.mode === "quick" ||
+          args.mode === "deep" ||
+          args.mode === "adaptive"
+            ? args.mode
+            : "standard";
+        const res = await youtubeStudioClient.generatePlaylist({
+          topic: String(args.topic),
+          courseId: typeof args.courseId === "string" ? args.courseId : sharedContextManager.getContext().activeCourseId,
+          objectives: typeof args.objectives === "string" ? args.objectives : "",
+          difficulty: args.difficulty || "intermediate",
+          studyTimeMinutes: typeof args.studyTimeMinutes === "number" ? args.studyTimeMinutes : 45,
+          examPrep: Boolean(args.examPrep),
+          language: typeof args.language === "string" ? args.language : "en",
+          useOllama: mode !== "deterministic",
+          mode,
+        });
+        windowManager.open("youtube-learning-studio");
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("foundry:youtube-control", {
+              detail: { action: "load_playlist", playlist: res.playlist },
+            })
+          );
+        }
+        return {
+          playlistId: res.playlist.id,
+          title: res.playlist.title,
+          videoCount: res.playlist.items.length,
+          usedOllama: res.usedOllama,
+          mode: res.mode || mode,
+          aiCallsUsed: res.aiCallsUsed ?? 0,
+          stagesCompleted: res.stagesCompleted || [],
+          plannerNote: res.plannerNote,
+        };
+      },
+    });
+
+    this.tools.set("youtube.seek_timestamp", {
+      name: "youtube.seek_timestamp",
+      namespace: "youtube",
+      description: "Seek the active video in YouTube Learning Studio to a specific timestamp in seconds.",
+      category: "open_focus",
+      available: true,
+      inputSchema: {
+        type: "object",
+        required: ["seconds"],
+        properties: {
+          seconds: { type: "number", minimum: 0 },
+        },
+      },
+      handler: (args) => {
+        const seconds = Math.max(0, Math.floor(Number(args.seconds) || 0));
+        windowManager.open("youtube-learning-studio");
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("foundry:youtube-control", {
+              detail: { action: "seek", seconds },
+            })
+          );
+        }
+        return { ok: true, seconds };
+      },
+    });
+
+    this.tools.set("youtube.add_bookmark", {
+      name: "youtube.add_bookmark",
+      namespace: "youtube",
+      description: "Add a timestamped bookmark to the active video in YouTube Learning Studio.",
+      category: "create_modify",
+      available: true,
+      inputSchema: {
+        type: "object",
+        required: ["label"],
+        properties: {
+          label: { type: "string", minLength: 1 },
+          timestampSeconds: { type: "number", minimum: 0 },
+          note: { type: "string" },
+        },
+      },
+      handler: async (args) => {
+        const snap = youtubeStudioClient.getRuntimeContextSnapshot();
+        if (!snap.playlist || !snap.activeItem) {
+          throw new Error("No active video selected in YouTube Learning Studio.");
+        }
+        const ts =
+          typeof args.timestampSeconds === "number"
+            ? Math.max(0, Math.floor(args.timestampSeconds))
+            : Math.max(0, Math.floor(snap.activeItem.lastPositionSeconds || 0));
+        const updated = await youtubeStudioClient.addBookmark(snap.playlist.id, {
+          videoId: snap.activeItem.videoId,
+          timestampSeconds: ts,
+          label: String(args.label).trim(),
+          note: typeof args.note === "string" ? args.note : "",
+        });
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("foundry:youtube-control", {
+              detail: { action: "load_playlist", playlist: updated },
+            })
+          );
+        }
+        return { ok: true, timestampSeconds: ts, label: String(args.label).trim() };
+      },
+    });
+
+    this.tools.set("youtube.add_note", {
+      name: "youtube.add_note",
+      namespace: "youtube",
+      description: "Create a timestamped study note linked to the active video in YouTube Learning Studio.",
+      category: "create_modify",
+      available: true,
+      inputSchema: {
+        type: "object",
+        required: ["title", "content"],
+        properties: {
+          title: { type: "string", minLength: 1 },
+          content: { type: "string", minLength: 1 },
+          color: { type: "string" },
+          tags: { type: "array", items: { type: "string" } },
+        },
+      },
+      handler: async (args) => {
+        const snap = youtubeStudioClient.getRuntimeContextSnapshot();
+        const note = await youtubeStudioClient.createNote({
+          title: String(args.title).trim(),
+          content: String(args.content).trim(),
+          courseId: snap.playlist?.courseId || undefined,
+          tags: Array.isArray(args.tags) ? args.tags.map(String) : ["youtube-studio"],
+        });
+        return { ok: true, noteId: note.id, title: note.title };
+      },
+    });
+
+    this.tools.set("youtube.extend_playlist", {
+      name: "youtube.extend_playlist",
+      namespace: "youtube",
+      description:
+        "Extend the active or specified YouTube Learning Studio playlist with the next batch of non-duplicate educational videos based on progress and feedback.",
+      category: "create_modify",
+      available: true,
+      inputSchema: {
+        type: "object",
+        properties: {
+          playlistId: { type: "string" },
+          maxNewVideos: { type: "number", minimum: 1, maximum: 6 },
+          useOllama: { type: "boolean" },
+        },
+      },
+      handler: async (args) => {
+        const snap = youtubeStudioClient.getRuntimeContextSnapshot();
+        let targetId =
+          typeof args.playlistId === "string" && args.playlistId.trim()
+            ? args.playlistId.trim()
+            : snap.playlist?.id;
+
+        if (!targetId) {
+          const all = await youtubeStudioClient.listLocalPlaylists();
+          targetId = all[0]?.id;
+        }
+        if (!targetId) {
+          throw new Error("No YouTube study playlist found to extend. Generate or import a playlist first.");
+        }
+
+        const res = await youtubeStudioClient.extendPlaylist(targetId, {
+          maxNewVideos: typeof args.maxNewVideos === "number" ? args.maxNewVideos : 3,
+          useOllama: typeof args.useOllama === "boolean" ? args.useOllama : true,
+        });
+
+        windowManager.open("youtube-learning-studio");
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("foundry:youtube-control", {
+              detail: { action: "load_playlist", playlist: res.playlist },
+            })
+          );
+        }
+
+        return {
+          ok: true,
+          playlistId: res.playlist.id,
+          title: res.playlist.title,
+          addedCount: res.addedCount,
+          nextFocus: res.nextFocus,
+          adaptiveReason: res.adaptiveReason,
+          usedOllama: res.usedOllama,
+        };
+      },
+    });
+
+    this.tools.set("youtube.create_tasks_from_playlist", {
+      name: "youtube.create_tasks_from_playlist",
+      namespace: "youtube",
+      description:
+        "Convert a YouTube Learning Studio playlist's curriculum sections and lectures into structured study tasks.",
+      category: "create_modify",
+      available: true,
+      inputSchema: {
+        type: "object",
+        properties: {
+          playlistId: { type: "string" },
+        },
+      },
+      handler: async (args) => {
+        const snap = youtubeStudioClient.getRuntimeContextSnapshot();
+        let playlist = snap.playlist;
+        if (typeof args.playlistId === "string" && args.playlistId.trim()) {
+          playlist = await youtubeStudioClient.getPlaylist(args.playlistId.trim());
+        } else if (!playlist) {
+          const all = await youtubeStudioClient.listLocalPlaylists();
+          playlist = all[0] || null;
+        }
+        if (!playlist) {
+          throw new Error("No YouTube study playlist available to build tasks from.");
+        }
+
+        const res = await youtubeStudioClient.aiGenerateTasksFromCurriculum({
+          playlistId: playlist.id,
+          courseId: playlist.courseId,
+          topic: playlist.topic || playlist.title,
+          sections: playlist.outline,
+          items: playlist.items.slice(0, 8),
+        });
+
+        return {
+          ok: true,
+          playlistId: playlist.id,
+          count: res.count,
+          usedOllama: res.usedOllama,
+          tasks: (res.tasks || []).map((t: any) => ({ id: t.id, title: t.title })),
+        };
+      },
+    });
+
     for (const def of unavailableAppTools) {
       this.tools.set(def.name, {
         name: def.name,
@@ -1812,6 +2445,9 @@ class AIToolRegistryService {
         },
       });
     }
+
+    // Register Stage 5 Intelligent Whiteboard Tools
+    registerStage5Tools(this.tools);
   }
 
   private reportDiagnostics() {

@@ -61,6 +61,26 @@ export interface FoundrySettings {
     geminiAiEnabled: boolean;
     webhookUrl: string;
   };
+  canvasIntelligence: {
+    defaultScope: "auto" | "selection" | "visible" | "frame" | "group" | "course" | "workspace" | "all";
+    confirmMultiObjectMutations: boolean;
+    showSelectionToolbar: boolean;
+    autoSuggestConnections: boolean;
+  };
+  intelligentLayouts: {
+    defaultGap: number;
+    previewBeforeApply: boolean;
+    respectLockedObjects: boolean;
+  };
+  interactiveApps: {
+    maxActiveInstances: number;
+    defaultStartExpanded: boolean;
+    suspendOffscreen: boolean;
+  };
+  visualIntelligence: {
+    enableVisionAnalysis: boolean;
+    preferLocalVisionModel: boolean;
+  };
 }
 
 class SettingsManagerService {
@@ -83,6 +103,26 @@ class SettingsManagerService {
     collaboration: { showCursors: true, showLaserTrails: true, presencePollingRateMs: 1000 },
     permissions: { allowGuestEdits: true, requireApprovalForHtml: false },
     integrations: { geminiAiEnabled: true, webhookUrl: "" },
+    canvasIntelligence: {
+      defaultScope: "auto",
+      confirmMultiObjectMutations: true,
+      showSelectionToolbar: true,
+      autoSuggestConnections: true,
+    },
+    intelligentLayouts: {
+      defaultGap: 24,
+      previewBeforeApply: true,
+      respectLockedObjects: true,
+    },
+    interactiveApps: {
+      maxActiveInstances: 8,
+      defaultStartExpanded: false,
+      suspendOffscreen: true,
+    },
+    visualIntelligence: {
+      enableVisionAnalysis: true,
+      preferLocalVisionModel: true,
+    },
   };
 
   private listeners: Set<(settings: FoundrySettings) => void> = new Set();
@@ -109,6 +149,10 @@ class SettingsManagerService {
           collaboration: { ...this.settings.collaboration, ...(parsed.collaboration || {}) },
           permissions: { ...this.settings.permissions, ...(parsed.permissions || {}) },
           integrations: { ...this.settings.integrations, ...(parsed.integrations || {}) },
+          canvasIntelligence: { ...this.settings.canvasIntelligence, ...(parsed.canvasIntelligence || {}) },
+          intelligentLayouts: { ...this.settings.intelligentLayouts, ...(parsed.intelligentLayouts || {}) },
+          interactiveApps: { ...this.settings.interactiveApps, ...(parsed.interactiveApps || {}) },
+          visualIntelligence: { ...this.settings.visualIntelligence, ...(parsed.visualIntelligence || {}) },
         };
       }
     } catch (e) {

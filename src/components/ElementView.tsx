@@ -4,6 +4,8 @@ import { getConnectorPath, getSvgPathFromPoints, getAnchorPoint } from "../utils
 import { vectorNodesToSvgPath, getSvgPathFromStrokePoints } from "../utils/vectorMath";
 import { HtmlCardView } from "./HtmlCardView";
 import { CommentCardView } from "./CommentCardView";
+import { ApplicationCardView } from "./canvas/ApplicationCardView";
+import { DocumentCardView, TableElementView } from "./canvas/DocumentAndTableView";
 import { FileText, Globe, ExternalLink, Lock, MessageSquare } from "lucide-react";
 import { THEME } from "../theme";
 
@@ -80,17 +82,19 @@ export const ElementView: React.FC<ElementViewProps> = ({
     let endPoint: Point = element.endPoint || { x: element.x + element.width, y: element.y + element.height };
 
     // Resolve bindings dynamically to connected elements
-    if (element.startBinding) {
-      const boundEl = allElements.find((e) => e.id === element.startBinding?.elementId);
+    const startBoundId = element.startBinding?.elementId || element.startElementId;
+    if (startBoundId) {
+      const boundEl = allElements.find((e) => e.id === startBoundId);
       if (boundEl) {
-        startPoint = getAnchorPoint(boundEl, element.startBinding.anchor);
+        startPoint = getAnchorPoint(boundEl, element.startBinding?.anchor || "center");
       }
     }
 
-    if (element.endBinding) {
-      const boundEl = allElements.find((e) => e.id === element.endBinding?.elementId);
+    const endBoundId = element.endBinding?.elementId || element.endElementId;
+    if (endBoundId) {
+      const boundEl = allElements.find((e) => e.id === endBoundId);
       if (boundEl) {
-        endPoint = getAnchorPoint(boundEl, element.endBinding.anchor);
+        endPoint = getAnchorPoint(boundEl, element.endBinding?.anchor || "center");
       }
     }
 
@@ -136,17 +140,17 @@ export const ElementView: React.FC<ElementViewProps> = ({
         />
 
         {/* Text label on line if present */}
-        {element.content && (
+        {(element.content || element.label) && (
           <text
             x={(startPoint.x + endPoint.x) / 2}
             y={(startPoint.y + endPoint.y) / 2 - 8}
             textAnchor="middle"
-            fill="#334155"
+            fill={isDarkMode ? "#cbd5e1" : "#334155"}
             fontSize="12"
             fontWeight="500"
-            className="bg-white/80 select-none pointer-events-none"
+            className="select-none pointer-events-none"
           >
-            {element.content}
+            {element.content || element.label}
           </text>
         )}
       </g>
@@ -267,7 +271,7 @@ export const ElementView: React.FC<ElementViewProps> = ({
             }`}
             style={{
               borderColor: isSelected ? "#557C7B" : element.strokeColor || (isDarkMode ? "#39433F" : "#C7AE82"),
-              backgroundColor: element.fillColor || (isDarkMode ? "rgba(18, 26, 31, 0.6)" : "#ffffff"),
+              backgroundColor: element.backgroundColor || element.fillColor || (isDarkMode ? "rgba(18, 26, 31, 0.6)" : "#ffffff"),
             }}
           >
             {/* Frame Title Tab */}
@@ -310,8 +314,8 @@ export const ElementView: React.FC<ElementViewProps> = ({
               isSelected ? "ring-2 ring-[#557C7B] shadow-[0_8px_20px_rgba(85,124,123,0.35)]" : "hover:shadow-[0_6px_16px_rgba(0,0,0,0.18)]"
             }`}
             style={{
-              backgroundColor: element.color || "#C7AE82",
-              color: "#0B1117",
+              backgroundColor: element.backgroundColor || element.color || "#C7AE82",
+              color: element.textColor || "#0B1117",
             }}
           >
             {/* Top Tape strip accent */}
@@ -553,7 +557,7 @@ export const ElementView: React.FC<ElementViewProps> = ({
                 {element.linkUrl || "https://..."}
               </span>
               <a
-                href={element.linkUrl || "#"}
+                href={element.linkUrl && /^https?:\/\//i.test(element.linkUrl) ? element.linkUrl : "#"}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="p-1 text-blue-500 hover:text-blue-600 cursor-pointer"
@@ -579,6 +583,25 @@ export const ElementView: React.FC<ElementViewProps> = ({
             onNotify={onNotify}
             isDarkMode={isDarkMode}
           />
+        )}
+
+        {/* Stage 5: Embedded Interactive Application Object */}
+        {element.type === "application-card" && (
+          <ApplicationCardView
+            element={element}
+            onUpdate={(partial) => onUpdateElement?.(element.id, partial)}
+            isDarkMode={isDarkMode}
+          />
+        )}
+
+        {/* Stage 5: Document Reference Card */}
+        {element.type === "document-card" && (
+          <DocumentCardView element={element} isDarkMode={isDarkMode} />
+        )}
+
+        {/* Stage 5: Structured Table Element */}
+        {element.type === "table" && (
+          <TableElementView element={element} isDarkMode={isDarkMode} />
         )}
       </div>
     </foreignObject>

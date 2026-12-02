@@ -11,7 +11,10 @@ export type ElementType =
   | "image"
   | "file"
   | "link"
-  | "comment";
+  | "comment"
+  | "application-card"
+  | "document-card"
+  | "table";
 
 export type ToolType =
   | "select"
@@ -173,10 +176,246 @@ export interface BoardElement {
   commentResolved?: boolean;
   commentReplies?: CommentReply[];
 
+  // Stage 5 — Intelligent Whiteboard, Interactive App Objects & Knowledge Grounding
+  appId?: string;
+  artifactId?: string;
+  courseId?: string;
+  documentId?: string;
+  sourceDocumentIds?: string[];
+  sourceReferences?: Array<{ id: string; title: string; detail?: string }>;
+  interactionMode?: "canvas" | "application" | "app";
+  expanded?: boolean;
+  appState?: Record<string, any>;
+  tableData?: { headers: string[]; rows: string[][] };
+  semanticTag?: string;
+  createdByAI?: boolean;
+  aiToolOrigin?: string;
+  backgroundColor?: string;
+  textColor?: string;
+  startElementId?: string;
+  endElementId?: string;
+  endArrow?: boolean | string;
+  label?: string;
+
   authorId?: string;
   authorName?: string;
   reactions?: Record<string, number>;
   revision?: number;
+}
+
+// ----------------------------------------------------
+// Stage 5 — Intelligent Whiteboard Schemas (Phases 36–45)
+// ----------------------------------------------------
+
+export type CanvasContextScope =
+  | "selection"
+  | "visible"
+  | "frame"
+  | "group"
+  | "course"
+  | "workspace"
+  | "all";
+
+export type SpatialRelationshipType =
+  | "above"
+  | "below"
+  | "left_of"
+  | "right_of"
+  | "inside"
+  | "outside"
+  | "connected_to"
+  | "adjacent_to"
+  | "overlapping"
+  | "near"
+  | "aligned_with"
+  | "grouped_with";
+
+export interface SpatialRelationRecord {
+  sourceId: string;
+  targetId: string;
+  relationship: SpatialRelationshipType;
+  distance: number;
+}
+
+export interface CanvasObjectManifest {
+  id: string;
+  type: ElementType;
+  title: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  zIndex: number;
+  locked: boolean;
+  groupId?: string;
+  frameId?: string;
+  courseId?: string;
+  documentId?: string;
+  sourceDocumentIds?: string[];
+  appId?: string;
+  artifactId?: string;
+  semanticTag?: string;
+  textSummary?: string;
+  revision: number;
+}
+
+export interface CanvasStateModel {
+  workspaceId: string;
+  workspaceName: string;
+  scope: CanvasContextScope;
+  activeCourseId?: string | null;
+  activeAppId?: string | null;
+  perspectiveMode: "2d" | "3d" | ViewMode;
+  viewport: Viewport;
+  visibleBounds: { x: number; y: number; width: number; height: number };
+  totalObjectCount: number;
+  selectedIds: string[];
+  lockedObjectCount: number;
+  objects: CanvasObjectManifest[];
+  groups: Array<{ groupId: string; objectIds: string[] }>;
+  frames: Array<{ id: string; title: string; childIds: string[] }>;
+  connections: Array<{ id: string; fromId?: string; toId?: string; label?: string }>;
+  spatialRelationships: SpatialRelationRecord[];
+  lastUpdated: number;
+}
+
+export type LayoutType =
+  | "grid"
+  | "timeline"
+  | "mind_map"
+  | "tree"
+  | "flowchart"
+  | "kanban"
+  | "matrix"
+  | "radial"
+  | "study_board"
+  | "presentation_board"
+  | "research_board"
+  | "freeform_cluster";
+
+export interface LayoutConfig {
+  type: LayoutType;
+  columns?: number;
+  gapX?: number;
+  gapY?: number;
+  padding?: number;
+  origin?: { x: number; y: number };
+  targetFrameId?: string;
+  spacing?: number;
+  groupSpacing?: number;
+  framePadding?: number;
+  direction?: "horizontal" | "vertical";
+  alignment?: "start" | "center" | "end";
+  maxRowSize?: number;
+  collisionAvoidance?: boolean;
+  preserveLocked?: boolean;
+  preserveExistingPositions?: boolean;
+  showConnectors?: boolean;
+}
+
+export type RelationshipType =
+  | "related_to"
+  | "depends_on"
+  | "supports"
+  | "contradicts"
+  | "explains"
+  | "derived_from"
+  | "summarizes"
+  | "expands"
+  | "leads_to"
+  | "part_of"
+  | "precedes"
+  | "answers"
+  | "reviews"
+  | "references"
+  | "assesses";
+
+export interface CanvasRelationship {
+  id: string;
+  boardId: string;
+  fromId: string;
+  toId: string;
+  type: RelationshipType;
+  label?: string;
+  strength?: number;
+  evidence?: string;
+  sourceDocumentIds?: string[];
+  status: "proposed" | "approved" | "rejected";
+  createdBy: "user" | "ai";
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CanvasPreviewItem {
+  id: string;
+  action: "create" | "move" | "resize" | "update" | "connect";
+  targetId?: string;
+  type: ElementType;
+  title?: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fromX?: number;
+  fromY?: number;
+  color?: string;
+  content?: string;
+  label?: string;
+  element?: BoardElement;
+}
+
+export interface CanvasOperationPreview {
+  id: string;
+  title: string;
+  description: string;
+  sourceTool: string;
+  items: CanvasPreviewItem[];
+  createdAt: number;
+}
+
+export interface WorkspacePlanSection {
+  id: string;
+  title: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  objectIds: string[];
+  description?: string;
+  color?: string;
+}
+
+export interface WorkspacePlan {
+  id: string;
+  title: string;
+  templateType: string;
+  courseId?: string;
+  layoutType: LayoutType;
+  sections: WorkspacePlanSection[];
+  elements: BoardElement[];
+  connections: Array<{
+    fromId: string;
+    toId: string;
+    type: RelationshipType;
+    label: string;
+  }>;
+  estimatedObjectCount: number;
+  createdAt: number;
+}
+
+export interface WorkspaceTemplateRecord {
+  id: string;
+  name: string;
+  description: string;
+  category: "educational" | "general" | "custom";
+  templateType: string;
+  layoutType: LayoutType;
+  schema: any;
+  courseId?: string;
+  archived: boolean;
+  source: "builtin" | "user";
+  createdAt: number;
+  updatedAt: number;
 }
 
 // ----------------------------------------------------

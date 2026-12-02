@@ -31,6 +31,22 @@ const IMMUTABLE_DENY_CATEGORIES = new Set<AIToolPermissionCategory>([
   "system_command",
 ]);
 
+// Ordinary local academic/YouTube operations that execute cleanly in assist mode
+// unless explicitly overridden to ask_first or deny by the user.
+const DEFAULT_LOW_RISK_LOCAL_TOOLS = new Set<string>([
+  "youtube.open_studio",
+  "youtube.control_playback",
+  "youtube.open_video",
+  "youtube.list_playlists",
+  "youtube.search_videos",
+  "youtube.generate_playlist",
+  "youtube.seek_timestamp",
+  "youtube.add_bookmark",
+  "youtube.add_note",
+  "youtube.create_tasks_from_playlist",
+  "youtube.extend_playlist",
+]);
+
 interface PendingResolver {
   approval: PendingApproval;
   resolve: (approved: boolean) => void;
@@ -42,6 +58,8 @@ class AIPermissionPolicyService {
   private categoryPolicy: Record<AIToolPermissionCategory, AIPolicyDecision> = {
     ...DEFAULT_AI_TOOL_POLICY,
   };
+  private toolOverrides: Record<string, AIPolicyDecision> = {};
+  private sessionAllowedTools: Set<string> = new Set();
   private pendingApprovals: Map<string, PendingResolver> = new Map();
   private listeners: Set<() => void> = new Set();
 
@@ -54,10 +72,11 @@ class AIPermissionPolicyService {
       operatingMode?: AIOperatingMode;
       requireApproval?: boolean;
       categoryPolicy?: Partial<Record<AIToolPermissionCategory, AIPolicyDecision>>;
+      toolOverrides?: Record<string, AIPolicyDecision>;
     }>(AI_POLICY_STORAGE_KEY);
 
     if (saved) {
-      if (saved.operatingMode && ["chat", "assist", "execute", "review"].includes(saved.operatingMode)) {
+      if (saved.operatingMode && ["chat", "assist", "execute", "review", "build"].includes(saved.operatingMode)) {
         this.operatingMode = saved.operatingMode;
       }
       if (typeof saved.requireApproval === "boolean") {
@@ -75,6 +94,13 @@ class AIPermissionPolicyService {
           }
         });
       }
+      if (saved.toolOverrides && typeof saved.toolOverrides === "object") {
+        for (const [toolName, dec] of Object.entries(saved.toolOverrides)) {
+          if (["allow", "ask_first", "deny"].includes(dec)) {
+            this.toolOverrides[toolName] = dec;
+          }
+        }
+      }
     }
   }
 
@@ -83,6 +109,7 @@ class AIPermissionPolicyService {
       operatingMode: this.operatingMode,
       requireApproval: this.requireApproval,
       categoryPolicy: this.categoryPolicy,
+      toolOverrides: this.toolOverrides,
     });
   }
 
@@ -104,7 +131,7 @@ class AIPermissionPolicyService {
   }
 
   setOperatingMode(mode: AIOperatingMode): void {
-    if (!["chat", "assist", "execute", "review"].includes(mode)) return;
+    if (!["chat", "assist", "execute", "review", "build"].includes(mode)) return;
     this.operatingMode = mode;
     this.save();
     this.notify();
@@ -135,14 +162,62 @@ class AIPermissionPolicyService {
     return true;
   }
 
+  getToolOverrides(): Record<string, AIPolicyDecision> {
+    return { ...this.toolOverrides };
+  }
+
+  getSessionAllowedTools(): string[] {
+    return Array.from(this.sessionAllowedTools);
+  }
+
+  setToolDecision(toolName: string, decision: AIPolicyDecision): void {
+    if (!toolName) return;
+    this.toolOverrides[toolName] = decision;
+    if (decision !== "allow") {
+      this.sessionAllowedTools.delete(toolName);
+    }
+    this.save();
+    this.notify();
+  }
+
+  clearToolOverride(toolName: string): void {
+    delete this.toolOverrides[toolName];
+    this.sessionAllowedTools.delete(toolName);
+    this.save();
+    this.notify();
+  }
+
+  allowToolForSession(toolName: string): void {
+    if (!toolName) return;
+    this.sessionAllowedTools.add(toolName);
+    this.notify();
+  }
+
+  revokeSessionTool(toolName: string): void {
+    this.sessionAllowedTools.delete(toolName);
+    this.notify();
+  }
+
+  revokeAllToolPermissions(): void {
+    this.toolOverrides = {};
+    this.sessionAllowedTools.clear();
+    this.save();
+    this.notify();
+  }
+
   isCategoryLocked(category: AIToolPermissionCategory): boolean {
     return IMMUTABLE_DENY_CATEGORIES.has(category);
   }
 
   /**
-   * Evaluate effective policy decision given both operating mode and category rules.
+   * Evaluate effective policy decision given operating mode, per-tool overrides,
+   * session grants, low-risk local defaults, and category rules.
    */
-  evaluateTool(category: AIToolPermissionCategory, modeOverride?: AIOperatingMode): {
+  evaluateTool(
+    category: AIToolPermissionCategory,
+    modeOverride?: AIOperatingMode,
+    toolName?: string
+  ): {
     decision: AIPolicyDecision;
     reason?: string;
   } {
@@ -173,6 +248,25 @@ class AIPermissionPolicyService {
       };
     }
 
+    if (toolName) {
+      const explicitToolRule = this.toolOverrides[toolName];
+      if (explicitToolRule === "deny") {
+        return {
+          decision: "deny",
+          reason: `Tool "${toolName}" is denied by user permission settings.`,
+        };
+      }
+      if (explicitToolRule === "allow" || this.sessionAllowedTools.has(toolName)) {
+        return { decision: "allow" };
+      }
+      if (explicitToolRule === "ask_first") {
+        return { decision: this.requireApproval ? "ask_first" : "allow" };
+      }
+      if (DEFAULT_LOW_RISK_LOCAL_TOOLS.has(toolName)) {
+        return { decision: "allow" };
+      }
+    }
+
     const configured = this.categoryPolicy[category] || DEFAULT_AI_TOOL_POLICY[category];
     if (configured === "deny") {
       return {
@@ -181,8 +275,8 @@ class AIPermissionPolicyService {
       };
     }
 
-    if (mode === "execute") {
-      // Execute permits configured non-destructive tools unless user explicitly set ask_first AND requireApproval is true on move_multiple/change_app_data
+    if (mode === "execute" || mode === "build") {
+      // Execute & Build permit configured non-destructive creation/modification; delete_data stays permanently denied
       if (category === "read" || category === "open_focus" || category === "create_modify") {
         return { decision: "allow" };
       }

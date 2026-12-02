@@ -21,7 +21,7 @@ export type AIErrorCode =
   | "UNAVAILABLE_OPERATION"
   | "HTTP_ERROR";
 
-export type AIOperatingMode = "chat" | "assist" | "execute" | "review";
+export type AIOperatingMode = "chat" | "assist" | "execute" | "review" | "build";
 
 export type AIProviderConnectionMode = "backend" | "direct";
 
@@ -79,6 +79,7 @@ export interface OllamaModel {
   supportsVision?: boolean;
   supportsThinking?: boolean;
   contextLength?: number | null;
+  configuredContextLength?: number | null;
 }
 
 export interface OllamaRunningModel {
@@ -107,7 +108,17 @@ export interface ProviderStatus {
 
 export interface ContextAttachment {
   id: string;
-  kind: "workspace" | "course" | "canvas_selection" | "canvas_object" | "application" | "file" | "note";
+  kind:
+    | "workspace"
+    | "course"
+    | "canvas_selection"
+    | "canvas_object"
+    | "canvas_frame"
+    | "canvas_visible"
+    | "canvas_region"
+    | "application"
+    | "file"
+    | "note";
   title: string;
   subtitle?: string;
   content: string;
@@ -115,21 +126,34 @@ export interface ContextAttachment {
   truncated?: boolean;
   originalChars?: number;
   removable: boolean;
+  metadata?: Record<string, any>;
 }
 
 export interface ContextBudgetBreakdown {
+  modelContextLength: number | null;
+  modelConfiguredContextLength?: number | null;
+  configuredNumCtx: number;
   maxContextTokens: number;
   outputReserveTokens: number;
+  availableOutputTokens: number;
   availableInputTokens: number;
   systemTokens: number;
+  toolTokens: number;
+  selectedToolCount: number;
+  totalAvailableToolCount: number;
   contextTokens: number;
+  retrievedContextTokens: number;
+  memoryTokens: number;
+  ragTokens: number;
   historyTokens: number;
   promptTokens: number;
   totalEstimatedInputTokens: number;
+  utilizationPercent: number;
+  reductionsApplied: string[];
   items: Array<{
     id: string;
     title: string;
-    kind: ContextAttachment["kind"];
+    kind: ContextAttachment["kind"] | "rag" | "memory" | "tools";
     estimatedTokens: number;
     included: boolean;
     removable: boolean;
@@ -143,6 +167,10 @@ export type AIActivityStage =
   | "connecting"
   | "loading_model"
   | "preparing_context"
+  | "inspecting_selection"
+  | "retrieving_sources"
+  | "calculating_layout"
+  | "preparing_objects"
   | "generating"
   | "requesting_tool"
   | "awaiting_approval"
@@ -210,6 +238,25 @@ export interface ChatMessageError {
   retryable?: boolean;
 }
 
+export interface CanvasResultSummary {
+  title: string;
+  objectsCreated: number;
+  objectsMoved: number;
+  groupsCreated: number;
+  connectionsCreated: number;
+  affectedObjectIds: string[];
+  canUndo: boolean;
+  details: string[];
+}
+
+export interface CanvasObjectRef {
+  id: string;
+  title: string;
+  type: string;
+  appId?: string;
+  documentId?: string;
+}
+
 export interface ChatMessage {
   id: string;
   conversationId: string;
@@ -225,6 +272,8 @@ export interface ChatMessage {
   approval?: PendingApproval | null;
   metrics?: ChatMessageMetrics | null;
   error?: ChatMessageError | null;
+  canvasResult?: CanvasResultSummary | null;
+  objectReferences?: CanvasObjectRef[];
 }
 
 export interface Conversation {
@@ -235,6 +284,7 @@ export interface Conversation {
   model: string | null;
   systemPrompt: string;
   mode: AIOperatingMode;
+  canvasScope?: "selection" | "visible" | "frame" | "group" | "course" | "workspace" | "all";
   activeCourseId: string | null;
   activeApplicationId: string | null;
   attachments: ContextAttachment[];

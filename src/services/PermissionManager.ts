@@ -17,6 +17,7 @@ export type PermissionScope =
   | "external.communicate"
   | "privileged.execute"
   | "ai.execute"
+  | "google.workspace"
   | "canvas.destructive";
 
 export interface PermissionRule {
@@ -101,6 +102,13 @@ const DEFAULT_RULES: Record<PermissionScope, PermissionRule> = {
     scope: "ai.execute",
     label: "Foundry AI Assistant & Bridge",
     description: "Stage 2 interactive AI chat inference and policy-checked tool execution.",
+    state: "allow",
+    mutable: true,
+  },
+  "google.workspace": {
+    scope: "google.workspace",
+    label: "Google Workspace & Study Tools Sync",
+    description: "Shared Google Workspace APIs via in-memory OAuth token with user confirmation on writes.",
     state: "allow",
     mutable: true,
   },
@@ -260,6 +268,7 @@ class PermissionManagerService {
       return "window.manage";
     }
     if (operation.startsWith("ai.")) return "ai.execute";
+    if (operation.startsWith("google.") || operation.startsWith("academic.")) return "google.workspace";
     if (operation.startsWith("canvas.delete") || operation.startsWith("canvas.clear")) return "canvas.destructive";
     if (operation.startsWith("context.set") || operation.startsWith("shared_state.")) return "shared_state.write";
     return "privileged.execute";

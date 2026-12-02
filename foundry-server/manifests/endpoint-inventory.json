@@ -1,0 +1,1515 @@
+{
+  "manifestVersion": "1.0.0",
+  "generatedAt": "2026-11-28T00:00:00.000Z",
+  "openApiVersion": "1.5.0",
+  "routeModuleCount": 36,
+  "endpointCount": 251,
+  "endpoints": [
+    {
+      "module": "academic",
+      "method": "GET",
+      "path": "/academic-years",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "academic",
+      "method": "POST",
+      "path": "/academic-years",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "academic",
+      "method": "GET",
+      "path": "/terms",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "academic",
+      "method": "POST",
+      "path": "/terms",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "academic",
+      "method": "GET",
+      "path": "/terms/active",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "academic",
+      "method": "GET",
+      "path": "/terms/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "academic",
+      "method": "GET",
+      "path": "/terms/:id/grading-periods",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "academic",
+      "method": "POST",
+      "path": "/terms/:id/grading-periods",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "GET",
+      "path": "/admin/diagnostics",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "GET",
+      "path": "/admin/dashboard",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "GET",
+      "path": "/admin/users",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "GET",
+      "path": "/admin/users/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "GET",
+      "path": "/admin/audit-logs",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "GET",
+      "path": "/admin/activity",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "GET",
+      "path": "/admin/statistics",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "GET",
+      "path": "/admin/system-health",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "POST",
+      "path": "/admin/database/integrity-check",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "POST",
+      "path": "/admin/database/optimize",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "GET",
+      "path": "/admin/database/capacity",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "GET",
+      "path": "/admin/database/backups",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "POST",
+      "path": "/admin/database/backups",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "POST",
+      "path": "/admin/database/backups/:id/verify",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "POST",
+      "path": "/admin/database/backups/:id/verify-restore",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "admin",
+      "method": "POST",
+      "path": "/admin/demo/reset",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "administrators",
+      "method": "GET",
+      "path": "/administrators",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "administrators",
+      "method": "GET",
+      "path": "/administrators/me",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "administrators",
+      "method": "GET",
+      "path": "/administrators/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "administrators",
+      "method": "GET",
+      "path": "/administrators/:id/permissions",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "announcements",
+      "method": "GET",
+      "path": "/announcements",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "announcements",
+      "method": "POST",
+      "path": "/announcements",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "announcements",
+      "method": "GET",
+      "path": "/students/me/announcements",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "announcements",
+      "method": "GET",
+      "path": "/sections/:id/announcements",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "announcements",
+      "method": "GET",
+      "path": "/announcements/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "announcements",
+      "method": "PATCH",
+      "path": "/announcements/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "announcements",
+      "method": "POST",
+      "path": "/announcements/:id/publish",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "announcements",
+      "method": "POST",
+      "path": "/announcements/:id/read",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assessments",
+      "method": "POST",
+      "path": "/question-banks",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assessments",
+      "method": "GET",
+      "path": "/question-banks",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assessments",
+      "method": "POST",
+      "path": "/question-banks/:id/questions",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assessments",
+      "method": "GET",
+      "path": "/question-banks/:id/questions",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assessments",
+      "method": "POST",
+      "path": "/sections/:id/assessments",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assessments",
+      "method": "GET",
+      "path": "/sections/:id/assessments",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assessments",
+      "method": "GET",
+      "path": "/assessments/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assessments",
+      "method": "POST",
+      "path": "/assessments/:id/publish",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assessments",
+      "method": "POST",
+      "path": "/assessments/:id/accommodations",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assessments",
+      "method": "POST",
+      "path": "/assessments/:id/attempts",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assessments",
+      "method": "GET",
+      "path": "/assessment-attempts/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assessments",
+      "method": "POST",
+      "path": "/assessment-attempts/:id/submit",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assessments",
+      "method": "POST",
+      "path": "/assessment-attempts/:id/grade-subjective",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assessments",
+      "method": "POST",
+      "path": "/assessments/:id/publish-results",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assignments",
+      "method": "GET",
+      "path": "/students/me/assignments",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assignments",
+      "method": "GET",
+      "path": "/assignments",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assignments",
+      "method": "GET",
+      "path": "/students/me/deadlines",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assignments",
+      "method": "GET",
+      "path": "/sections/:id/assignments",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assignments",
+      "method": "POST",
+      "path": "/sections/:id/assignments",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assignments",
+      "method": "GET",
+      "path": "/assignments/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assignments",
+      "method": "PATCH",
+      "path": "/assignments/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assignments",
+      "method": "POST",
+      "path": "/assignments/:id/publish",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assignments",
+      "method": "POST",
+      "path": "/assignments/:id/close",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assignments",
+      "method": "POST",
+      "path": "/assignments/:id/reopen",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assignments",
+      "method": "POST",
+      "path": "/assignments/:id/archive",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assignments",
+      "method": "POST",
+      "path": "/assignments/:id/extensions",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "assignments",
+      "method": "GET",
+      "path": "/assignments/:id/statistics",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "attendance",
+      "method": "GET",
+      "path": "/students/me/attendance",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "attendance",
+      "method": "GET",
+      "path": "/attendance",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "attendance",
+      "method": "GET",
+      "path": "/students/me/attendance/summary",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "attendance",
+      "method": "GET",
+      "path": "/sections/:id/attendance",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "attendance",
+      "method": "POST",
+      "path": "/sections/:id/attendance",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "attendance",
+      "method": "POST",
+      "path": "/sections/:id/attendance/bulk",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "attendance",
+      "method": "GET",
+      "path": "/attendance/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "attendance",
+      "method": "PATCH",
+      "path": "/attendance/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "attendance",
+      "method": "GET",
+      "path": "/attendance/:id/history",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "attendance",
+      "method": "GET",
+      "path": "/admin/attendance/report",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "auth",
+      "method": "POST",
+      "path": "/auth/login",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "auth",
+      "method": "POST",
+      "path": "/auth/logout",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "auth",
+      "method": "POST",
+      "path": "/auth/refresh",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "auth",
+      "method": "GET",
+      "path": "/auth/me",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "calendar",
+      "method": "GET",
+      "path": "/students/me/calendar",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "calendar",
+      "method": "GET",
+      "path": "/educators/me/calendar",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "calendar",
+      "method": "GET",
+      "path": "/sections/:id/calendar",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "calendar",
+      "method": "GET",
+      "path": "/institutions/me/calendar",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "calendar",
+      "method": "GET",
+      "path": "/calendar/events",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "calendar",
+      "method": "POST",
+      "path": "/calendar/events",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "calendar",
+      "method": "PATCH",
+      "path": "/calendar/events/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "campuses",
+      "method": "GET",
+      "path": "/campuses",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "campuses",
+      "method": "POST",
+      "path": "/campuses",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "campuses",
+      "method": "GET",
+      "path": "/campuses/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "campuses",
+      "method": "PATCH",
+      "path": "/campuses/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "campuses",
+      "method": "POST",
+      "path": "/campuses/:id/archive",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "courses",
+      "method": "GET",
+      "path": "/courses",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "courses",
+      "method": "POST",
+      "path": "/courses",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "courses",
+      "method": "GET",
+      "path": "/courses/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "courses",
+      "method": "GET",
+      "path": "/courses/:id/prerequisites",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "courses",
+      "method": "POST",
+      "path": "/courses/:id/prerequisites",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "courses",
+      "method": "GET",
+      "path": "/courses/:id/sections",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "courses",
+      "method": "POST",
+      "path": "/courses/:id/archive",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "curriculum",
+      "method": "GET",
+      "path": "/courses/:id/curriculum",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "curriculum",
+      "method": "POST",
+      "path": "/courses/:id/curriculum",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "departments",
+      "method": "GET",
+      "path": "/departments",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "departments",
+      "method": "POST",
+      "path": "/departments",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "departments",
+      "method": "GET",
+      "path": "/departments/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "departments",
+      "method": "PATCH",
+      "path": "/departments/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "departments",
+      "method": "GET",
+      "path": "/departments/:id/educators",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "departments",
+      "method": "POST",
+      "path": "/departments/:id/archive",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "discussions",
+      "method": "GET",
+      "path": "/sections/:id/discussions",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "discussions",
+      "method": "POST",
+      "path": "/sections/:id/discussions",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "discussions",
+      "method": "GET",
+      "path": "/discussions/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "discussions",
+      "method": "PATCH",
+      "path": "/discussions/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "discussions",
+      "method": "GET",
+      "path": "/discussions/:id/posts",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "discussions",
+      "method": "POST",
+      "path": "/discussions/:id/posts",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "discussions",
+      "method": "POST",
+      "path": "/discussion-posts/:id/moderate",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "educators",
+      "method": "GET",
+      "path": "/educators",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "educators",
+      "method": "POST",
+      "path": "/educators",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "educators",
+      "method": "GET",
+      "path": "/educators/me",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "educators",
+      "method": "GET",
+      "path": "/educators/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "educators",
+      "method": "PATCH",
+      "path": "/educators/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "educators",
+      "method": "GET",
+      "path": "/educators/:id/departments",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "educators",
+      "method": "POST",
+      "path": "/educators/:id/archive",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "educators",
+      "method": "POST",
+      "path": "/educators/:id/restore",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "enrollments",
+      "method": "GET",
+      "path": "/enrollments",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "enrollments",
+      "method": "POST",
+      "path": "/enrollments",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "enrollments",
+      "method": "GET",
+      "path": "/students/me/enrollments",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "enrollments",
+      "method": "GET",
+      "path": "/students/me/courses",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "enrollments",
+      "method": "PATCH",
+      "path": "/enrollments/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "feedback",
+      "method": "GET",
+      "path": "/students/me/feedback",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "feedback",
+      "method": "GET",
+      "path": "/feedback",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "feedback",
+      "method": "POST",
+      "path": "/submissions/:id/feedback",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "feedback",
+      "method": "GET",
+      "path": "/submissions/:id/feedback",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "feedback",
+      "method": "PATCH",
+      "path": "/feedback/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "feedback",
+      "method": "POST",
+      "path": "/feedback/:id/publish",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "gradebook",
+      "method": "GET",
+      "path": "/students/me/grades",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "gradebook",
+      "method": "GET",
+      "path": "/grades",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "gradebook",
+      "method": "GET",
+      "path": "/students/me/grades/summary",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "gradebook",
+      "method": "POST",
+      "path": "/students/me/grades/projection",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "gradebook",
+      "method": "GET",
+      "path": "/sections/:id/gradebook",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "gradebook",
+      "method": "POST",
+      "path": "/sections/:id/grades",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "gradebook",
+      "method": "POST",
+      "path": "/sections/:id/grades/publish",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "gradebook",
+      "method": "GET",
+      "path": "/grades/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "gradebook",
+      "method": "POST",
+      "path": "/grades/:id/publish",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "gradebook",
+      "method": "POST",
+      "path": "/grades/:id/correct",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "gradebook",
+      "method": "GET",
+      "path": "/grades/:id/history",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "gradebook",
+      "method": "POST",
+      "path": "/sections/:id/grading-categories",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "gradebook",
+      "method": "GET",
+      "path": "/sections/:id/grading-categories",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "health",
+      "method": "GET",
+      "path": "/health",
+      "mountedPrefix": "/ and /api/v1"
+    },
+    {
+      "module": "health",
+      "method": "GET",
+      "path": "/ready",
+      "mountedPrefix": "/ and /api/v1"
+    },
+    {
+      "module": "institutions",
+      "method": "GET",
+      "path": "/institutions/me",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "institutions",
+      "method": "GET",
+      "path": "/institution/info",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "institutions",
+      "method": "GET",
+      "path": "/institutions/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "institutions",
+      "method": "PATCH",
+      "path": "/institutions/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "institutions",
+      "method": "GET",
+      "path": "/institutions/:id/settings",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "institutions",
+      "method": "PATCH",
+      "path": "/institutions/:id/settings",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "materials",
+      "method": "GET",
+      "path": "/students/me/materials",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "materials",
+      "method": "GET",
+      "path": "/materials",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "materials",
+      "method": "GET",
+      "path": "/sections/:id/materials",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "materials",
+      "method": "POST",
+      "path": "/sections/:id/materials",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "materials",
+      "method": "GET",
+      "path": "/materials/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "materials",
+      "method": "PATCH",
+      "path": "/materials/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "materials",
+      "method": "POST",
+      "path": "/materials/:id/publish",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "materials",
+      "method": "POST",
+      "path": "/materials/:id/unpublish",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "materials",
+      "method": "POST",
+      "path": "/materials/:id/archive",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "materials",
+      "method": "GET",
+      "path": "/materials/:id/versions",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "materials",
+      "method": "GET",
+      "path": "/materials/:id/download",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "media",
+      "method": "GET",
+      "path": "/sections/:id/media",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "media",
+      "method": "POST",
+      "path": "/sections/:id/media",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "media",
+      "method": "GET",
+      "path": "/media/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "media",
+      "method": "POST",
+      "path": "/media/:id/publish",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "media",
+      "method": "GET",
+      "path": "/media/:id/transcript",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "media",
+      "method": "GET",
+      "path": "/media/:id/captions",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "messaging",
+      "method": "GET",
+      "path": "/conversations",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "messaging",
+      "method": "POST",
+      "path": "/conversations",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "messaging",
+      "method": "GET",
+      "path": "/conversations/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "messaging",
+      "method": "GET",
+      "path": "/conversations/:id/messages",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "messaging",
+      "method": "POST",
+      "path": "/conversations/:id/messages",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "messaging",
+      "method": "POST",
+      "path": "/conversations/:id/read",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "messaging",
+      "method": "GET",
+      "path": "/message-attachments/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "messaging",
+      "method": "PATCH",
+      "path": "/admin/communication-policy",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "notifications",
+      "method": "GET",
+      "path": "/notifications",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "notifications",
+      "method": "GET",
+      "path": "/notifications/preferences",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "notifications",
+      "method": "PATCH",
+      "path": "/notifications/preferences",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "notifications",
+      "method": "POST",
+      "path": "/notifications/:id/read",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "notifications",
+      "method": "GET",
+      "path": "/notifications/:id/delivery",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "notifications",
+      "method": "POST",
+      "path": "/notifications/dispatch",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "permissions",
+      "method": "GET",
+      "path": "/permissions/me",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "policies",
+      "method": "GET",
+      "path": "/policies/me",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "policies",
+      "method": "GET",
+      "path": "/policies/academic",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "policies",
+      "method": "PATCH",
+      "path": "/policies/academic",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "policies",
+      "method": "GET",
+      "path": "/policies/ai",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "policies",
+      "method": "PATCH",
+      "path": "/policies/ai",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "policies",
+      "method": "GET",
+      "path": "/policies/privacy",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "policies",
+      "method": "PATCH",
+      "path": "/policies/privacy",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "programs",
+      "method": "GET",
+      "path": "/programs",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "programs",
+      "method": "POST",
+      "path": "/programs",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "programs",
+      "method": "GET",
+      "path": "/programs/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "programs",
+      "method": "GET",
+      "path": "/programs/:id/students",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "progress",
+      "method": "GET",
+      "path": "/students/me/progress",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "progress",
+      "method": "GET",
+      "path": "/sections/:id/progress",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "progress",
+      "method": "GET",
+      "path": "/admin/academic-progress",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "rubrics",
+      "method": "POST",
+      "path": "/rubrics",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "rubrics",
+      "method": "GET",
+      "path": "/rubrics",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "rubrics",
+      "method": "GET",
+      "path": "/rubrics/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "rubrics",
+      "method": "POST",
+      "path": "/rubrics/:id/duplicate",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "rubrics",
+      "method": "POST",
+      "path": "/submissions/:id/rubric-evaluation",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "rubrics",
+      "method": "GET",
+      "path": "/submissions/:id/rubric-evaluation",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "schedules",
+      "method": "GET",
+      "path": "/schedules",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "schedules",
+      "method": "POST",
+      "path": "/schedules",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "schedules",
+      "method": "GET",
+      "path": "/students/me/schedule",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "schedules",
+      "method": "GET",
+      "path": "/educators/me/schedule",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "schedules",
+      "method": "POST",
+      "path": "/schedules/check-conflicts",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "sections",
+      "method": "GET",
+      "path": "/sections",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "sections",
+      "method": "POST",
+      "path": "/sections",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "sections",
+      "method": "GET",
+      "path": "/educators/me/classes",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "sections",
+      "method": "GET",
+      "path": "/sections/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "sections",
+      "method": "GET",
+      "path": "/sections/:id/roster",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "sections",
+      "method": "GET",
+      "path": "/sections/:id/educators",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "sections",
+      "method": "POST",
+      "path": "/sections/:id/educators",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "sections",
+      "method": "DELETE",
+      "path": "/sections/:id/educators/:educatorId",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "students",
+      "method": "GET",
+      "path": "/students",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "students",
+      "method": "POST",
+      "path": "/students",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "students",
+      "method": "GET",
+      "path": "/students/me",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "students",
+      "method": "GET",
+      "path": "/student/profile",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "students",
+      "method": "GET",
+      "path": "/students/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "students",
+      "method": "PATCH",
+      "path": "/students/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "students",
+      "method": "PATCH",
+      "path": "/students/me/preferences",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "students",
+      "method": "POST",
+      "path": "/students/:id/archive",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "students",
+      "method": "POST",
+      "path": "/students/:id/restore",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "submissions",
+      "method": "GET",
+      "path": "/students/me/submissions",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "submissions",
+      "method": "POST",
+      "path": "/assignments/:id/submissions",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "submissions",
+      "method": "GET",
+      "path": "/assignments/:id/submissions",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "submissions",
+      "method": "GET",
+      "path": "/submissions/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "submissions",
+      "method": "PATCH",
+      "path": "/submissions/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "submissions",
+      "method": "POST",
+      "path": "/submissions/:id/return",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "submissions",
+      "method": "POST",
+      "path": "/submissions/:id/request-revision",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "submissions",
+      "method": "GET",
+      "path": "/submissions/:id/attempts",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "support",
+      "method": "GET",
+      "path": "/support/services",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "support",
+      "method": "POST",
+      "path": "/support/services",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "support",
+      "method": "GET",
+      "path": "/support/services/:id/providers",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "support",
+      "method": "POST",
+      "path": "/support/services/:id/providers",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "support",
+      "method": "GET",
+      "path": "/students/me/appointments",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "support",
+      "method": "POST",
+      "path": "/support/appointments",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "support",
+      "method": "GET",
+      "path": "/support/appointments/:id",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "support",
+      "method": "POST",
+      "path": "/support/appointments/:id/confirm",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "support",
+      "method": "POST",
+      "path": "/support/appointments/:id/cancel",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "support",
+      "method": "POST",
+      "path": "/support/appointments/:id/reschedule",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "sync",
+      "method": "GET",
+      "path": "/sync",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "sync",
+      "method": "GET",
+      "path": "/sync/delta",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "sync",
+      "method": "POST",
+      "path": "/sync/ack",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "sync",
+      "method": "POST",
+      "path": "/sync/workspace-push",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "sync",
+      "method": "GET",
+      "path": "/sync/diagnostics",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "system",
+      "method": "GET",
+      "path": "/system/version",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "system",
+      "method": "GET",
+      "path": "/system/capabilities",
+      "mountedPrefix": "/api/v1"
+    },
+    {
+      "module": "system",
+      "method": "GET",
+      "path": "/system/handshake",
+      "mountedPrefix": "/api/v1"
+    }
+  ]
+}

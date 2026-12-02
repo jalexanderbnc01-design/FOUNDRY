@@ -55,6 +55,7 @@ export interface AIProviderClientAdapter {
     supportsVision: boolean;
     supportsThinking: boolean;
     contextLength: number | null;
+    configuredContextLength?: number | null;
     details: Record<string, any>;
   }>;
   testGenerate(settings: OllamaSettings, model: string, prompt: string): Promise<{
@@ -301,6 +302,13 @@ export class OllamaFrontendAdapter implements AIProviderClientAdapter {
           }
         }
       }
+      const paramsStr = typeof data?.parameters === "string" ? data.parameters : "";
+      let configuredContextLength: number | null = null;
+      const paramMatch = paramsStr.match(/num_ctx\s+(\d+)/i);
+      if (paramMatch) {
+        const parsed = parseInt(paramMatch[1], 10);
+        if (Number.isFinite(parsed) && parsed > 0) configuredContextLength = parsed;
+      }
       return {
         model,
         capabilities: caps,
@@ -308,6 +316,7 @@ export class OllamaFrontendAdapter implements AIProviderClientAdapter {
         supportsVision: caps.includes("vision"),
         supportsThinking: caps.includes("thinking"),
         contextLength,
+        configuredContextLength,
         details: data?.details || {},
       };
     }
@@ -473,6 +482,8 @@ export class OllamaFrontendAdapter implements AIProviderClientAdapter {
           ? "MODEL_NOT_FOUND"
           : msg.toLowerCase().includes("does not support tools")
           ? "TOOLS_UNSUPPORTED"
+          : msg.toLowerCase().includes("context length") || msg.toLowerCase().includes("too long")
+          ? "CONTEXT_OVERFLOW"
           : "HTTP_ERROR");
       callbacks.onError?.({ code, message: msg, guidance: parsed?.guidance });
       return;

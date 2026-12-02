@@ -1,0 +1,40 @@
+{
+  "manifestVersion": "1.0.0",
+  "generatedAt": "2026-11-28T00:00:00.000Z",
+  "serverVersion": "1.0.0-rc.1",
+  "classifications": {
+    "operational": [
+      "authentication_pbkdf2_hs256_jwt",
+      "jwt_key_rotation_window",
+      "single_use_refresh_replay_protection",
+      "rbac_and_tenant_isolation",
+      "sqlite_wal_persistence_and_migrations",
+      "institution_campus_department_governance",
+      "academic_terms_programs_courses_sections_enrollments",
+      "assignments_submissions_gradebook_rubrics_assessments",
+      "attendance_materials_media_announcements_calendar_messaging_discussions",
+      "in_app_notifications_and_student_support_appointments",
+      "incremental_cursor_sync_and_workspace_isolation",
+      "standardized_multi_app_handshake",
+      "diagnostics_and_telemetry",
+      "database_integrity_backup_and_isolated_restore",
+      "foundry_shared_sdk"
+    ],
+    "partially_implemented": [
+      "schedule_conflict_detection (routes/schedules.ts check-conflicts returns non-blocking stub)",
+      "upload_file_security (enforces extension blocklist, magic-byte inspection, path/symlink confinement; no AV engine)",
+      "foundry_1_1_response_shape_parity (aliases present; field casing differs slightly on legacy schemas)"
+    ],
+    "configuration_dependent": [
+      "production_startup (requires explicit JWT_SECRET >= 32 chars and ALLOWED_ORIGINS)",
+      "demo_seeding (enabled in dev/demo; blocked in production)"
+    ],
+    "not_configured_or_adapter_ready": [
+      "postgres_pool (planned; pg dependency not installed)",
+      "email_delivery (not_configured — recorded truthfully in notification_delivery_attempts)",
+      "push_and_desktop_notifications (not_configured)",
+      "malware_antivirus_scanner (not_configured)",
+      "sso_oidc_saml_provider (architecture ready; local password/JWT active)"
+    ]
+  }
+}

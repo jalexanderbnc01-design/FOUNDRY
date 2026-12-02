@@ -39,6 +39,12 @@ import { ElementView } from "./ElementView";
 import { HtmlSourceModal } from "./HtmlSourceModal";
 import { ContextMenu } from "./ContextMenu";
 import { QuickToolRadialMenu } from "./QuickToolRadialMenu";
+import { CanvasWorldPreviewSvg, CanvasPreviewHudBar } from "./canvas/CanvasPreviewLayer";
+import { AISelectionToolbar } from "./canvas/AISelectionToolbar";
+import { RelationshipInspector } from "./canvas/RelationshipInspector";
+import { canvasIntelligenceService } from "../services/canvas/CanvasIntelligenceService";
+import { layoutEngine } from "../services/canvas/LayoutEngine";
+import { relationshipEngine } from "../services/canvas/RelationshipEngine";
 
 interface CanvasProps {
   elements: BoardElement[];
@@ -109,6 +115,7 @@ interface CanvasProps {
   gridEnabled?: boolean;
   snapEnabled?: boolean;
   guidesEnabled?: boolean;
+  boardId?: string;
 }
 
 type DragMode =
@@ -199,9 +206,11 @@ export const Canvas: React.FC<CanvasProps> = ({
   onSendLaserPoint,
   activeReactions = [],
   onSendReactionBurst,
+  boardId = "default",
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [internalTilted, setInternalTilted] = useState(false);
+  const [relationshipInspectorOpen, setRelationshipInspectorOpen] = useState(false);
 
   // Collaborative Laser Pointer local trailing points
   const [localLaserPoints, setLocalLaserPoints] = useState<{ x: number; y: number; timestamp: number }[]>([]);
@@ -2103,6 +2112,26 @@ export const Canvas: React.FC<CanvasProps> = ({
     dragStartElementSnapshots.current.clear();
   };
 
+  const handleMouseUpRef = useRef(handleMouseUp);
+  handleMouseUpRef.current = handleMouseUp;
+
+  useEffect(() => {
+    if (dragMode === "none") return;
+    const endActiveDrag = () => {
+      handleMouseUpRef.current();
+    };
+    window.addEventListener("mouseup", endActiveDrag);
+    window.addEventListener("pointerup", endActiveDrag);
+    window.addEventListener("pointercancel", endActiveDrag);
+    window.addEventListener("blur", endActiveDrag);
+    return () => {
+      window.removeEventListener("mouseup", endActiveDrag);
+      window.removeEventListener("pointerup", endActiveDrag);
+      window.removeEventListener("pointercancel", endActiveDrag);
+      window.removeEventListener("blur", endActiveDrag);
+    };
+  }, [dragMode]);
+
   // Element Click & Drag start
   const handleElementMouseDown = (e: React.MouseEvent, element: BoardElement) => {
     e.stopPropagation();
@@ -2898,6 +2927,9 @@ export const Canvas: React.FC<CanvasProps> = ({
               })}
             </g>
           )}
+
+          {/* Stage 5: Non-destructive AI Ghost Previews & Proposed Semantic Relationships */}
+          <CanvasWorldPreviewSvg boardId={boardId} elements={elements} />
         </g>
       </svg>
       </div>
@@ -3031,8 +3063,64 @@ export const Canvas: React.FC<CanvasProps> = ({
         onConvertToVector={onConvertToVector}
         onConvertToPath={onConvertToPath}
         onRasterize={onRasterize}
+        onAskAI={(prompt) => {
+          canvasIntelligenceService.getAdapter()?.askAIForSelection?.(prompt, "selection");
+        }}
+        onOrganizeSelection={() => {
+          const targetIds =
+            selectedIds.length > 0
+              ? selectedIds
+              : contextMenu.targetElement
+              ? [contextMenu.targetElement.id]
+              : [];
+          const plan = layoutEngine.previewLayout({ type: "grid" }, targetIds, "layout.preview");
+          showToast(plan.summary);
+        }}
+        onSuggestConnections={async () => {
+          const targetIds =
+            selectedIds.length > 0
+              ? selectedIds
+              : contextMenu.targetElement
+              ? [contextMenu.targetElement.id]
+              : [];
+          const suggestions = await relationshipEngine.suggestRelationships(
+            boardId,
+            elements,
+            targetIds
+          );
+          setRelationshipInspectorOpen(true);
+          showToast(
+            suggestions.length > 0
+              ? `Suggested ${suggestions.length} semantic relationship(s).`
+              : "Opened Relationship Inspector."
+          );
+        }}
         isDarkMode={isDarkMode}
       />
+
+      {/* Stage 5: Compact Selection AI Toolbar */}
+      <AISelectionToolbar
+        boardId={boardId}
+        elements={elements}
+        selectedIds={selectedIds}
+        viewport={viewport}
+        editingId={editingId}
+        onOpenRelationships={() => setRelationshipInspectorOpen(true)}
+        onNotify={showToast}
+      />
+
+      {/* Stage 5: Compact Relationship Inspector */}
+      <RelationshipInspector
+        isOpen={relationshipInspectorOpen}
+        onClose={() => setRelationshipInspectorOpen(false)}
+        boardId={boardId}
+        elements={elements}
+        selectedIds={selectedIds}
+        onNotify={showToast}
+      />
+
+      {/* Stage 5: Floating Operation Preview Bar */}
+      <CanvasPreviewHudBar onNotify={showToast} />
     </div>
   );
 };

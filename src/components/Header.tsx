@@ -67,8 +67,12 @@ export interface HeaderProps {
   onUndo: () => void;
   onRedo: () => void;
   activeUsers: Record<string, UserPresence>;
-  currentUser: { id: string; name: string; color: string; email?: string };
+  currentUser: { id: string; name: string; color: string; email?: string; photoUrl?: string | null };
   onJumpToUser: (userId: string) => void;
+  isAppMenuOpen?: boolean;
+  onAppMenuOpenChange?: (open: boolean) => void;
+  onOpenAccount?: () => void;
+  preventDrawerOutsideClose?: boolean;
   connectionStatus: "connected" | "connecting" | "offline";
   onExportPng: () => void;
   onExportJson: () => void;
@@ -207,9 +211,18 @@ export const Header: React.FC<HeaderProps> = ({
   onConvertToVector,
   onRasterize,
   onApplyAiResult,
+  isAppMenuOpen: isAppMenuOpenProp,
+  onAppMenuOpenChange,
+  onOpenAccount,
+  preventDrawerOutsideClose = false,
 }) => {
   // Navigation states
-  const [isAppMenuOpen, setIsAppMenuOpen] = useState(false);
+  const [internalAppMenuOpen, setInternalAppMenuOpen] = useState(true);
+  const isAppMenuOpen = isAppMenuOpenProp !== undefined ? isAppMenuOpenProp : internalAppMenuOpen;
+  const setIsAppMenuOpen = (open: boolean) => {
+    setInternalAppMenuOpen(open);
+    if (onAppMenuOpenChange) onAppMenuOpenChange(open);
+  };
   const [isBoardMenuOpen, setIsBoardMenuOpen] = useState(false);
   const [activeMenu, setActiveMenu] = useState<string | null>(null); // "file" | "edit" | "view" | "insert" | "arrange" | "collaborate" | "help" | null
   const [isAiMenuOpen, setIsAiMenuOpen] = useState(false);
@@ -1793,6 +1806,9 @@ export const Header: React.FC<HeaderProps> = ({
         onOpenImports={() => {
           if (onOpenHtmlUpload) onOpenHtmlUpload();
         }}
+        onOpenSettings={onOpenSettings}
+        onOpenAccount={onOpenAccount}
+        preventOutsideClose={preventDrawerOutsideClose}
         currentUser={currentUser}
       />
 

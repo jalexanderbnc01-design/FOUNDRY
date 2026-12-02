@@ -35,6 +35,10 @@ export interface AcademicTask {
   id: string;
   courseId?: string;
   assignmentId?: string;
+  playlistId?: string;
+  videoId?: string;
+  sectionLabel?: string;
+  externalGoogleTaskId?: string;
   title: string;
   status: "pending" | "completed";
   priority: "low" | "medium" | "high";
@@ -48,6 +52,10 @@ export interface AcademicNote {
   workspaceId?: string;
   courseId?: string;
   assignmentId?: string;
+  playlistId?: string;
+  videoId?: string;
+  timestampSeconds?: number;
+  color?: string;
   title: string;
   content: string;
   format: "plain" | "markdown" | "html";
@@ -97,6 +105,8 @@ class SharedDatabaseClient {
   private tasksCache: Map<string, AcademicTask[]> = new Map();
   private documentsCache: KnowledgeDocument[] = [];
   private memoriesCache: AIMemoryRecord[] = [];
+  private simulationBundle: any = null;
+  private simulationEnabled = true;
   private subscribers: Set<() => void> = new Set();
   private initialized = false;
 
@@ -117,7 +127,10 @@ class SharedDatabaseClient {
     if (this.initialized) return;
     try {
       await Promise.all([
+        this.fetchSimulationState(undefined, true),
         this.fetchCourses(),
+        this.fetchAssignments(),
+        this.fetchTasks(),
         this.fetchDocuments(),
         this.fetchMemories(),
       ]);
@@ -125,6 +138,92 @@ class SharedDatabaseClient {
     } catch (e) {
       console.warn("[SharedDatabaseClient] Init fetch error:", e);
     }
+  }
+
+  public async fetchSimulationState(courseId?: string, includeBundle = true): Promise<any> {
+    try {
+      const params = new URLSearchParams();
+      if (courseId) params.set("courseId", courseId);
+      if (includeBundle) params.set("includeBundle", "true");
+      const resp = await fetch(`/api/academic/simulation/state?${params.toString()}`);
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.ok) {
+          this.simulationEnabled = Boolean(data.demoSemesterEnabled ?? data.enabled);
+          this.simulationBundle = data;
+          if (Array.isArray(data.courses)) {
+            this.coursesCache = data.courses;
+          }
+          if (Array.isArray(data.assignments)) {
+            this.assignmentsCache.set(courseId || "all", data.assignments);
+          }
+          if (Array.isArray(data.tasks)) {
+            this.tasksCache.set(courseId || "all", data.tasks);
+          }
+          if (Array.isArray(data.documents)) {
+            this.documentsCache = data.documents;
+          }
+          this.notify();
+          return data;
+        }
+      }
+    } catch {}
+    return this.simulationBundle;
+  }
+
+  public getSimulationBundle(): any {
+    return this.simulationBundle;
+  }
+
+  public isDemoSemesterEnabled(): boolean {
+    return this.simulationEnabled;
+  }
+
+  public async toggleDemoSemester(enabled: boolean): Promise<any> {
+    try {
+      const resp = await fetch("/api/academic/simulation/toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        this.simulationEnabled = Boolean(data.enabled);
+        await Promise.all([
+          this.fetchSimulationState(undefined, true),
+          this.fetchCourses(),
+          this.fetchAssignments(),
+          this.fetchTasks(),
+          this.fetchDocuments(),
+        ]);
+        eventBus.emit(FOUNDRY_EVENTS.STORAGE_STATE_CHANGED, { demoSemesterEnabled: this.simulationEnabled }, "shared-db");
+        return data;
+      }
+    } catch {}
+    return null;
+  }
+
+  public async resetDemoSemester(): Promise<any> {
+    try {
+      const resp = await fetch("/api/academic/simulation/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        this.simulationEnabled = true;
+        await Promise.all([
+          this.fetchSimulationState(undefined, true),
+          this.fetchCourses(),
+          this.fetchAssignments(),
+          this.fetchTasks(),
+          this.fetchDocuments(),
+        ]);
+        eventBus.emit(FOUNDRY_EVENTS.STORAGE_STATE_CHANGED, { demoSemesterReset: true }, "shared-db");
+        return data;
+      }
+    } catch {}
+    return null;
   }
 
   // --- Courses ---
@@ -252,6 +351,50 @@ class SharedDatabaseClient {
     return null;
   }
 
+  // --- Notes (unified Sticky Notes & Study Notes) ---
+  public async fetchNotes(courseId?: string): Promise<AcademicNote[]> {
+    try {
+      const url = courseId ? `/api/academic/notes?courseId=${encodeURIComponent(courseId)}` : "/api/academic/notes";
+      const resp = await fetch(url);
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.ok && Array.isArray(data.notes)) {
+          return data.notes;
+        }
+      }
+    } catch {}
+    return [];
+  }
+
+  public async upsertNote(note: Partial<AcademicNote> & { title: string }): Promise<AcademicNote | null> {
+    try {
+      const resp = await fetch("/api/academic/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(note),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.ok && data.note) {
+          eventBus.emit(FOUNDRY_EVENTS.STORAGE_STATE_CHANGED, { noteId: data.note.id }, "shared-db");
+          return data.note;
+        }
+      }
+    } catch {}
+    return null;
+  }
+
+  public async deleteNote(id: string): Promise<boolean> {
+    try {
+      const resp = await fetch(`/api/academic/notes/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (resp.ok) {
+        eventBus.emit(FOUNDRY_EVENTS.STORAGE_STATE_CHANGED, { deletedNoteId: id }, "shared-db");
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
   // --- Knowledge Documents ---
   public async fetchDocuments(filter?: { courseId?: string; query?: string }): Promise<KnowledgeDocument[]> {
     try {
@@ -371,23 +514,7 @@ class SharedDatabaseClient {
     return false;
   }
 
-  // --- Academic Notes ---
-  public async upsertNote(note: Partial<AcademicNote> & { title: string; content: string }): Promise<AcademicNote | null> {
-    try {
-      const resp = await fetch("/api/academic/notes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(note),
-      });
-      if (resp.ok) {
-        const data = await resp.json();
-        if (data.ok && data.note) {
-          return data.note;
-        }
-      }
-    } catch {}
-    return null;
-  }
+
 
   public async getStats(): Promise<any> {
     try {

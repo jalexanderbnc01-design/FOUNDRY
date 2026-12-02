@@ -92,6 +92,7 @@ export interface OllamaModelInspectResult {
   supportsVision: boolean;
   supportsThinking: boolean;
   contextLength: number | null;
+  configuredContextLength?: number | null;
   details: Record<string, any>;
   parameters: string;
 }
@@ -505,6 +506,16 @@ export class OllamaProviderAdapter implements AIProviderAdapter {
         }
       }
 
+      const parametersText = typeof data?.parameters === "string" ? data.parameters : "";
+      let configuredContextLength: number | null = null;
+      const paramCtxMatch = parametersText.match(/num_ctx\s+(\d+)/i);
+      if (paramCtxMatch) {
+        const parsed = parseInt(paramCtxMatch[1], 10);
+        if (Number.isFinite(parsed) && parsed > 0) {
+          configuredContextLength = parsed;
+        }
+      }
+
       return {
         model,
         capabilities,
@@ -512,8 +523,9 @@ export class OllamaProviderAdapter implements AIProviderAdapter {
         supportsVision,
         supportsThinking,
         contextLength,
+        configuredContextLength,
         details: data?.details || {},
-        parameters: typeof data?.parameters === "string" ? data.parameters : "",
+        parameters: parametersText,
       };
     } catch (err: any) {
       if (err?.code) throw err;
@@ -680,6 +692,14 @@ export class OllamaProviderAdapter implements AIProviderAdapter {
           });
           return;
         }
+        if (lower.includes("context length") || lower.includes("too long") || lower.includes("num_ctx")) {
+          onEvent({
+            type: "error",
+            errorCode: "CONTEXT_OVERFLOW",
+            error: parsedMsg,
+          });
+          return;
+        }
         onEvent({
           type: "error",
           errorCode: "HTTP_ERROR",
@@ -759,6 +779,8 @@ export class OllamaProviderAdapter implements AIProviderAdapter {
               type: "error",
               errorCode: lower.includes("does not support tools")
                 ? "TOOLS_UNSUPPORTED"
+                : lower.includes("context length") || lower.includes("too long") || lower.includes("num_ctx")
+                ? "CONTEXT_OVERFLOW"
                 : lower.includes("not found")
                 ? "MODEL_NOT_FOUND"
                 : "HTTP_ERROR",

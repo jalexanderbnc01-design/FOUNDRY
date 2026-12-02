@@ -259,12 +259,16 @@ export function useRealtimeBoard() {
       case "elements:batch_updated": {
         if (Array.isArray(data.elements)) {
           const updateMap = new Map<string, BoardElement>(data.elements.map((e: BoardElement) => [e.id, e]));
-          setElements((prev) =>
-            prev.map((el) => {
+          setElements((prev) => {
+            const seen = new Set<string>();
+            const mapped = prev.map((el) => {
+              seen.add(el.id);
               const updatedItem = updateMap.get(el.id);
               return updatedItem ? { ...el, ...updatedItem } : el;
-            })
-          );
+            });
+            const appended = (data.elements as BoardElement[]).filter((el) => !seen.has(el.id));
+            return appended.length > 0 ? [...mapped, ...appended] : mapped;
+          });
         }
         break;
       }
@@ -760,10 +764,22 @@ export function useRealtimeBoard() {
     sendNetworkEvent({ type: "board:replace", boardId: currentId, elements: newElements });
   }, [updateElementsLocally, sendNetworkEvent]);
 
-  // Commit an explicit completed gesture transaction
+  // Commit an explicit completed gesture transaction (already applied to state)
   const commitOperation = useCallback((op: BoardOperation) => {
     recordOperation(op);
   }, [recordOperation]);
+
+  // Execute, record, and broadcast a transactional BoardOperation (used by Stage 5 AI & Layouts)
+  const executeOperation = useCallback((op: BoardOperation) => {
+    applyOperationLocally(op);
+    recordOperation(op);
+    sendNetworkEvent({
+      type: "operation:apply",
+      boardId: op.boardId || currentBoardIdRef.current,
+      operation: op,
+      description: op.description,
+    });
+  }, [applyOperationLocally, recordOperation, sendNetworkEvent]);
 
   // Throttled cursor broadcasting
   const sendCursor = useCallback((point: Point | null, selectedIds: string[] = []) => {
@@ -901,6 +917,7 @@ export function useRealtimeBoard() {
     deleteElements,
     replaceBoard,
     commitOperation,
+    executeOperation,
     recordCustomOperation: commitOperation,
     sendCursor,
     undo,
