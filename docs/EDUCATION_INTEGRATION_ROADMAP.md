@@ -14,6 +14,8 @@ Expose bounded read-only summaries for materials, routines, projects, research a
 
 Slate Mode may request FOUNDRY previews through approved `canvas.*` tools. Add teacher-role policy and evaluation records. Acceptance: all mutations require approval and Standalone Mode works with Slate unavailable.
 
+**EDU-03 status:** Slate AI now has an explicit Ollama-only Education Teacher Mode using the existing Native Tool Registry and authenticated EDU-02 read bridge. The five operational FOUNDRY reads are grounded before reasoning; no write authority, provider fallback, AXISTRATUM integration, or unverified external application capability was added. Actual runtime evidence is recorded in `EDU_03_SLATE_TEACHER_CONNECTION_RESULTS.md`.
+
 ## Phase D — reviewed optional components
 
 Run license, dependency, resource, accessibility and security reviews before adopting any assessed library. Prefer adapters/export formats to bundled competing applications.
