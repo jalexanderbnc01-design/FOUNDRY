@@ -162,6 +162,8 @@ export interface FlashcardItem {
   sourceRef?: any;
   reviewCount: number;
   easeFactor: number;
+  intervalDays: number;
+  nextReviewAt: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -704,8 +706,11 @@ export class SharedDatabase {
     this.ensureColumn("documents", "folder", "TEXT");
     this.ensureColumn("flashcard_decks", "is_demo", "INTEGER NOT NULL DEFAULT 0");
     this.ensureColumn("flashcards", "is_demo", "INTEGER NOT NULL DEFAULT 0");
+    this.ensureColumn("flashcards", "interval_days", "REAL NOT NULL DEFAULT 0");
+    this.ensureColumn("flashcards", "next_review_at", "INTEGER NOT NULL DEFAULT 0");
     this.ensureColumn("study_sessions", "is_demo", "INTEGER NOT NULL DEFAULT 0");
     this.ensureColumn("study_guides", "is_demo", "INTEGER NOT NULL DEFAULT 0");
+    this.ensureColumn("study_guides", "key_terms_json", "TEXT NOT NULL DEFAULT '[]'");
     this.ensureColumn("presentations", "is_demo", "INTEGER NOT NULL DEFAULT 0");
     this.ensureColumn("lesson_plans", "is_demo", "INTEGER NOT NULL DEFAULT 0");
     this.ensureColumn("choice_boards", "is_demo", "INTEGER NOT NULL DEFAULT 0");
@@ -1776,6 +1781,8 @@ export class SharedDatabase {
       sourceRef: r.source_ref_json ? JSON.parse(r.source_ref_json) : undefined,
       reviewCount: r.review_count,
       easeFactor: r.ease_factor,
+      intervalDays: r.interval_days ?? 0,
+      nextReviewAt: r.next_review_at ?? 0,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     }));
@@ -1784,8 +1791,8 @@ export class SharedDatabase {
   public upsertFlashcard(item: FlashcardItem): void {
     if (!this.db) return;
     this.db.prepare(`
-      INSERT INTO flashcards (id, deck_id, front, back, hint, source_ref_json, review_count, ease_factor, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO flashcards (id, deck_id, front, back, hint, source_ref_json, review_count, ease_factor, interval_days, next_review_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         deck_id=excluded.deck_id,
         front=excluded.front,
@@ -1794,6 +1801,8 @@ export class SharedDatabase {
         source_ref_json=excluded.source_ref_json,
         review_count=excluded.review_count,
         ease_factor=excluded.ease_factor,
+        interval_days=excluded.interval_days,
+        next_review_at=excluded.next_review_at,
         updated_at=excluded.updated_at
     `).run(
       item.id,
@@ -1804,6 +1813,8 @@ export class SharedDatabase {
       item.sourceRef ? JSON.stringify(item.sourceRef) : null,
       item.reviewCount,
       item.easeFactor,
+      item.intervalDays ?? 0,
+      item.nextReviewAt ?? 0,
       item.createdAt,
       item.updatedAt
     );
@@ -1841,6 +1852,7 @@ export class SharedDatabase {
       title: r.title,
       content: r.content,
       sections: JSON.parse(r.sections_json || "[]"),
+      keyTerms: JSON.parse(r.key_terms_json || "[]"),
       sourceDocumentIds: JSON.parse(r.source_document_ids_json || "[]"),
       isDemo: Boolean(r.is_demo),
       createdAt: r.created_at,
@@ -1851,13 +1863,14 @@ export class SharedDatabase {
   public upsertStudyGuide(guide: any): void {
     if (!this.db) return;
     this.db.prepare(`
-      INSERT INTO study_guides (id, course_id, title, content, sections_json, source_document_ids_json, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO study_guides (id, course_id, title, content, sections_json, key_terms_json, source_document_ids_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         course_id=excluded.course_id,
         title=excluded.title,
         content=excluded.content,
         sections_json=excluded.sections_json,
+        key_terms_json=excluded.key_terms_json,
         source_document_ids_json=excluded.source_document_ids_json,
         updated_at=excluded.updated_at
     `).run(
@@ -1866,6 +1879,7 @@ export class SharedDatabase {
       guide.title,
       guide.content || "",
       JSON.stringify(guide.sections || []),
+      JSON.stringify(guide.keyTerms || []),
       JSON.stringify(guide.sourceDocumentIds || []),
       guide.createdAt || Date.now(),
       guide.updatedAt || Date.now()

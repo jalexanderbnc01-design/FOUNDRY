@@ -518,8 +518,19 @@ app.get("/api/education/trace", (_req, res) => res.json({ ok: true, trace: educa
 const requireLocalhost = (req: express.Request, res: express.Response, next: express.NextFunction) => {
   const raw = req.ip || (req.socket as any)?.remoteAddress || "";
   const ip = raw.replace(/^::ffff:/, "");
-  if (ip === "127.0.0.1" || ip === "::1") return next();
-  return res.status(403).json({ ok: false, error: "Proxy endpoints are localhost-only" });
+  if (ip !== "127.0.0.1" && ip !== "::1") {
+    return res.status(403).json({ ok: false, error: "Proxy endpoints are localhost-only" });
+  }
+  // Owner-scoped: reject cross-origin requests (Origin must be localhost or absent)
+  const origin = req.headers.origin || "";
+  const referer = req.headers.referer || "";
+  if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/.test(origin)) {
+    return res.status(403).json({ ok: false, error: "Cross-origin access denied" });
+  }
+  if (!origin && referer && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/.test(referer)) {
+    return res.status(403).json({ ok: false, error: "Cross-origin access denied" });
+  }
+  return next();
 };
 app.use(/^\/api\/education\/slate/ as any, requireLocalhost);
 
@@ -2886,6 +2897,155 @@ app.delete("/api/academic/study-guides/:id", (req, res) => {
   }
 });
 
+app.get("/api/academic/study-guides/:id", (req, res) => {
+  try {
+    const all = sharedDatabase.getStudyGuides();
+    const guide = all.find((g: any) => g.id === req.params.id);
+    if (!guide) return res.status(404).json({ ok: false, error: "Study guide not found" });
+    res.json({ ok: true, guide });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to get study guide" });
+  }
+});
+
+app.patch("/api/academic/study-guides/:id", (req, res) => {
+  try {
+    const all = sharedDatabase.getStudyGuides();
+    const existing = all.find((g: any) => g.id === req.params.id);
+    if (!existing) return res.status(404).json({ ok: false, error: "Study guide not found" });
+    const body = req.body || {};
+    const updated = { ...existing, ...body, id: req.params.id, updatedAt: Date.now() };
+    sharedDatabase.upsertStudyGuide(updated);
+    res.json({ ok: true, guide: updated });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to update study guide" });
+  }
+});
+
+// EDU-07: AI-powered study guide generation
+app.post("/api/education/study-guide/generate", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const courseId = body.courseId || "CS-304";
+    const topic = body.topic || "";
+    const difficulty = body.difficulty || "undergraduate";
+    const docIds: string[] = Array.isArray(body.sourceDocumentIds) ? body.sourceDocumentIds : [];
+
+    // Gather source text from selected documents
+    let sourceText = body.sourceText || "";
+    if (!sourceText && docIds.length > 0) {
+      const docs = sharedDatabase.getDocuments();
+      const selected = docs.filter((d: any) => docIds.includes(d.id));
+      sourceText = selected.map((d: any) => d.extractedText || d.content || "").join("\n\n").slice(0, 8000);
+    }
+    if (!sourceText) {
+      // Try all docs for this course
+      const docs = sharedDatabase.getDocuments();
+      const courseDocs = docs.filter((d: any) => d.courseId === courseId);
+      sourceText = courseDocs.map((d: any) => d.extractedText || d.content || "").join("\n\n").slice(0, 8000);
+    }
+
+    const prompt = `You are an expert study guide creator. Generate a comprehensive finals study guide for a ${difficulty}-level course.
+
+Course: ${courseId}
+Topic: ${topic || "all course material"}
+Source material:
+${sourceText || "(no source material — generate based on the course topic)"}
+
+Produce a JSON object with this exact structure:
+{
+  "title": "Study Guide: <topic>",
+  "summary": "One paragraph executive summary of the material",
+  "sections": [
+    {
+      "heading": "Chapter/Topic Name",
+      "keyConcepts": ["concept1", "concept2", "concept3"],
+      "explanation": "2-3 paragraphs explaining the concepts clearly",
+      "practiceQuestions": [
+        { "question": "...", "answer": "..." }
+      ]
+    }
+  ],
+  "keyTerms": [
+    { "term": "...", "definition": "..." }
+  ]
+}
+
+Include 4-6 sections covering major topics. Each section should have 3-5 key concepts, a clear explanation, and 2-3 practice questions. Include 10-15 key terms with definitions. Output only valid JSON.`;
+
+    const rawText = await generateWithOllama(prompt, 90000);
+    const data = extractJSON(rawText);
+    if (!data || !data.sections) {
+      return res.status(500).json({ ok: false, error: "AI did not return valid study guide JSON" });
+    }
+
+    const now = Date.now();
+    const guideId = `sg_${now}_${Math.random().toString(36).slice(2, 6)}`;
+    const guide = {
+      id: guideId,
+      courseId,
+      title: data.title || `${topic} Study Guide`,
+      content: data.summary || "",
+      sections: data.sections || [],
+      keyTerms: data.keyTerms || [],
+      sourceDocumentIds: docIds,
+      createdAt: now,
+      updatedAt: now,
+    };
+    sharedDatabase.upsertStudyGuide(guide);
+    res.json({ ok: true, guide });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to generate study guide" });
+  }
+});
+
+// EDU-07: Study guide export (plain text / markdown)
+app.post("/api/education/study-guide/export", (req, res) => {
+  try {
+    const body = req.body || {};
+    const all = sharedDatabase.getStudyGuides();
+    const guide = all.find((g: any) => g.id === body.guideId);
+    if (!guide) return res.status(404).json({ ok: false, error: "Study guide not found" });
+
+    const lines: string[] = [];
+    lines.push(`# ${guide.title}`);
+    lines.push(`**Course:** ${guide.courseId}`);
+    lines.push("");
+    if (guide.content) { lines.push(guide.content); lines.push(""); }
+    for (const sec of (guide.sections || [])) {
+      lines.push(`## ${sec.heading}`);
+      if (sec.keyConcepts?.length) {
+        lines.push("**Key Concepts:**");
+        sec.keyConcepts.forEach((c: string) => lines.push(`- ${c}`));
+        lines.push("");
+      }
+      if (sec.explanation) { lines.push(sec.explanation); lines.push(""); }
+      if (sec.practiceQuestions?.length) {
+        lines.push("**Practice Questions:**");
+        sec.practiceQuestions.forEach((q: any, i: number) => {
+          lines.push(`${i + 1}. ${q.question}`);
+          lines.push(`   *Answer: ${q.answer}*`);
+        });
+        lines.push("");
+      }
+    }
+    if (guide.keyTerms?.length) {
+      lines.push("## Key Terms");
+      guide.keyTerms.forEach((t: any) => lines.push(`- **${t.term}**: ${t.definition}`));
+    }
+    const markdown = lines.join("\n");
+    const format = body.format || "markdown";
+    if (format === "markdown" || format === "text") {
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="study-guide-${guide.id}.md"`);
+      return res.send(markdown);
+    }
+    res.json({ ok: true, content: markdown });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to export study guide" });
+  }
+});
+
 // Lesson Plans (UDL Lesson Planner)
 app.get("/api/academic/lesson-plans", (req, res) => {
   try {
@@ -3046,6 +3206,8 @@ app.post("/api/academic/flashcards", (req, res) => {
       sourceRef: body.sourceRef,
       reviewCount: Number(body.reviewCount) || 0,
       easeFactor: Number(body.easeFactor) || 2.5,
+      intervalDays: Number(body.intervalDays) || 0,
+      nextReviewAt: Number(body.nextReviewAt) || 0,
       createdAt: body.createdAt || now,
       updatedAt: now,
     };
@@ -3053,6 +3215,193 @@ app.post("/api/academic/flashcards", (req, res) => {
     res.json({ ok: true, card });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || "Failed to save flashcard" });
+  }
+});
+
+// EDU-07: Edit a single flashcard
+app.patch("/api/academic/flashcards/:id", (req, res) => {
+  try {
+    const body = req.body || {};
+    const decks = sharedDatabase.getFlashcardDecks();
+    let existing: any = null;
+    for (const deck of decks) {
+      const cards = sharedDatabase.getFlashcards(deck.id);
+      existing = cards.find((c: any) => c.id === req.params.id);
+      if (existing) break;
+    }
+    if (!existing) return res.status(404).json({ ok: false, error: "Flashcard not found" });
+    const updated = { ...existing, ...body, id: req.params.id, updatedAt: Date.now() };
+    sharedDatabase.upsertFlashcard(updated);
+    res.json({ ok: true, card: updated });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to update flashcard" });
+  }
+});
+
+// EDU-07: SM-2 spaced repetition review
+// quality: 0-5 (0=complete blackout, 3=correct with difficulty, 5=perfect)
+app.post("/api/academic/flashcards/:id/review", (req, res) => {
+  try {
+    const body = req.body || {};
+    const quality = Math.max(0, Math.min(5, Number(body.quality) ?? 3));
+    const decks = sharedDatabase.getFlashcardDecks();
+    let card: any = null;
+    for (const deck of decks) {
+      const cards = sharedDatabase.getFlashcards(deck.id);
+      card = cards.find((c: any) => c.id === req.params.id);
+      if (card) break;
+    }
+    if (!card) return res.status(404).json({ ok: false, error: "Flashcard not found" });
+
+    // SM-2 algorithm
+    let ef = card.easeFactor ?? 2.5;
+    let interval = card.intervalDays ?? 0;
+    const reviewCount = (card.reviewCount ?? 0) + 1;
+
+    if (quality >= 3) {
+      if (reviewCount === 1) interval = 1;
+      else if (reviewCount === 2) interval = 6;
+      else interval = Math.round(interval * ef);
+      ef = Math.max(1.3, ef + 0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02));
+    } else {
+      interval = 1;
+    }
+
+    const nextReviewAt = Date.now() + interval * 24 * 60 * 60 * 1000;
+    const updated = { ...card, reviewCount, easeFactor: ef, intervalDays: interval, nextReviewAt, updatedAt: Date.now() };
+    sharedDatabase.upsertFlashcard(updated);
+    res.json({ ok: true, card: updated, nextReviewAt, intervalDays: interval });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to record review" });
+  }
+});
+
+// EDU-07: AI flashcard generation from course materials or study guide
+app.post("/api/education/flashcards/generate", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const courseId = body.courseId || "CS-304";
+    const deckTitle = body.deckTitle || "Generated Deck";
+    const count = Math.min(50, Math.max(5, Number(body.count) || 20));
+    const docIds: string[] = Array.isArray(body.sourceDocumentIds) ? body.sourceDocumentIds : [];
+    const guideId: string | undefined = body.studyGuideId;
+
+    let sourceText = body.sourceText || "";
+
+    // Pull from study guide if provided
+    if (!sourceText && guideId) {
+      const all = sharedDatabase.getStudyGuides();
+      const guide = all.find((g: any) => g.id === guideId);
+      if (guide) {
+        const parts: string[] = [guide.title, guide.content || ""];
+        for (const sec of (guide.sections || [])) {
+          parts.push(`${sec.heading}: ${(sec.keyConcepts || []).join(", ")}. ${sec.explanation || ""}`);
+          for (const q of (sec.practiceQuestions || [])) parts.push(`Q: ${q.question} A: ${q.answer}`);
+        }
+        for (const t of (guide.keyTerms || [])) parts.push(`${t.term}: ${t.definition}`);
+        sourceText = parts.join("\n").slice(0, 8000);
+      }
+    }
+
+    // Pull from documents if no guide text
+    if (!sourceText && docIds.length > 0) {
+      const docs = sharedDatabase.getDocuments();
+      const selected = docs.filter((d: any) => docIds.includes(d.id));
+      sourceText = selected.map((d: any) => d.extractedText || d.content || "").join("\n\n").slice(0, 8000);
+    }
+    if (!sourceText) {
+      const docs = sharedDatabase.getDocuments();
+      const courseDocs = docs.filter((d: any) => d.courseId === courseId);
+      sourceText = courseDocs.map((d: any) => d.extractedText || d.content || "").join("\n\n").slice(0, 8000);
+    }
+
+    const prompt = `You are a flashcard expert. Create exactly ${count} high-quality study flashcards from the following course material.
+
+Course: ${courseId}
+Material:
+${sourceText || "(generate flashcards based on general course topics)"}
+
+Return a JSON object:
+{
+  "deckTitle": "${deckTitle}",
+  "cards": [
+    { "front": "question or term", "back": "answer or definition", "hint": "optional memory hint" }
+  ]
+}
+
+Rules:
+- Exactly ${count} cards
+- Mix question-answer cards and term-definition cards
+- Hints should be memorable mnemonics or connections (or omit if unhelpful)
+- No duplicate fronts
+- Output only valid JSON`;
+
+    const rawText = await generateWithOllama(prompt, 90000);
+    const data = extractJSON(rawText);
+    if (!data?.cards?.length) {
+      return res.status(500).json({ ok: false, error: "AI did not return valid flashcard JSON" });
+    }
+
+    const now = Date.now();
+    const deckId = body.deckId || `deck_${now}_${Math.random().toString(36).slice(2, 6)}`;
+
+    // Upsert deck
+    const deck = {
+      id: deckId,
+      courseId,
+      title: data.deckTitle || deckTitle,
+      description: body.description || "",
+      sourceDocumentId: docIds[0] || null,
+      tags: Array.isArray(body.tags) ? body.tags : [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    sharedDatabase.upsertFlashcardDeck(deck);
+
+    // Dedup: check existing cards in this deck
+    const existingCards = sharedDatabase.getFlashcards(deckId);
+    const existingFronts = new Set(existingCards.map((c: any) => c.front.toLowerCase().trim()));
+
+    const cards: any[] = [];
+    for (const c of data.cards) {
+      const front = (c.front || "").trim();
+      if (!front || existingFronts.has(front.toLowerCase())) continue;
+      existingFronts.add(front.toLowerCase());
+      const card = {
+        id: `card_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        deckId,
+        front,
+        back: (c.back || "").trim(),
+        hint: c.hint || undefined,
+        sourceRef: guideId ? { guideId } : undefined,
+        reviewCount: 0,
+        easeFactor: 2.5,
+        intervalDays: 0,
+        nextReviewAt: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      sharedDatabase.upsertFlashcard(card);
+      cards.push(card);
+    }
+
+    res.json({ ok: true, deck, cards, generated: cards.length });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to generate flashcards" });
+  }
+});
+
+// EDU-07: Anki-compatible TSV export
+app.get("/api/education/flashcards/export/anki/:deckId", (req, res) => {
+  try {
+    const cards = sharedDatabase.getFlashcards(req.params.deckId);
+    if (!cards.length) return res.status(404).json({ ok: false, error: "No cards found for deck" });
+    const tsv = cards.map((c: any) => `${c.front}\t${c.back}${c.hint ? "\t" + c.hint : ""}`).join("\n");
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="anki-${req.params.deckId}.tsv"`);
+    res.send(tsv);
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to export flashcards" });
   }
 });
 
