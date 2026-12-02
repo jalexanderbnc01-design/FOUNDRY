@@ -8,6 +8,8 @@ Inventory application IDs, owners, health probes, data classifications and stabl
 
 Expose bounded read-only summaries for materials, routines, projects, research and demonstrations through the shared registry. Acceptance: citations/provenance and unavailable-state handling.
 
+**EDU-02 status:** FOUNDRY now exposes a read-only server bridge for its owned courses, tasks, materials, board summaries and workflow templates. External application descriptors are intentionally unavailable until their receiver contracts are verified; see `EDU_02_SHARED_BRIDGE_RESULTS.md`.
+
 ## Phase C — teacher workflow proposals
 
 Slate Mode may request FOUNDRY previews through approved `canvas.*` tools. Add teacher-role policy and evaluation records. Acceptance: all mutations require approval and Standalone Mode works with Slate unavailable.

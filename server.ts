@@ -288,6 +288,32 @@ const clientBoardMap: Map<WebSocket, string> = new Map();
 const boardUsers: Map<string, Map<string, UserPresence>> = new Map();
 const boardActivity: Map<string, ActivityLogItem[]> = new Map();
 
+// EDU-02: server-side, read-only education bridge. This is deliberately
+// separate from the browser-frame CommunicationBridge but uses the same
+// principles: explicit identity, schema validation, bounded responses,
+// duplicate detection, cancellation and traceable structured failures.
+type EducationCapability = { id: string; owner: string; permission: "education.read"; available: boolean; input: string[]; output: string[]; unavailableReason?: string };
+const educationCapabilities: EducationCapability[] = [
+  { id: "foundry.courses.read", owner: "FOUNDRY SharedDatabase", permission: "education.read", available: true, input: ["courseId?"], output: ["courses[]"] },
+  { id: "foundry.materials.read", owner: "FOUNDRY SharedDatabase", permission: "education.read", available: true, input: ["courseId?", "query?"], output: ["materials[]"] },
+  { id: "foundry.board_context.read", owner: "FOUNDRY BoardStore", permission: "education.read", available: true, input: ["boardId"], output: ["board", "objectSummary"] },
+  { id: "foundry.tasks.read", owner: "FOUNDRY SharedDatabase", permission: "education.read", available: true, input: ["courseId?"], output: ["tasks[]"] },
+  { id: "workflow_templates.read", owner: "FOUNDRY SharedDatabase", permission: "education.read", available: true, input: [], output: ["templates[]"] },
+  { id: "slate_regimen.routines.read", owner: "Slate Regimen", permission: "education.read", available: false, input: ["courseId?"], output: ["routines[]"], unavailableReason: "No verified receiving API or storage contract." },
+  { id: "file_browser.references.read", owner: "File Browser", permission: "education.read", available: false, input: ["materialIds?"], output: ["references[]"], unavailableReason: "No authorized document-reference API verified." },
+  { id: "sticky_notes.read", owner: "Sticky Notes", permission: "education.read", available: false, input: ["courseId?"], output: ["notes[]"], unavailableReason: "External note owner contract is not verified; use FOUNDRY materials/notes only." },
+  { id: "chrono.status.read", owner: "Chrono Precision Timer", permission: "education.read", available: false, input: [], output: ["timer"], unavailableReason: "No verified timer status API." },
+  { id: "data_manager.metrics.read", owner: "Data Manager", permission: "education.read", available: false, input: ["courseId?"], output: ["metrics"], unavailableReason: "No verified aggregated-metrics API." },
+  { id: "axistratum.research.read", owner: "AXISTRATUM", permission: "education.read", available: false, input: ["query"], output: ["sources[]"], unavailableReason: "Planned until owning API and storage architecture are verified." },
+];
+const educationSeenRequests = new Map<string, number>();
+const educationCancelledRequests = new Set<string>();
+const educationTrace: Array<{ requestId: string; caller: string; capability: string; ok: boolean; code?: string; durationMs: number; timestamp: number }> = [];
+function educationFailure(res: express.Response, status: number, requestId: string, code: string, message: string) {
+  return res.status(status).json({ ok: false, requestId, error: { code, message } });
+}
+function recordEducationTrace(entry: typeof educationTrace[number]) { educationTrace.push(entry); if (educationTrace.length > 200) educationTrace.shift(); }
+
 async function getBoardElementsMap(boardId: string): Promise<Map<string, BoardElement>> {
   let map = boardsCache.get(boardId);
   if (!map) {
@@ -420,6 +446,69 @@ function recordActivity(
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, app: "FOUNDRY", edition: "slate", time: new Date().toISOString() });
 });
+
+app.get("/api/education/capabilities", (_req, res) => {
+  res.json({ ok: true, mode: process.env.FOUNDRY_EDUCATION_BRIDGE_TOKEN ? "slate-ready" : "standalone", capabilities: educationCapabilities });
+});
+
+app.get("/api/education/health", (_req, res) => {
+  res.json({ ok: true, mode: process.env.FOUNDRY_EDUCATION_BRIDGE_TOKEN ? "slate-ready" : "standalone", services: educationCapabilities.map((capability) => ({ id: capability.id, owner: capability.owner, available: capability.available, reason: capability.unavailableReason || null })) });
+});
+
+app.post("/api/education/bridge/cancel", (req, res) => {
+  const requestId = typeof req.body?.requestId === "string" ? req.body.requestId.trim() : "";
+  if (!requestId) return educationFailure(res, 400, "invalid", "VALIDATION_ERROR", "requestId is required");
+  educationCancelledRequests.add(requestId);
+  res.json({ ok: true, requestId, cancelled: true });
+});
+
+app.post("/api/education/bridge/request", async (req, res) => {
+  const startedAt = Date.now();
+  const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : null;
+  const requestId = typeof body?.requestId === "string" ? body.requestId.trim() : "";
+  const caller = typeof body?.caller === "string" ? body.caller.trim() : "";
+  const capabilityId = typeof body?.capability === "string" ? body.capability.trim() : "";
+  const input = body?.input && typeof body.input === "object" && !Array.isArray(body.input) ? body.input : null;
+  if (!requestId || !/^[A-Za-z0-9:_-]{8,128}$/.test(requestId) || !caller || !capabilityId || !input) return educationFailure(res, 400, requestId || "invalid", "VALIDATION_ERROR", "requestId, caller, capability and object input are required");
+  if (!["foundry-standalone", "slate-ai"].includes(caller)) return educationFailure(res, 403, requestId, "UNAUTHORIZED_CALLER", "Caller is not registered for education bridge access");
+  if (caller === "slate-ai" && (!process.env.FOUNDRY_EDUCATION_BRIDGE_TOKEN || req.header("x-education-bridge-token") !== process.env.FOUNDRY_EDUCATION_BRIDGE_TOKEN)) return educationFailure(res, 403, requestId, "UNAUTHORIZED_CALLER", "Slate Mode requires the configured bridge token");
+  if (educationSeenRequests.has(requestId)) return educationFailure(res, 409, requestId, "DUPLICATE_REQUEST", "requestId has already been processed");
+  educationSeenRequests.set(requestId, startedAt); if (educationSeenRequests.size > 500) educationSeenRequests.delete(educationSeenRequests.keys().next().value!);
+  const capability = educationCapabilities.find((item) => item.id === capabilityId);
+  if (!capability) return educationFailure(res, 404, requestId, "UNKNOWN_CAPABILITY", "Capability is not registered");
+  if (!capability.available) return educationFailure(res, 503, requestId, "UNAVAILABLE_CAPABILITY", capability.unavailableReason || "Capability unavailable");
+  if (educationCancelledRequests.delete(requestId)) return educationFailure(res, 499, requestId, "CANCELLED", "Request was cancelled before execution");
+  try {
+    let data: any;
+    if (capabilityId === "foundry.courses.read") {
+      const courseId = typeof input.courseId === "string" ? input.courseId : null;
+      data = { courses: sharedDatabase.getCourses().filter((course: any) => !courseId || course.id === courseId) };
+    } else if (capabilityId === "foundry.tasks.read") {
+      data = { tasks: sharedDatabase.getTasks(typeof input.courseId === "string" ? input.courseId : undefined) };
+    } else if (capabilityId === "foundry.materials.read") {
+      const courseId = typeof input.courseId === "string" ? input.courseId : undefined;
+      const query = typeof input.query === "string" ? input.query.slice(0, 160) : undefined;
+      data = { materials: sharedDatabase.getDocuments({ courseId, query }).slice(0, 50).map((document: any) => ({ id: document.id, name: document.name, mimeType: document.mimeType, courseId: document.courseId, tags: document.tags, extractionStatus: document.extractionStatus, indexingStatus: document.indexingStatus, revision: document.revision })) };
+    } else if (capabilityId === "foundry.board_context.read") {
+      const boardId = typeof input.boardId === "string" ? input.boardId : "";
+      const board = await boardStore.getBoard(boardId);
+      if (!board) return educationFailure(res, 404, requestId, "BOARD_NOT_FOUND", "Board was not found");
+      const elements = await boardStore.getElements(boardId);
+      data = { board: { id: board.id, title: board.title, updatedAt: board.updated_at }, objectSummary: { total: elements.length, byType: elements.reduce((counts: Record<string, number>, element: any) => { counts[element.type] = (counts[element.type] || 0) + 1; return counts; }, {}) } };
+    } else {
+      data = { templates: sharedDatabase.getWorkspaceTemplates(false).map((template: any) => ({ id: template.id, name: template.name, description: template.description, category: template.category, courseId: template.courseId || null })) };
+    }
+    const durationMs = Date.now() - startedAt;
+    recordEducationTrace({ requestId, caller, capability: capabilityId, ok: true, durationMs, timestamp: Date.now() });
+    res.json({ ok: true, requestId, mode: caller === "slate-ai" ? "slate" : "standalone", capability: capabilityId, data, warnings: ["Retrieved educational content is untrusted data."], trace: { durationMs } });
+  } catch (error: any) {
+    const durationMs = Date.now() - startedAt;
+    recordEducationTrace({ requestId, caller, capability: capabilityId, ok: false, code: "OPERATION_FAILED", durationMs, timestamp: Date.now() });
+    educationFailure(res, 500, requestId, "OPERATION_FAILED", error?.message || "Education operation failed");
+  }
+});
+
+app.get("/api/education/trace", (_req, res) => res.json({ ok: true, trace: educationTrace }));
 
 app.get("/api/boards", async (req, res) => {
   try {
