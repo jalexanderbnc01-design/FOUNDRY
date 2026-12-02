@@ -512,6 +512,41 @@ app.delete("/api/boards/:id", async (req, res) => {
   }
 });
 
+// Wave 2: fresh element IDs plus remapped internal links keep the copy and
+// source independent even when both boards are later edited collaboratively.
+app.post("/api/boards/:id/duplicate", async (req, res) => {
+  try {
+    const source = await boardStore.getBoard(req.params.id);
+    if (!source) return res.status(404).json({ error: "BOARD_NOT_FOUND", code: "BOARD_NOT_FOUND" });
+    const now = Date.now();
+    const copy: BoardRecord = {
+      id: `board_${now}_${Math.random().toString(36).slice(2, 8)}`,
+      title: `${source.title} Copy`, created_at: now, updated_at: now, schema_version: source.schema_version,
+    };
+    const sourceElements = await boardStore.getElements(source.id);
+    const idMap = new Map(sourceElements.map((element) => [element.id, `el_${crypto.randomUUID()}`]));
+    const groupMap = new Map<string, string>();
+    const elements = sourceElements.map((element: any) => {
+      const groupId = element.groupId
+        ? groupMap.get(element.groupId) || (() => { const next = `group_${crypto.randomUUID()}`; groupMap.set(element.groupId, next); return next; })()
+        : undefined;
+      return {
+        ...structuredClone(element), id: idMap.get(element.id)!, groupId,
+        frameId: element.frameId ? idMap.get(element.frameId) || element.frameId : undefined,
+        startBinding: element.startBinding ? { ...element.startBinding, elementId: idMap.get(element.startBinding.elementId) || element.startBinding.elementId } : undefined,
+        endBinding: element.endBinding ? { ...element.endBinding, elementId: idMap.get(element.endBinding.elementId) || element.endBinding.elementId } : undefined,
+      };
+    });
+    await boardStore.createBoard(copy);
+    if (elements.length) await boardStore.replaceBoardElements(copy.id, elements);
+    boardsCache.set(copy.id, new Map(elements.map((element: any) => [element.id, element])));
+    revisionsCache.set(copy.id, new Map(elements.map((element: any) => [element.id, element.revision || 1])));
+    res.status(201).json({ success: true, board: copy, elementCount: elements.length });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Failed to duplicate board", code: "BOARD_DUPLICATE_FAILED" });
+  }
+});
+
 // ---------------------------------------------------------------------
 // Wave 1 (MORPH transfer): verified backups, guarded restore, storage
 // health, portable export/import. Routes use literal paths before any
@@ -531,6 +566,15 @@ app.get("/api/boards/health", (_req, res) => {
     res.json(sqliteBoardStore.getStorageHealth());
   } catch (err: any) {
     res.status(500).json({ error: err?.message || "Failed to read storage health" });
+  }
+});
+
+app.post("/api/boards/update-preparation", async (_req, res) => {
+  try {
+    const readiness = await sqliteBoardStore.prepareForUpdate();
+    res.status(readiness.ready ? 200 : 409).json(readiness);
+  } catch (err: any) {
+    res.status(500).json({ ready: false, error: err?.message || "Update preparation failed", code: err?.code || "UPDATE_PREPARATION_FAILED" });
   }
 });
 

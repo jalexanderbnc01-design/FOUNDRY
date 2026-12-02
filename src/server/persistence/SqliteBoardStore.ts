@@ -640,6 +640,19 @@ export class SqliteBoardStore implements BoardStore {
     };
   }
 
+  /** Pre-update gate: report compatibility and create a verified recovery point. */
+  public async prepareForUpdate() {
+    const before = this.getBackupStatus();
+    const dependencies = { sqlite: Boolean(this.db), filesystem: fs.existsSync(path.dirname(this.dbPath)) };
+    const migrationRequired = (before.currentSchemaVersion ?? CURRENT_SCHEMA_VERSION) < CURRENT_SCHEMA_VERSION;
+    if (before.databaseHealth !== "HEALTHY" || !dependencies.sqlite || !dependencies.filesystem) {
+      return { ready: false, applicationVersion: APP_VERSION, currentSchemaVersion: before.currentSchemaVersion, supportedSchemaVersion: CURRENT_SCHEMA_VERSION, migrationRequired, dependencies, recoveryAvailability: before.recoveryAvailability, integrityStatus: before.databaseHealth, backup: null };
+    }
+    const backup = await this.createBackup(migrationRequired ? "before-migration" : "before-update");
+    const after = this.getBackupStatus();
+    return { ready: after.databaseHealth === "HEALTHY" && backup.integrityStatus === "ok", applicationVersion: APP_VERSION, currentSchemaVersion: after.currentSchemaVersion, supportedSchemaVersion: CURRENT_SCHEMA_VERSION, migrationRequired, dependencies, recoveryAvailability: after.recoveryAvailability, integrityStatus: after.databaseHealth, backup };
+  }
+
   public async restoreBackup(backupId: string) {
     if (!this.db) throw new Error("STORE_NOT_INITIALIZED");
     const row = this.db

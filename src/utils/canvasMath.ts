@@ -75,6 +75,31 @@ export function getNearestAnchor(
   return { anchor: nearestAnchor, point: nearestPoint, distance: minDistance };
 }
 
+/** Resolve a connector endpoint on the boundary of a bound element. */
+export function getConnectorEndpoint(element: BoardElement, anchor: AnchorPosition, _toward: Point): Point {
+  return getAnchorPoint(element, anchor);
+}
+
+/** Conservative world-space bounds used only for render-time viewport culling. */
+export function getElementRenderBounds(
+  element: BoardElement,
+  resolveBoundPoint?: (element: BoardElement, side: "start" | "end") => Point | null
+): { x: number; y: number; width: number; height: number } {
+  if (element.type === "connector") {
+    const start = resolveBoundPoint?.(element, "start") || element.startPoint || { x: element.x, y: element.y };
+    const end = resolveBoundPoint?.(element, "end") || element.endPoint || { x: element.x + element.width, y: element.y + element.height };
+    const padding = Math.max(12, element.strokeWidth || 2) + 8;
+    return { x: Math.min(start.x, end.x) - padding, y: Math.min(start.y, end.y) - padding, width: Math.max(1, Math.abs(end.x - start.x) + padding * 2), height: Math.max(1, Math.abs(end.y - start.y) + padding * 2) };
+  }
+  const width = Math.max(1, element.width || 1);
+  const height = Math.max(1, element.height || 1);
+  const rotation = ((element.rotation || 0) * Math.PI) / 180;
+  if (!rotation) return { x: element.x, y: element.y, width, height };
+  const rotatedWidth = width * Math.abs(Math.cos(rotation)) + height * Math.abs(Math.sin(rotation));
+  const rotatedHeight = width * Math.abs(Math.sin(rotation)) + height * Math.abs(Math.cos(rotation));
+  return { x: element.x + width / 2 - rotatedWidth / 2, y: element.y + height / 2 - rotatedHeight / 2, width: rotatedWidth, height: rotatedHeight };
+}
+
 export function getConnectorPath(
   start: Point,
   end: Point,

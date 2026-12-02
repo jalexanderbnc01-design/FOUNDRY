@@ -62,6 +62,7 @@ export interface HeaderProps {
   onSelectBoard?: (boardId: string) => void;
   onNewBoard?: () => void;
   onDeleteBoard?: (boardId: string) => void;
+  onDuplicateBoard?: () => void;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -144,6 +145,7 @@ export const Header: React.FC<HeaderProps> = ({
   onSelectBoard,
   onNewBoard,
   onDeleteBoard,
+  onDuplicateBoard,
   canUndo,
   canRedo,
   onUndo,
@@ -417,7 +419,7 @@ export const Header: React.FC<HeaderProps> = ({
                       if (onDuplicateSelected && selectedElements.length > 0) {
                         onDuplicateSelected();
                       } else {
-                        setBoardTitle(`${boardTitle} (Copy)`);
+                        onDuplicateBoard?.();
                       }
                     }}
                     className={menuItemClass}
@@ -617,7 +619,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <button
                     onClick={() => {
                       closeAllMenus();
-                      setBoardTitle(`${boardTitle} (Duplicate)`);
+                      onDuplicateBoard?.();
                     }}
                     className={menuItemClass}
                   >

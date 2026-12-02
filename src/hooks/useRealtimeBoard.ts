@@ -574,6 +574,21 @@ export function useRealtimeBoard() {
     return false;
   }, [refreshBoards, switchBoard]);
 
+  const duplicateBoard = useCallback(async (targetBoardId = currentBoardIdRef.current) => {
+    try {
+      const res = await fetch(`/api/boards/${encodeURIComponent(targetBoardId)}/duplicate`, { method: "POST" });
+      const data = await res.json();
+      if (res.ok && data.board) {
+        await refreshBoards();
+        await switchBoard(data.board.id);
+        return data.board;
+      }
+    } catch (err) {
+      console.error("Failed to duplicate board:", err);
+    }
+    return null;
+  }, [refreshBoards, switchBoard]);
+
   // Apply an operation locally to state
   const applyOperationLocally = useCallback((op: BoardOperation) => {
     setElements((prev) => {
@@ -906,6 +921,7 @@ export function useRealtimeBoard() {
     switchBoard,
     createBoard,
     deleteBoard,
+    duplicateBoard,
     elements,
     activeUsers,
     currentUser,

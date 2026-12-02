@@ -71,6 +71,7 @@ export default function App() {
     switchBoard,
     createBoard,
     deleteBoard,
+    duplicateBoard,
     elements,
     activeUsers,
     currentUser,
@@ -1730,6 +1731,7 @@ export default function App() {
           onSelectBoard={(targetId) => switchBoard(targetId)}
           onNewBoard={() => createBoard()}
           onDeleteBoard={(targetId) => deleteBoard(targetId)}
+          onDuplicateBoard={() => void duplicateBoard(boardId)}
           canUndo={canUndo}
           canRedo={canRedo}
           onUndo={undo}

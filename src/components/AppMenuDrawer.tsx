@@ -147,7 +147,8 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
 
   const filteredBoards = activeBoards.filter((b) => {
     if (searchQuery) {
-      return b.title.toLowerCase().includes(searchQuery.toLowerCase());
+      const query = searchQuery.toLowerCase();
+      return b.title.toLowerCase().includes(query) || b.id.toLowerCase().includes(query);
     }
     if (selectedProject) {
       return b.project === selectedProject;

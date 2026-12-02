@@ -239,6 +239,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
   const [backupStatus, setBackupStatus] = useState<any>(null);
   const [backupList, setBackupList] = useState<any[]>([]);
   const [backupBusy, setBackupBusy] = useState<string | null>(null);
+  const [updateReadiness, setUpdateReadiness] = useState<any>(null);
 
   // Stage 5 Canvas Intelligence, Vision & Diagnostics State
   const [visionReport, setVisionReport] = useState<VisionCapabilityReport | null>(null);
@@ -422,6 +423,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
       const res = await fetch(`/api/boards/backups/${encodeURIComponent(backupId)}/restore`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       showFeedback(res.ok ? "Backup restored safely" : `Restore failed: ${data?.error || res.status}`, !res.ok);
+      await refreshBackupInfo();
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handlePrepareForUpdate = async () => {
+    setBackupBusy("prepare-update");
+    try {
+      const res = await fetch("/api/boards/update-preparation", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      setUpdateReadiness(data);
+      showFeedback(res.ok ? "Update readiness verified; recovery backup created" : `Update readiness failed: ${data?.error || res.status}`, !res.ok);
       await refreshBackupInfo();
     } finally {
       setBackupBusy(null);
@@ -2490,6 +2504,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
                       <Database size={13} className="text-[#BCE5F8]" />
                       {backupBusy === "create" ? "Backing up…" : "Back up now"}
                     </button>
+                    <button
+                      onClick={() => void handlePrepareForUpdate()}
+                      disabled={backupBusy !== null}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#202327] hover:bg-[#292C30] text-[#F5F5F5] border border-[#292C30] cursor-pointer disabled:opacity-50"
+                    >
+                      <CheckCircle2 size={13} className="text-[#39E58C]" />
+                      {backupBusy === "prepare-update" ? "Checking…" : "Check update readiness"}
+                    </button>
                   </div>
                 </div>
 
@@ -2520,9 +2542,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, i
                       {backupStatus.nextBackupAt ? (
                         <div>Next automatic backup: {new Date(backupStatus.nextBackupAt).toLocaleString()}</div>
                       ) : null}
+                      <div>Recovery availability: {backupStatus.recoveryAvailability || "unknown"} · Integrity: {backupStatus.databaseHealth || "unknown"}</div>
                     </div>
                   )}
                 </div>
+
+                {updateReadiness && (
+                  <div className="p-3.5 rounded-lg border border-[#292C30] bg-[#101214] text-xs space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-[#F5F5F5]">Update Readiness</span>
+                      {renderBadge(updateReadiness.ready ? "healthy" : "error", updateReadiness.ready ? "READY" : "NOT READY")}
+                    </div>
+                    <div className="text-[11px] text-[#8B929C] tabular-nums">
+                      App {updateReadiness.applicationVersion} · schema {updateReadiness.currentSchemaVersion}/{updateReadiness.supportedSchemaVersion} · migration {updateReadiness.migrationRequired ? "required" : "not required"}
+                    </div>
+                    <div className="text-[11px] text-[#8B929C]">Dependencies: SQLite {updateReadiness.dependencies?.sqlite ? "available" : "unavailable"} · storage {updateReadiness.dependencies?.filesystem ? "available" : "unavailable"}</div>
+                    {updateReadiness.backup && <div className="text-[11px] text-[#8B929C]">Verified recovery backup: {new Date(updateReadiness.backup.createdAt).toLocaleString()}</div>}
+                  </div>
+                )}
 
                 <div className="border border-[#292C30] rounded-lg bg-[#101214] p-3 text-xs">
                   <div className="text-[11px] font-medium text-[#8B929C] mb-2">Backup History (restore rolls back safely — a fresh backup of the current database is taken first)</div>

@@ -28,6 +28,7 @@ import {
   isElementInBox,
   generateId,
 } from "../utils/canvasMath";
+import { getVisibleElements } from "../utils/canvas/visibility";
 import {
   simplifyPoints,
   getSvgPathFromStrokePoints,
@@ -2333,6 +2334,11 @@ export const Canvas: React.FC<CanvasProps> = ({
     () => [...effectiveElements].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0)),
     [effectiveElements]
   );
+  const visibleElements = useMemo(() => getVisibleElements({
+    elements: effectiveElements, sortedElements, viewport,
+    viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
+    selectedIds, editingId,
+  }), [effectiveElements, editingId, selectedIds, sortedElements, viewport]);
 
   return (
     <div
@@ -2424,7 +2430,7 @@ export const Canvas: React.FC<CanvasProps> = ({
         {/* Transformed World Container */}
         <g transform={`translate(${viewport.x}, ${viewport.y}) scale(${viewport.zoom})`}>
           {/* Elements */}
-          {sortedElements.map((el) => {
+          {visibleElements.map((el) => {
             const isSelected = selectedIds.includes(el.id);
             const isEditing = editingId === el.id;
 
