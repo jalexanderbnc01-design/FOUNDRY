@@ -1,3 +1,5 @@
+import dotenv from "dotenv";
+dotenv.config(); // load .env before anything reads process.env (EDU-05D bridge token)
 import express from "express";
 import http from "http";
 import path from "path";
@@ -509,6 +511,79 @@ app.post("/api/education/bridge/request", async (req, res) => {
 });
 
 app.get("/api/education/trace", (_req, res) => res.json({ ok: true, trace: educationTrace }));
+
+// EDU-05D: Slate notes proxy — FOUNDRY exposes Slate's notes service under its
+// own API so the FOUNDRY frontend can read/write Slate sticky notes without the
+// browser needing Slate's URL. Preserves Standalone Mode (no-ops when SLATE_HOST_URL
+// is unset). Data ownership stays in Slate; FOUNDRY is only a named proxy.
+const slateFetch = (path: string, init?: RequestInit) => {
+  const base = (process.env.SLATE_HOST_URL || "").replace(/\/+$/, "");
+  if (!base) return Promise.reject(new Error("SLATE_HOST_URL not set — standalone mode"));
+  return fetch(`${base}${path}`, { signal: AbortSignal.timeout(6000), ...init });
+};
+
+app.get("/api/education/slate-notes", async (req, res) => {
+  try {
+    const qs = req.query ? new URLSearchParams(req.query as Record<string, string>).toString() : "";
+    const r = await slateFetch(`/api/education/notes${qs ? "?" + qs : ""}`);
+    const body = await r.json().catch(() => null);
+    if (!r.ok) return res.status(r.status).json(body || { ok: false });
+    res.json(body);
+  } catch (err: any) { res.json({ ok: false, notes: [], error: err?.message }); }
+});
+
+app.post("/api/education/slate-notes", async (req, res) => {
+  try {
+    const r = await slateFetch("/api/education/notes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req.body) });
+    const body = await r.json().catch(() => null);
+    res.status(r.ok ? 201 : r.status).json(body || { ok: false });
+  } catch (err: any) { res.status(503).json({ ok: false, error: err?.message }); }
+});
+
+app.patch("/api/education/slate-notes/:id", async (req, res) => {
+  try {
+    const r = await slateFetch(`/api/education/notes/${encodeURIComponent(req.params.id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(req.body) });
+    const body = await r.json().catch(() => null);
+    res.status(r.ok ? 200 : r.status).json(body || { ok: false });
+  } catch (err: any) { res.status(503).json({ ok: false, error: err?.message }); }
+});
+
+app.delete("/api/education/slate-notes/:id", async (req, res) => {
+  try {
+    const r = await slateFetch(`/api/education/notes/${encodeURIComponent(req.params.id)}`, { method: "DELETE" });
+    const body = await r.json().catch(() => null);
+    res.status(r.ok ? 200 : r.status).json(body || { ok: false });
+  } catch (err: any) { res.status(503).json({ ok: false, error: err?.message }); }
+});
+
+// EDU-05D: Slate panel data proxy — FOUNDRY server fetches timers + notes from
+// the Slate host and returns them so the Student Command Center canvas card can
+// display live Slate productivity data without the browser needing Slate's URL.
+// Standalone Mode: returns empty arrays when SLATE_HOST_URL is not set.
+app.get("/api/education/slate-panel-data", async (_req, res) => {
+  const slateHost = (process.env.SLATE_HOST_URL || "").replace(/\/+$/, "");
+  if (!slateHost) {
+    return res.json({ ok: true, mode: "standalone", timers: [], notes: [], regimen: null, calendar: null });
+  }
+  try {
+    const [timersRes, notesRes] = await Promise.allSettled([
+      fetch(`${slateHost}/api/education/timers`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).catch(() => null),
+      fetch(`${slateHost}/api/education/notes?limit=10`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).catch(() => null),
+    ]);
+    const timersData = timersRes.status === "fulfilled" ? timersRes.value : null;
+    const notesData = notesRes.status === "fulfilled" ? notesRes.value : null;
+    return res.json({
+      ok: true,
+      mode: "slate",
+      timers: Array.isArray(timersData?.timers) ? timersData.timers.slice(0, 8) : [],
+      notes: Array.isArray(notesData?.notes) ? notesData.notes.slice(0, 6) : [],
+      regimen: null,
+      calendar: null,
+    });
+  } catch (err: any) {
+    return res.json({ ok: false, mode: "slate", error: err?.message || "Slate services unavailable", timers: [], notes: [], regimen: null, calendar: null });
+  }
+});
 
 app.get("/api/boards", async (req, res) => {
   try {

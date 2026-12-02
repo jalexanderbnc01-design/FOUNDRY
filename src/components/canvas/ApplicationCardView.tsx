@@ -62,6 +62,9 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
   const [choiceBoards, setChoiceBoards] = useState<any[]>([]);
   const [kbQuery, setKbQuery] = useState("");
   const [nowMs, setNowMs] = useState(() => Date.now());
+  // EDU-05D: Slate-sourced productivity data for Student Command Center
+  const [slateTimers, setSlateTimers] = useState<any[]>([]);
+  const [slateNotes, setSlateNotes] = useState<any[]>([]);
 
   // Subscribe to manager suspension & SharedDatabase updates
   useEffect(() => {
@@ -107,6 +110,17 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
             sharedDatabaseClient.fetchAssignments(courseId),
             sharedDatabaseClient.fetchTasks(courseId),
           ]);
+          // EDU-05D: also fetch Slate productivity data via FOUNDRY's proxy
+          try {
+            const sp = await fetch("/api/education/slate-panel-data");
+            if (sp.ok) {
+              const sd = await sp.json();
+              if (active) {
+                setSlateTimers(Array.isArray(sd.timers) ? sd.timers : []);
+                setSlateNotes(Array.isArray(sd.notes) ? sd.notes : []);
+              }
+            }
+          } catch { /* Slate panel data is optional */ }
         } else if (appId === "digital-flashcards") {
           const r = await fetch(`/api/academic/flashcards/decks?courseId=${encodeURIComponent(courseId)}`);
           const d = r.ok ? await r.json() : { decks: [] };
@@ -492,6 +506,39 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
                 </button>
               ))}
             </div>
+            {/* EDU-05D: Slate Chrono Timers */}
+            {slateTimers.length > 0 && (
+              <div className="mt-1 space-y-1">
+                <div className="text-[10px] text-sky-400 font-semibold uppercase tracking-wider flex items-center gap-1">
+                  <Timer size={10} /> Slate Timers
+                </div>
+                {slateTimers.slice(0, 3).map((tmr: any) => {
+                  const remMin = Math.floor((tmr.remainingMs || 0) / 60000);
+                  const remSec = Math.floor(((tmr.remainingMs || 0) % 60000) / 1000);
+                  return (
+                    <div key={tmr.id} className="flex items-center justify-between p-1.5 rounded bg-sky-900/20 border border-sky-800/40 gap-2">
+                      <span className="truncate text-[11px] text-sky-200">{tmr.label}</span>
+                      <span className="font-mono text-[10px] text-sky-300 shrink-0">
+                        {String(remMin).padStart(2,"0")}:{String(remSec).padStart(2,"0")}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {/* EDU-05D: Slate Sticky Notes */}
+            {slateNotes.length > 0 && (
+              <div className="mt-1 space-y-1">
+                <div className="text-[10px] text-amber-400 font-semibold uppercase tracking-wider">
+                  Slate Notes
+                </div>
+                {slateNotes.slice(0, 2).map((note: any) => (
+                  <div key={note.id} className="p-1.5 rounded bg-amber-900/20 border border-amber-800/40 text-[11px] text-amber-100 line-clamp-2">
+                    {note.content || "(empty note)"}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         );
 
