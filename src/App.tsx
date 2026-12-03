@@ -62,6 +62,16 @@ import {
   rasterizeElementsToDataUrl,
 } from "./utils/vectorMath";
 
+const GUEST_ACCESS_PREFERENCE_KEY = "foundry.guest-access.v1";
+
+function hasGuestAccessPreference(): boolean {
+  try {
+    return window.localStorage.getItem(GUEST_ACCESS_PREFERENCE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
   const {
     boardId,
@@ -155,11 +165,13 @@ export default function App() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>("general");
-  const [isAppMenuOpen, setIsAppMenuOpen] = useState(true);
+  const [isAppMenuOpen, setIsAppMenuOpen] = useState(() => window.innerWidth > 1024);
   const [googleState, setGoogleState] = useState<GoogleAccountState>(() =>
     googleOAuthManager.getState()
   );
-  const [accountPanelState, setAccountPanelState] = useState<"auto" | "open" | "dismissed">("auto");
+  const [accountPanelState, setAccountPanelState] = useState<"auto" | "open" | "dismissed">(() =>
+    hasGuestAccessPreference() ? "dismissed" : "auto"
+  );
   const [authCheckFallback, setAuthCheckFallback] = useState(false);
   const [isPropertiesPanelOpen, setIsPropertiesPanelOpen] = useState(false);
   const [followingUserId, setFollowingUserId] = useState<string | null>(null);
@@ -172,7 +184,7 @@ export default function App() {
       setGoogleState(nextState);
       if (nextState.accountAuthenticated && !wasAuthenticated) {
         setAccountPanelState("dismissed");
-      } else if (!nextState.accountAuthenticated && wasAuthenticated) {
+      } else if (!nextState.accountAuthenticated && wasAuthenticated && !hasGuestAccessPreference()) {
         setAccountPanelState("auto");
       }
       wasAuthenticated = nextState.accountAuthenticated;
@@ -181,6 +193,16 @@ export default function App() {
       window.clearTimeout(timer);
       unsub();
     };
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1024px)");
+    const closeForCompactWorkspace = () => {
+      if (media.matches) setIsAppMenuOpen(false);
+    };
+    closeForCompactWorkspace();
+    media.addEventListener("change", closeForCompactWorkspace);
+    return () => media.removeEventListener("change", closeForCompactWorkspace);
   }, []);
 
   const isAuthReady = googleState.authInitialized || authCheckFallback;
@@ -435,6 +457,46 @@ export default function App() {
       }
     };
     window.addEventListener("message", onFrameHandshakeReady);
+
+    // The panel is mounted inside the controller iframe.  Its controls enter
+    // through this host-owned handoff instead of calling the lifecycle API
+    // directly, keeping execution inside the existing CommunicationBridge.
+    const controllerHost = ctrl.getHost?.();
+    const onTeacherSessionRequest = async (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (!detail || typeof detail.action !== "string" || typeof detail.resolve !== "function" || typeof detail.reject !== "function") {
+        return;
+      }
+      const allowed = new Set(["get", "start", "pause", "resume", "next", "end", "launch"]);
+      if (!allowed.has(detail.action)) {
+        detail.reject(new Error("Unsupported teaching-session action."));
+        return;
+      }
+      const request = communicationBridge.createRequest({
+        source: "education-controller",
+        target: "foundry-host",
+        operation: `teacher_session.${detail.action}`,
+        payload: { ...(detail.body || {}), userInitiated: detail.userInitiated === true },
+        timeoutMs: 8000,
+      });
+      const response = await communicationBridge.send(request);
+      if (response.success) detail.resolve(response.data);
+      else detail.reject(new Error(response.error?.message || "Teaching-session request failed."));
+    };
+    controllerHost?.addEventListener("foundry:teacher-session-request", onTeacherSessionRequest);
+    const onTeacherSessionPointer = (event: Event) => {
+      const detail = (event as CustomEvent).detail || {};
+      diagnosticsManager.logExecution({
+        source: "education-controller",
+        operation: "teacher_session.pointer",
+        target: "foundry-host",
+        status: "success",
+        durationMs: 0,
+        message: `Teaching-session pointer received for ${String(detail.target || "panel")}.`,
+        error: null,
+      });
+    };
+    controllerHost?.addEventListener("foundry:teacher-session-pointer", onTeacherSessionPointer);
 
     const onYouTubeInsertWhiteboard = (ev: Event) => {
       const detail = (ev as CustomEvent).detail;
@@ -738,6 +800,8 @@ export default function App() {
 
     return () => {
       window.removeEventListener("message", onFrameHandshakeReady);
+      controllerHost?.removeEventListener("foundry:teacher-session-request", onTeacherSessionRequest);
+      controllerHost?.removeEventListener("foundry:teacher-session-pointer", onTeacherSessionPointer);
       window.removeEventListener("foundry:youtube-insert-whiteboard", onYouTubeInsertWhiteboard);
       offControllerReady();
       foundryAIService.setOpenSettingsCallback(null);
@@ -2260,6 +2324,12 @@ export default function App() {
         isDrawerOpen={isAppMenuOpen && !isCleanBoardMode}
         googleState={googleState}
         onClose={() => setAccountPanelState("dismissed")}
+        onContinueAsGuest={() => {
+          try {
+            window.localStorage.setItem(GUEST_ACCESS_PREFERENCE_KEY, "true");
+          } catch {}
+          setAccountPanelState("dismissed");
+        }}
         onOpenWorkspaceSettings={() => {
           setIsAppMenuOpen(false);
           setSettingsInitialTab("google");

@@ -447,6 +447,42 @@ class CommunicationBridgeService {
     this.syncDiagnosticsProbe();
   }
 
+  private async requestTeacherSession(action: string, payload: Record<string, any> = {}) {
+    const isRead = action === "get";
+    if (!isRead && payload?.userInitiated !== true) {
+      throw new Error("Teaching-session changes require a direct, user-initiated controller action.");
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8000);
+    try {
+      const approvalId = typeof payload?.approvalId === "string" ? payload.approvalId.trim() : "";
+      const response = await fetch(`/api/teacher-session${isRead ? "" : `/${action}`}`, {
+        method: isRead ? "GET" : "POST",
+        headers: isRead
+          ? undefined
+          : {
+              "content-type": "application/json",
+              ...(approvalId ? { "x-education-approval-id": approvalId } : {}),
+            },
+        body: isRead ? undefined : JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body?.ok) {
+        throw new Error(body?.message || body?.error || `Teaching-session ${action} failed (${response.status}).`);
+      }
+      return body.session;
+    } catch (error: any) {
+      if (error?.name === "AbortError") {
+        throw new Error(`Teaching-session ${action} timed out after 8000ms.`);
+      }
+      throw error;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
   async send(rawRequest: unknown): Promise<BridgeResponse> {
     const startMs = Date.now();
 
@@ -940,6 +976,17 @@ class CommunicationBridgeService {
         }
         return state;
       },
+
+      // EDU-10B — teaching-session controls use the existing bridge so
+      // validation, permission checks, timeout handling, duplicate detection,
+      // and execution tracing apply to the controller UI as well as tools.
+      "teacher_session.get": async () => this.requestTeacherSession("get"),
+      "teacher_session.start": async (payload) => this.requestTeacherSession("start", payload),
+      "teacher_session.pause": async (payload) => this.requestTeacherSession("pause", payload),
+      "teacher_session.resume": async (payload) => this.requestTeacherSession("resume", payload),
+      "teacher_session.next": async (payload) => this.requestTeacherSession("next", payload),
+      "teacher_session.end": async (payload) => this.requestTeacherSession("end", payload),
+      "teacher_session.launch": async (payload) => this.requestTeacherSession("launch", payload),
 
       // --- Shared Google Workspace Bridge Operations (tokens NEVER exposed to iframes) ---
       "google.get_status": () => ({

@@ -251,7 +251,8 @@ class PermissionManagerService {
       operation === "app.get_capabilities" ||
       operation === "window.list" ||
       operation === "window.get" ||
-      operation === "controller.get_state"
+      operation === "controller.get_state" ||
+      operation === "teacher_session.get"
     ) {
       return "app.state.read";
     }
@@ -263,7 +264,8 @@ class PermissionManagerService {
       operation === "controller.show" ||
       operation === "controller.hide" ||
       operation === "controller.open_section" ||
-      operation === "controller.open_ai"
+      operation === "controller.open_ai" ||
+      operation.startsWith("teacher_session.")
     ) {
       return "window.manage";
     }

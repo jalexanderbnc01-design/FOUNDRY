@@ -8,6 +8,7 @@ export interface AccountLoginPanelProps {
   isDrawerOpen: boolean;
   googleState: GoogleAccountState;
   onClose: () => void;
+  onContinueAsGuest?: () => void;
   onOpenWorkspaceSettings?: () => void;
 }
 
@@ -16,6 +17,7 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
   isDrawerOpen,
   googleState,
   onClose,
+  onContinueAsGuest,
   onOpenWorkspaceSettings,
 }) => {
   const [mode, setMode] = useState<AccountPanelMode>("login");
@@ -508,6 +510,16 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
                 <p className="text-center text-[12px] text-[#6b7076] mt-[18px] mb-0">
                   Connect your account to access your Foundry workspace. Google permissions are requested only when needed.
                 </p>
+
+                {onContinueAsGuest && !isReset && (
+                  <button
+                    type="button"
+                    onClick={onContinueAsGuest}
+                    className="w-full mt-3 border border-[#d8dce0] bg-white hover:bg-[#f5f8fc] text-[#202124] rounded-[28px] py-2.5 px-4 text-[13px] font-semibold cursor-pointer transition-colors focus-visible:outline-3 focus-visible:outline-[#70b9e8] focus-visible:outline-offset-3"
+                  >
+                    Continue as Guest
+                  </button>
+                )}
 
                 <p className="text-center mt-[17px] mb-0 text-[14px] text-[#202328]">
                   <span>{mode === "login" ? "New to Foundry?" : "Already have an account?"}</span>{" "}
