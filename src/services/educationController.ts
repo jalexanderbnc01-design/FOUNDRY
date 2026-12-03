@@ -170,40 +170,143 @@ function mountTeacherSessionPanel(d){
   if(!d||!host.shadowRoot||host.shadowRoot.getElementById('tsWin'))return;
   const SC:Record<string,string>={active:'#39E58C',paused:'#C4934B',completed:'#8B929C',error:'#A55445'};
   const LS_KEY='slate-ts-window-v1';let saved:any={};try{saved=JSON.parse(localStorage.getItem(LS_KEY)||'{}')}catch{}
-  const defX=Math.max(16,window.innerWidth-384-16),defY=Math.max(80,window.innerHeight-460-80);
-  let px:number=Math.max(0,Math.min(window.innerWidth-368,saved.x??defX)),py:number=Math.max(0,Math.min(window.innerHeight-200,saved.y??defY));
+  const DEF_W=400,DEF_H=0;// height 0 = auto (shrink-wrap)
+  const defX=Math.max(16,window.innerWidth-DEF_W-16),defY=Math.max(80,window.innerHeight-500-80);
+  let px:number=Math.max(0,Math.min(window.innerWidth-DEF_W,saved.x??defX)),py:number=Math.max(0,Math.min(window.innerHeight-200,saved.y??defY));
+  let winW:number=saved.w??DEF_W,winH:number=saved.h??DEF_H,maximized=false;
   const win=document.createElement('div');win.id='tsWin';win.setAttribute('role','dialog');win.setAttribute('aria-label','Slate AI Teacher session');
-  win.style.cssText=`position:fixed;left:${px}px;top:${py}px;width:368px;z-index:110;border:1px solid #2a4a48;border-radius:12px;background:#0f2325;color:#e8f5f4;box-shadow:0 16px 48px #0009;font:12px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden`;
+  win.style.cssText=`position:fixed;left:${px}px;top:${py}px;width:${winW}px;min-width:300px;max-width:600px;z-index:110;border:1px solid #2a4a48;border-radius:12px;background:#0f2325;color:#e8f5f4;box-shadow:0 16px 48px #000b;font:12px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;resize:none`;
+  if(winH>0)win.style.height=winH+'px';
   if(saved.hidden)win.style.display='none';
-  win.innerHTML='<div id="tsBar" style="display:flex;align-items:center;gap:8px;padding:10px 12px;background:#102326;cursor:grab;border-bottom:1px solid #1f3a3c;user-select:none"><span id="tsDot" style="width:8px;height:8px;border-radius:50%;background:#8B929C;flex-shrink:0"></span><strong style="flex:1;font-size:13px;letter-spacing:.01em">Slate AI Teacher</strong><span id="tsStatus" role="status" style="font-size:11px;color:#8B929C">Ready</span><button id="tsMin" aria-label="Minimize teaching session" style="background:none;border:none;color:#8B929C;cursor:pointer;padding:2px 6px;border-radius:4px;font-size:16px;line-height:1" title="Minimize">−</button><button id="tsClose" aria-label="Close teaching session" style="background:none;border:none;color:#8B929C;cursor:pointer;padding:2px 6px;border-radius:4px;font-size:16px;line-height:1" title="Close">×</button></div><div style="padding:12px;display:flex;flex-direction:column;gap:10px"><div style="background:#0d1e20;border:1px solid #1f3a3c;border-radius:8px;padding:10px;min-height:52px"><div id="tsSub" style="font-size:11px;color:#8B929C;margin-bottom:3px">No active session</div><div id="tsStg" style="font-size:12px;color:#BCE5F8;font-weight:600"></div><div id="tsIns" style="font-size:11px;color:#bdd5d2;margin-top:4px;line-height:1.5">Start a lesson to create a recoverable checkpoint.</div><div id="tsNxt" style="font-size:11px;color:#8B929C;margin-top:4px"></div></div><div style="display:flex;flex-wrap:wrap;gap:6px"><button data-ts-action="start" style="flex:1;min-width:120px;padding:7px 10px;background:#1a4a3a;border:1px solid #2a6a52;color:#39E58C;border-radius:7px;cursor:pointer;font-size:11px;font-weight:600">Start Lesson</button><button data-ts-action="pause" style="padding:7px 10px;background:#1f2325;border:1px solid #2f3538;color:#BCE5F8;border-radius:7px;cursor:pointer;font-size:11px">Pause</button><button data-ts-action="resume" style="padding:7px 10px;background:#1f2325;border:1px solid #2f3538;color:#BCE5F8;border-radius:7px;cursor:pointer;font-size:11px">Resume</button><button data-ts-action="next" style="padding:7px 10px;background:#1f2325;border:1px solid #2f3538;color:#BCE5F8;border-radius:7px;cursor:pointer;font-size:11px">Next Activity</button><button data-ts-action="launch" style="padding:7px 10px;background:#1f2325;border:1px solid #2f3538;color:#E5C84B;border-radius:7px;cursor:pointer;font-size:11px">Open App</button><button data-ts-action="end" style="padding:7px 10px;background:#3a1a1a;border:1px solid #6a2a2a;color:#A55445;border-radius:7px;cursor:pointer;font-size:11px;font-weight:600">End Lesson</button></div></div>';
+  win.innerHTML=
+    '<div id="tsBar" style="display:flex;align-items:center;gap:6px;padding:9px 12px;background:#0c1e21;cursor:grab;border-bottom:1px solid #1f3a3c;user-select:none;flex-shrink:0">'
+      +'<span id="tsDot" style="width:8px;height:8px;border-radius:50%;background:#8B929C;flex-shrink:0"></span>'
+      +'<strong style="flex:1;font-size:13px;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Slate AI Teacher</strong>'
+      +'<span id="tsStatus" role="status" style="font-size:11px;color:#8B929C;white-space:nowrap;flex-shrink:0">Ready</span>'
+      +'<button id="tsMin" aria-label="Minimize teaching session" style="background:none;border:none;color:#8B929C;cursor:pointer;padding:3px 7px;border-radius:4px;font-size:15px;line-height:1;flex-shrink:0" title="Minimize (hides window; lesson continues)">−</button>'
+      +'<button id="tsMax" aria-label="Maximize teaching session" style="background:none;border:none;color:#8B929C;cursor:pointer;padding:3px 7px;border-radius:4px;font-size:13px;line-height:1;flex-shrink:0" title="Maximize / Restore">⛶</button>'
+      +'<button id="tsClose" aria-label="Close teaching session" style="background:none;border:none;color:#8B929C;cursor:pointer;padding:3px 7px;border-radius:4px;font-size:15px;line-height:1;flex-shrink:0" title="Close window (lesson continues)">×</button>'
+    +'</div>'
+    +'<div id="tsCourse" style="padding:8px 12px 0;display:none;flex-shrink:0">'
+      +'<div style="background:#0a1c1f;border:1px solid #1a3538;border-radius:8px;padding:8px 10px">'
+        +'<div style="display:flex;align-items:baseline;gap:6px;margin-bottom:3px">'
+          +'<span style="font-size:10px;color:#557C7B;text-transform:uppercase;letter-spacing:.06em;font-weight:600">Course</span>'
+          +'<span id="tsCourseTitle" style="font-size:12px;color:#BCE5F8;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>'
+        +'</div>'
+        +'<div id="tsObjective" style="font-size:11px;color:#8B929C;line-height:1.4"></div>'
+        +'<div style="display:flex;align-items:center;gap:6px;margin-top:6px">'
+          +'<span style="font-size:10px;color:#557C7B;text-transform:uppercase;letter-spacing:.06em;font-weight:600">Stage</span>'
+          +'<span id="tsStageLabel" style="font-size:11px;color:#C4934B;font-weight:600"></span>'
+        +'</div>'
+      +'</div>'
+    +'</div>'
+    +'<div style="padding:10px 12px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex:1;min-height:0">'
+      +'<div style="background:#0d1e20;border:1px solid #1f3a3c;border-radius:8px;padding:10px">'
+        +'<div id="tsSub" style="font-size:11px;color:#8B929C;margin-bottom:2px">No active session</div>'
+        +'<div id="tsStg" style="font-size:12px;color:#BCE5F8;font-weight:600"></div>'
+        +'<div id="tsIns" style="font-size:11px;color:#bdd5d2;margin-top:5px;line-height:1.6">Start a lesson to create a recoverable checkpoint.</div>'
+        +'<div id="tsNxt" style="font-size:11px;color:#8B929C;margin-top:5px;padding-top:5px;border-top:1px solid #1f3a3c;display:none"></div>'
+      +'</div>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'
+        +'<button data-ts-action="start" style="grid-column:span 2;padding:8px 10px;background:#1a4a3a;border:1px solid #2a6a52;color:#39E58C;border-radius:7px;cursor:pointer;font-size:12px;font-weight:600;transition:opacity .15s">▶ Start Lesson</button>'
+        +'<button data-ts-action="pause" style="padding:7px 10px;background:#17191C;border:1px solid #292C30;color:#BCE5F8;border-radius:7px;cursor:pointer;font-size:11px;transition:opacity .15s">⏸ Pause</button>'
+        +'<button data-ts-action="resume" style="padding:7px 10px;background:#17191C;border:1px solid #292C30;color:#BCE5F8;border-radius:7px;cursor:pointer;font-size:11px;transition:opacity .15s">▶ Resume</button>'
+        +'<button data-ts-action="next" style="padding:7px 10px;background:#17191C;border:1px solid #292C30;color:#BCE5F8;border-radius:7px;cursor:pointer;font-size:11px;transition:opacity .15s">⏭ Next Activity</button>'
+        +'<button data-ts-action="launch" style="padding:7px 10px;background:#17191C;border:1px solid #292C30;color:#E5C84B;border-radius:7px;cursor:pointer;font-size:11px;transition:opacity .15s">⬡ Open App</button>'
+        +'<button data-ts-action="end" style="grid-column:span 2;padding:7px 10px;background:#2a1010;border:1px solid #4a2020;color:#A55445;border-radius:7px;cursor:pointer;font-size:11px;font-weight:600;transition:opacity .15s">⬛ End Lesson</button>'
+      +'</div>'
+    +'</div>'
+    +'<div id="tsGrip" style="position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:se-resize;display:flex;align-items:flex-end;justify-content:flex-end;padding:3px">'
+      +'<svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M7 1L1 7M7 4L4 7M7 7" stroke="#557C7B" stroke-width="1.2" stroke-linecap="round"/></svg>'
+    +'</div>';
   const pill=document.createElement('div');pill.id='tsPill';pill.setAttribute('role','button');pill.setAttribute('aria-label','Restore Slate AI Teacher');pill.setAttribute('tabindex','0');
-  pill.style.cssText=`position:fixed;left:${px}px;bottom:84px;z-index:110;display:none;align-items:center;gap:6px;padding:6px 12px;background:#102326;border:1px solid #2a4a48;border-radius:20px;color:#e8f5f4;font:11px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 12px #0007`;
+  pill.style.cssText=`position:fixed;right:16px;bottom:84px;z-index:110;display:none;align-items:center;gap:6px;padding:6px 12px;background:#0c1e21;border:1px solid #2a4a48;border-radius:20px;color:#e8f5f4;font:11px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 12px #000a`;
   pill.innerHTML='<span id="tsPillDot" style="width:7px;height:7px;border-radius:50%;background:#8B929C;flex-shrink:0"></span><span>AI Teacher</span>';
   host.shadowRoot!.append(win,pill);
+  // — Drag titlebar —
   const bar=win.querySelector('#tsBar') as HTMLElement;let dragX=0,dragY=0;
-  bar.addEventListener('pointerdown',e=>{if((e.target as HTMLElement).closest('button'))return;dragX=e.clientX-px;dragY=e.clientY-py;bar.style.cursor='grabbing';bar.setPointerCapture(e.pointerId);e.preventDefault()});
-  bar.addEventListener('pointermove',e=>{if(!bar.hasPointerCapture(e.pointerId))return;px=Math.max(0,Math.min(window.innerWidth-(win.offsetWidth||368),e.clientX-dragX));py=Math.max(0,Math.min(window.innerHeight-(win.offsetHeight||400),e.clientY-dragY));win.style.left=px+'px';win.style.top=py+'px'});
+  bar.addEventListener('pointerdown',e=>{if((e.target as HTMLElement).closest('button')||maximized)return;dragX=e.clientX-px;dragY=e.clientY-py;bar.style.cursor='grabbing';bar.setPointerCapture(e.pointerId);e.preventDefault()});
+  bar.addEventListener('pointermove',e=>{if(!bar.hasPointerCapture(e.pointerId))return;px=Math.max(0,Math.min(window.innerWidth-winW,e.clientX-dragX));py=Math.max(0,Math.min(window.innerHeight-100,e.clientY-dragY));win.style.left=px+'px';win.style.top=py+'px'});
   bar.addEventListener('pointerup',e=>{if(!bar.hasPointerCapture(e.pointerId))return;bar.style.cursor='grab';bar.releasePointerCapture(e.pointerId);saveLs()});
-  function saveLs(){try{localStorage.setItem(LS_KEY,JSON.stringify({x:px,y:py,hidden:win.style.display==='none'}))}catch{}}
+  // — Resize grip —
+  const grip=win.querySelector('#tsGrip') as HTMLElement;let resX=0,resY=0,resW=0,resH=0;
+  grip.addEventListener('pointerdown',e=>{if(maximized)return;resX=e.clientX;resY=e.clientY;resW=win.offsetWidth;resH=win.offsetHeight;grip.setPointerCapture(e.pointerId);e.preventDefault();e.stopPropagation()});
+  grip.addEventListener('pointermove',e=>{if(!grip.hasPointerCapture(e.pointerId))return;winW=Math.max(300,Math.min(600,resW+(e.clientX-resX)));winH=Math.max(200,resH+(e.clientY-resY));win.style.width=winW+'px';win.style.height=winH+'px'});
+  grip.addEventListener('pointerup',e=>{if(!grip.hasPointerCapture(e.pointerId))return;grip.releasePointerCapture(e.pointerId);saveLs()});
+  // — Maximize —
+  function toggleMax(){
+    maximized=!maximized;
+    if(maximized){win.style.left='0';win.style.top='0';win.style.width='100vw';win.style.height='100vh';win.style.borderRadius='0';(win.querySelector('#tsMax') as HTMLElement).textContent='⛶'}
+    else{win.style.left=px+'px';win.style.top=py+'px';win.style.width=winW+'px';win.style.height=winH>0?winH+'px':'';win.style.borderRadius='12px';(win.querySelector('#tsMax') as HTMLElement).textContent='⛶'}
+  }
+  function saveLs(){try{localStorage.setItem(LS_KEY,JSON.stringify({x:px,y:py,w:winW,h:winH,hidden:win.style.display==='none'}))}catch{}}
   function showWin(){win.style.display='flex';pill.style.display='none';saveLs()}
-  function hideWin(){win.style.display='none';pill.style.display='flex';pill.style.left=px+'px';saveLs()}
+  function hideWin(){win.style.display='none';pill.style.display='flex';saveLs()}
   (win.querySelector('#tsMin') as HTMLElement).addEventListener('click',hideWin);
+  (win.querySelector('#tsMax') as HTMLElement).addEventListener('click',toggleMax);
   (win.querySelector('#tsClose') as HTMLElement).addEventListener('click',hideWin);
   pill.addEventListener('click',showWin);
   pill.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showWin()}});
   const dot=win.querySelector('#tsDot') as HTMLElement,pillDot=pill.querySelector('#tsPillDot') as HTMLElement;
   const tsStatus=win.querySelector('#tsStatus') as HTMLElement,tsSub=win.querySelector('#tsSub') as HTMLElement;
   const tsStg=win.querySelector('#tsStg') as HTMLElement,tsIns=win.querySelector('#tsIns') as HTMLElement,tsNxt=win.querySelector('#tsNxt') as HTMLElement;
+  const tsCourse=win.querySelector('#tsCourse') as HTMLElement,tsCourseTitle=win.querySelector('#tsCourseTitle') as HTMLElement;
+  const tsObjective=win.querySelector('#tsObjective') as HTMLElement,tsStageLabel=win.querySelector('#tsStageLabel') as HTMLElement;
+  // — Button availability by state —
+  const BTN_STATES:Record<string,string[]>={
+    none:['start'],
+    active:['pause','next','launch','end'],
+    paused:['resume','next','launch','end'],
+    completed:['start'],
+    error:['start']
+  };
+  function updateButtons(status:string){
+    const allowed=BTN_STATES[status]||[];
+    (win.querySelectorAll('[data-ts-action]') as NodeListOf<HTMLButtonElement>).forEach(b=>{
+      const a=b.getAttribute('data-ts-action')||'';
+      const ok=allowed.includes(a);
+      b.disabled=!ok;
+      b.style.opacity=ok?'1':'0.35';
+      b.style.cursor=ok?'pointer':'not-allowed';
+    });
+  }
   function render(s:any){
-    if(!s){dot.style.background='#8B929C';pillDot.style.background='#8B929C';tsStatus.textContent='Ready';tsStatus.style.color='#8B929C';tsSub.textContent='No active session';tsStg.textContent='';tsIns.textContent='Start a lesson to create a recoverable checkpoint.';tsNxt.textContent='';return}
-    const col=SC[s.status]||'#8B929C';dot.style.background=col;pillDot.style.background=col;tsStatus.textContent=s.status.replace(/_/g,' ');tsStatus.style.color=col;
-    tsSub.textContent=s.subject||'';tsStg.textContent=(s.stage||'').replace(/_/g,' ');tsIns.textContent=s.teacherInstructions||'';tsNxt.textContent=s.recommendedActivity?`Next: ${s.recommendedActivity}`:'';
+    if(!s){
+      dot.style.background='#8B929C';pillDot.style.background='#8B929C';tsStatus.textContent='Ready';tsStatus.style.color='#8B929C';
+      tsSub.textContent='No active session';tsStg.textContent='';tsIns.textContent='Start a lesson to create a recoverable checkpoint.';tsNxt.style.display='none';
+      tsCourse.style.display='none';updateButtons('none');return;
+    }
+    const col=SC[s.status]||'#8B929C';
+    dot.style.background=col;pillDot.style.background=col;
+    tsStatus.textContent=(s.status||'').replace(/_/g,' ');tsStatus.style.color=col;
+    // Course panel
+    if(s.subject||s.objective){
+      tsCourse.style.display='block';
+      tsCourseTitle.textContent=s.subject||'';
+      tsObjective.textContent=s.objective||'';
+      tsStageLabel.textContent=(s.stage||'').replace(/_/g,' ');
+    }else{tsCourse.style.display='none'}
+    // Content card
+    tsSub.textContent=s.subject||'';
+    tsStg.textContent=(s.stage||'').replace(/_/g,' ');
+    tsIns.textContent=s.teacherInstructions||s.instructions||'';
+    if(s.recommendedActivity){tsNxt.textContent='Next: '+s.recommendedActivity;tsNxt.style.display='block'}else{tsNxt.style.display='none'}
+    updateButtons(s.status||'none');
   }
   const request=(action:string,body?:any)=>new Promise((resolve,reject)=>{const event=new CustomEvent('foundry:teacher-session-request',{detail:{action,body:body||{},userInitiated:action!=='get',resolve,reject}});host.dispatchEvent(event)});
-  const execute=async(action:string)=>{const buttons=[...win.querySelectorAll('[data-ts-action]')] as HTMLButtonElement[];try{tsStatus.textContent='Working…';tsStatus.style.color='#BCE5F8';tsIns.textContent='Contacting the authenticated education bridge…';buttons.forEach(b=>b.disabled=true);let s:any;if(action==='start')s=await request('start',{subject:'Current course',objective:'Clarify the learning objective and assess existing knowledge.'});else if(action==='pause'||action==='resume'||action==='next'||action==='end')s=await request(action);else if(action==='launch')s=await request('launch');render(s)}catch(err:any){dot.style.background='#A55445';pillDot.style.background='#A55445';tsStatus.textContent='Action blocked';tsStatus.style.color='#A55445';tsIns.textContent=err?.message||'Teaching session action failed.'}finally{buttons.forEach(b=>b.disabled=false)}};
+  const execute=async(action:string)=>{
+    const buttons=[...win.querySelectorAll('[data-ts-action]')] as HTMLButtonElement[];
+    try{tsStatus.textContent='Working…';tsStatus.style.color='#BCE5F8';tsIns.textContent='Contacting the authenticated education bridge…';buttons.forEach(b=>{b.disabled=true;b.style.opacity='0.4'});
+    let s:any;
+    if(action==='start')s=await request('start',{subject:'Current course',objective:'Clarify the learning objective and assess existing knowledge.'});
+    else if(action==='pause'||action==='resume'||action==='next'||action==='end')s=await request(action);
+    else if(action==='launch')s=await request('launch');
+    render(s)}
+    catch(err:any){dot.style.background='#A55445';pillDot.style.background='#A55445';tsStatus.textContent='Action blocked';tsStatus.style.color='#A55445';tsIns.textContent=err?.message||'Teaching session action failed.';updateButtons('none')}
+  };
   win.addEventListener('click',e=>{const action=(e.target as HTMLElement)?.closest('[data-ts-action]')?.getAttribute('data-ts-action');if(action)execute(action)});
   win.addEventListener('pointerdown',event=>{(win as any).dataset.tsPointer='received';host.dispatchEvent(new CustomEvent('foundry:teacher-session-pointer',{detail:{button:(event as PointerEvent).button,target:((event.target as HTMLElement)?.textContent||'').trim().slice(0,80)}}))},{capture:true});
-  request('get').then(render).catch(()=>{tsStatus.textContent='Unavailable';tsIns.textContent='Teaching session unavailable.'});
+  request('get').then(render).catch(()=>{tsStatus.textContent='Unavailable';tsIns.textContent='Teaching session unavailable.';updateButtons('none')});
   (host as any)._tsWindow={open:showWin,toggle(){win.style.display==='none'?showWin():hideWin()}};
 }
 window.addEventListener('resize',layout,{signal:life.signal});

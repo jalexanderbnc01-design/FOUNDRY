@@ -333,50 +333,52 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <span className="text-[11px]">MINIMAP</span>
           </button>
 
-          <span className="opacity-20 mx-0.5">|</span>
+        </div>
 
-          {/* View Mode: FLAT | PERSPECTIVE | SLIDES */}
-          <div className="flex items-center gap-0.5 bg-[#17191C] p-0.5 rounded-md text-[11px] font-semibold border border-[#292C30]">
-            <button
-              onClick={() => setViewMode("flat")}
-              className={`px-2.5 py-0.5 rounded transition-all cursor-pointer ${
-                viewMode === "flat"
-                  ? "bg-[#202327] text-[#F5F5F5] shadow-xs"
-                  : "text-[#8B929C] hover:text-[#F5F5F5]"
-              }`}
-              title="2D Canvas Flat Mode"
-            >
-              FLAT
-            </button>
-            <button
-              onClick={() => {
-                if (viewMode === "flat") setViewMode("soft-3d");
-                setShowPerspectiveSettings(!showPerspectiveSettings);
-              }}
-              className={`px-2.5 py-0.5 rounded transition-all cursor-pointer flex items-center gap-1 ${
-                viewMode === "soft-3d" || viewMode === "deep-3d"
-                  ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs font-bold"
-                  : "text-[#8B929C] hover:text-[#F5F5F5]"
-              }`}
-              title="3D Perspective Mode (Click for tilt angle)"
-            >
-              <span>PERSPECTIVE</span>
-              {(viewMode === "soft-3d" || viewMode === "deep-3d") && (
-                <ChevronUp size={11} className={showPerspectiveSettings ? "rotate-180 transition-transform" : ""} />
-              )}
-            </button>
-            <button
-              onClick={() => setViewMode("presentation")}
-              className={`px-2.5 py-0.5 rounded transition-all cursor-pointer ${
-                viewMode === "presentation"
-                  ? "bg-[#39E58C] text-[#0B0D0F] shadow-xs font-bold"
-                  : "text-[#8B929C] hover:text-[#F5F5F5]"
-              }`}
-              title="Slide Deck Presentation Mode"
-            >
-              SLIDES
-            </button>
-          </div>
+        {/* View Mode Switcher: standalone pill, visually separate from controls bar */}
+        <div
+          className="flex items-center gap-0.5 p-0.5 rounded-lg border border-[#292C30] text-[11px] font-semibold backdrop-blur-md shadow-lg"
+          style={{ background: "rgba(16,18,20,0.95)" }}
+        >
+          <button
+            onClick={() => setViewMode("flat")}
+            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+              viewMode === "flat"
+                ? "bg-[#202327] text-[#F5F5F5] shadow-xs"
+                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#1a1d20]"
+            }`}
+            title="2D Canvas Flat Mode"
+          >
+            FLAT
+          </button>
+          <button
+            onClick={() => {
+              if (viewMode === "flat") setViewMode("soft-3d");
+              setShowPerspectiveSettings(!showPerspectiveSettings);
+            }}
+            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+              viewMode === "soft-3d" || viewMode === "deep-3d"
+                ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs font-bold"
+                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#1a1d20]"
+            }`}
+            title="3D Perspective Mode (Click for tilt angle)"
+          >
+            <span>3D</span>
+            {(viewMode === "soft-3d" || viewMode === "deep-3d") && (
+              <ChevronUp size={11} className={showPerspectiveSettings ? "rotate-180 transition-transform" : ""} />
+            )}
+          </button>
+          <button
+            onClick={() => setViewMode("presentation")}
+            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+              viewMode === "presentation"
+                ? "bg-[#39E58C] text-[#0B0D0F] shadow-xs font-bold"
+                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#1a1d20]"
+            }`}
+            title="Slide Deck Presentation Mode"
+          >
+            SLIDES
+          </button>
         </div>
       </div>
     </div>
