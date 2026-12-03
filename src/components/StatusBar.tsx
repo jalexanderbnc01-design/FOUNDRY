@@ -202,12 +202,12 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         )}
       </div>
 
-      {/* Right Control Bar: GRID | SNAP | GUIDES | ZOOM | MINIMAP | VIEW MODE */}
-      <div className="pointer-events-auto flex items-center gap-2">
-        {/* Perspective Tilt Controls Popover (when in 3D Mode) */}
+      {/* CENTER: View Mode Switcher — absolutely centered to avoid Minimap zoom bar overlap */}
+      <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2 flex flex-col items-center gap-1">
+        {/* Perspective Tilt Controls Popover (opens above, centered over the pill) */}
         {(viewMode === "soft-3d" || viewMode === "deep-3d") && showPerspectiveSettings && setCameraPitch && (
           <div
-            className={`absolute bottom-12 right-0 p-3 rounded-lg border backdrop-blur-md shadow-xl text-xs w-64 space-y-2 animate-in fade-in slide-in-from-bottom-2 ${
+            className={`p-3 rounded-lg border backdrop-blur-md shadow-xl text-xs w-64 space-y-2 animate-in fade-in slide-in-from-bottom-2 ${
               isDarkMode ? "bg-[#17191C] border-[#292C30] text-[#F5F5F5]" : "bg-[#F2EFE7] border-[#C7AE82] text-[#121A1F]"
             }`}
           >
@@ -229,6 +229,55 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           </div>
         )}
 
+        {/* View Mode Pill */}
+        <div
+          className="flex items-center gap-0.5 p-0.5 rounded-lg border border-[#292C30] text-[11px] font-semibold backdrop-blur-md shadow-lg"
+          style={{ background: "rgba(16,18,20,0.95)" }}
+        >
+          <button
+            onClick={() => setViewMode("flat")}
+            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+              viewMode === "flat"
+                ? "bg-[#202327] text-[#F5F5F5] shadow-xs"
+                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#1a1d20]"
+            }`}
+            title="2D Canvas Flat Mode"
+          >
+            FLAT
+          </button>
+          <button
+            onClick={() => {
+              if (viewMode === "flat") setViewMode("soft-3d");
+              setShowPerspectiveSettings(!showPerspectiveSettings);
+            }}
+            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+              viewMode === "soft-3d" || viewMode === "deep-3d"
+                ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs font-bold"
+                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#1a1d20]"
+            }`}
+            title="3D Perspective Mode (Click for tilt angle)"
+          >
+            <span>3D</span>
+            {(viewMode === "soft-3d" || viewMode === "deep-3d") && (
+              <ChevronUp size={11} className={showPerspectiveSettings ? "rotate-180 transition-transform" : ""} />
+            )}
+          </button>
+          <button
+            onClick={() => setViewMode("presentation")}
+            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+              viewMode === "presentation"
+                ? "bg-[#39E58C] text-[#0B0D0F] shadow-xs font-bold"
+                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#1a1d20]"
+            }`}
+            title="Slide Deck Presentation Mode"
+          >
+            SLIDES
+          </button>
+        </div>
+      </div>
+
+      {/* Right Control Bar: GRID | SNAP | GUIDES | ZOOM | MINIMAP */}
+      <div className="pointer-events-auto flex items-center gap-2">
         <div
           className={`flex items-center gap-1 p-1 rounded-lg border backdrop-blur-md shadow-lg text-xs transition-colors ${
             isDarkMode
@@ -333,52 +382,6 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <span className="text-[11px]">MINIMAP</span>
           </button>
 
-        </div>
-
-        {/* View Mode Switcher: standalone pill, visually separate from controls bar */}
-        <div
-          className="flex items-center gap-0.5 p-0.5 rounded-lg border border-[#292C30] text-[11px] font-semibold backdrop-blur-md shadow-lg"
-          style={{ background: "rgba(16,18,20,0.95)" }}
-        >
-          <button
-            onClick={() => setViewMode("flat")}
-            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-              viewMode === "flat"
-                ? "bg-[#202327] text-[#F5F5F5] shadow-xs"
-                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#1a1d20]"
-            }`}
-            title="2D Canvas Flat Mode"
-          >
-            FLAT
-          </button>
-          <button
-            onClick={() => {
-              if (viewMode === "flat") setViewMode("soft-3d");
-              setShowPerspectiveSettings(!showPerspectiveSettings);
-            }}
-            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
-              viewMode === "soft-3d" || viewMode === "deep-3d"
-                ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs font-bold"
-                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#1a1d20]"
-            }`}
-            title="3D Perspective Mode (Click for tilt angle)"
-          >
-            <span>3D</span>
-            {(viewMode === "soft-3d" || viewMode === "deep-3d") && (
-              <ChevronUp size={11} className={showPerspectiveSettings ? "rotate-180 transition-transform" : ""} />
-            )}
-          </button>
-          <button
-            onClick={() => setViewMode("presentation")}
-            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-              viewMode === "presentation"
-                ? "bg-[#39E58C] text-[#0B0D0F] shadow-xs font-bold"
-                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#1a1d20]"
-            }`}
-            title="Slide Deck Presentation Mode"
-          >
-            SLIDES
-          </button>
         </div>
       </div>
     </div>
