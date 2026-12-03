@@ -22,6 +22,8 @@ Slate Mode may request FOUNDRY previews through approved `canvas.*` tools. Add t
 
 **EDU-05B status:** Persistent productivity infrastructure is now implemented. Chrono Precision Timer (SQLite-backed, stable IDs, start/pause/resume/reset, Countdown Lock Screen for Challenge #1), Sticky Notes (SQLite-backed, localStorage migration, explicit data-ownership contract), and Course Material Auth (FOUNDRY bridge adapter, enrollment-gated references) are operational. Six new tools are registered in the Native Tool Registry (`education.get_timers`, `education.create_timer`, `education.control_timer`, `education.get_notes`, `education.create_note`, `education.get_authorized_materials`). Teacher Mode prefetch now includes timers and notes for Student Command Center requests. Write operations require explicit approval. AXISTRATUM remains deferred. Google Calendar deadline references and FOUNDRY UI `educationController.ts` wiring are partial. See `EDU_05B_PRODUCTIVITY_INTEGRATION_RESULTS.md`.
 
+
+**EDU-10 status:** A recoverable lesson-state controller now checkpoints the ten instructional stages in the existing FOUNDRY metadata store and delegates App Library launches to the existing registry. Its lifecycle and approval rejection were verified; the compact Education Controller panel renders, but its iframe control path and the five full browser scenarios remain partial. The Teacher Mode allowlist and runtime registry both contain 45 education tools, not 49. See `EDU_10_VERIFICATION_RESULTS.md`.
 ## Phase D — reviewed optional components
 
 Run license, dependency, resource, accessibility and security reviews before adopting any assessed library. Prefer adapters/export formats to bundled competing applications.
