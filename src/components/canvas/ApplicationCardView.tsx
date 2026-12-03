@@ -32,6 +32,23 @@ import { sharedDatabaseClient } from "../../services/data/SharedDatabaseClient";
 import { applicationObjectManager } from "../../services/canvas/ApplicationObjectManager";
 import { applicationRegistry } from "../../services/ApplicationRegistry";
 import { canvasIntelligenceService } from "../../services/canvas/CanvasIntelligenceService";
+import { STATUS_DISPLAY, type StatusState } from "../../theme";
+
+// EDU-10C: Shared status badge — consistent visual grammar across all app surfaces
+const StatusBadge: React.FC<{ state: StatusState; label?: string; className?: string }> = ({
+  state, label, className = "",
+}) => {
+  const d = STATUS_DISPLAY[state];
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${className}`}
+      style={{ color: d.color, background: d.bg, border: `1px solid ${d.color}30` }}
+    >
+      <span style={{ width: 5, height: 5, borderRadius: "50%", background: d.color, flexShrink: 0, display: "inline-block" }} />
+      {label ?? d.label}
+    </span>
+  );
+};
 
 interface ApplicationCardViewProps {
   element: BoardElement;
@@ -544,7 +561,8 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
               </div>
             </div>
 
-            {fcError && <div className="text-[10px] text-red-400 bg-red-900/20 px-2 py-1 rounded">{fcError}</div>}
+            {fcError && <StatusBadge state="error" label={fcError} className="w-full justify-start" />}
+            {fcGenerating && <StatusBadge state="ai-processing" className="w-full justify-start" />}
 
             {fcMode === "generate" ? (
               <div className="flex-1 flex flex-col gap-2">
@@ -850,7 +868,8 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
                 {sgGenerating ? "..." : "Generate"}
               </button>
             </div>
-            {sgError && <div className="text-[10px] text-red-400 bg-red-900/20 px-2 py-1 rounded">{sgError}</div>}
+            {sgGenerating && <StatusBadge state="ai-processing" className="w-full justify-start" />}
+            {sgError && <StatusBadge state="error" label={sgError} className="w-full justify-start" />}
 
             {/* Guide content */}
             {activeGuide ? (
@@ -1056,8 +1075,11 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
                     {generating ? "Generating..." : isTeachingDeck ? "Create Teaching Deck" : "Generate Slides"}
                   </button>
                 </div>
+                {(analyzing || generating) && (
+                  <StatusBadge state="ai-processing" label={analyzing ? "Analyzing essay…" : "Generating slides…"} className="w-full justify-start" />
+                )}
                 {generationError && (
-                  <div className="text-[10px] text-red-400 bg-red-900/20 p-1.5 rounded border border-red-800">{generationError}</div>
+                  <StatusBadge state="error" label={generationError} className="w-full justify-start" />
                 )}
               </div>
             ) : (
@@ -1231,7 +1253,8 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
                     {lpGenerating ? "Generating…" : "Generate"}
                   </button>
                 </div>
-                {lpError && <div className="text-[10px] text-red-400 bg-red-900/20 p-1.5 rounded">{lpError}</div>}
+                {lpGenerating && <StatusBadge state="ai-processing" className="w-full justify-start" />}
+                {lpError && <StatusBadge state="error" label={lpError} className="w-full justify-start" />}
               </div>
             ) : (
               <div className="space-y-2">
@@ -1404,7 +1427,8 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
                   className="w-full py-1 rounded text-[11px] font-medium bg-pink-700 hover:bg-pink-600 text-white disabled:opacity-50 cursor-pointer">
                   {cbGenerating ? "Generating 9 Activities…" : "Generate Choice Board"}
                 </button>
-                {cbError && <div className="text-[10px] text-red-400 bg-red-900/20 p-1.5 rounded">{cbError}</div>}
+                {cbGenerating && <StatusBadge state="ai-processing" className="w-full justify-start" />}
+                {cbError && <StatusBadge state="error" label={cbError} className="w-full justify-start" />}
               </div>
             ) : (
               <div className="grid grid-cols-3 gap-1.5">
@@ -1464,14 +1488,22 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
         }`}
       >
         <div className="flex items-center gap-1.5 min-w-0">
-          <Layers size={13} style={{ color: accent }} className="shrink-0" />
-          <span className="text-xs font-semibold truncate">{element.title || desc?.name || appId}</span>
+          <Layers size={13} style={{ color: accent }} className="shrink-0" aria-hidden="true" />
+          <span
+            className="text-[12px] font-semibold truncate"
+            title={desc?.summary || element.title || desc?.name || appId}
+          >
+            {element.title || desc?.name || appId}
+          </span>
           {element.courseId && (
-            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-slate-800 text-sky-300 border border-slate-700 shrink-0">
+            <span
+              className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-slate-800 text-sky-300 border border-slate-700 shrink-0"
+              title={`Course: ${element.courseId}`}
+            >
               {element.courseId}
             </span>
           )}
-          {element.locked && <Lock size={11} className="text-amber-400 shrink-0" />}
+          {element.locked && <Lock size={11} className="text-amber-400 shrink-0" title="Locked — read only" />}
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
@@ -1479,15 +1511,11 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
             <button
               onClick={toggleInteractionMode}
               onMouseDown={(e) => e.stopPropagation()}
-              className={`px-1.5 py-0.5 rounded text-[10px] font-medium border cursor-pointer flex items-center gap-1 ${
-                isAppMode
-                  ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
-                  : "bg-slate-800 text-slate-300 border-slate-700"
-              }`}
-              title={isAppMode ? "App Mode (interactions stay inside app)" : "Canvas Mode (drag/select card)"}
+              className="cursor-pointer"
+              title={isAppMode ? "App Mode active — interactions stay inside app. Click to switch to Canvas mode." : "Canvas Mode — drag/select card. Click to switch to App Mode."}
+              aria-label={isAppMode ? "Switch to Canvas mode" : "Switch to App mode"}
             >
-              <MousePointerClick size={10} />
-              {isAppMode ? "App Mode" : "Canvas"}
+              <StatusBadge state={isAppMode ? "ready" : "unavailable"} label={isAppMode ? "App Mode" : "Canvas"} />
             </button>
           )}
           <button
@@ -1512,10 +1540,11 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
           <button
             onClick={openFloating}
             onMouseDown={(e) => e.stopPropagation()}
-            className="p-1 rounded hover:bg-slate-700/60 text-slate-400 hover:text-slate-100 cursor-pointer"
+            className="p-1 rounded hover:bg-slate-700/60 text-slate-400 hover:text-slate-100 cursor-pointer transition-colors"
             title="Open in Floating Window"
+            aria-label={`Open ${element.title || desc?.name || appId} in floating window`}
           >
-            <ExternalLink size={11} />
+            <ExternalLink size={11} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -1527,13 +1556,13 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
             {element.content || desc?.summary}
           </div>
           <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
-            <span className="text-[10px] text-sky-300 font-medium truncate">
-              {referenceMeta}
-            </span>
+            <StatusBadge state="ready" label={referenceMeta} />
             <button
               onClick={toggleExpand}
               onMouseDown={(e) => e.stopPropagation()}
-              className="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-[10px] font-medium text-sky-200 cursor-pointer shrink-0 flex items-center gap-1"
+              className="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-[11px] font-medium text-sky-200 cursor-pointer shrink-0 flex items-center gap-1 transition-colors"
+              title="Expand to full interactive app"
+              aria-label={`Open ${element.title || desc?.name || appId} as live interactive app`}
             >
               <Sparkles size={10} /> Open Live
             </button>

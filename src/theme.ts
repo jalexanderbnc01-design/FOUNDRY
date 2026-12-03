@@ -35,6 +35,63 @@ export const THEME = {
   highlight: "#BCE5F8",
   coolUtility: "#557C7B",
   error: "#A55445",
+
+  // EDU-10C: Semantic status colors (shared across all surfaces)
+  statusReady: "#39E58C",       // green — ready, operational
+  statusLoading: "#BCE5F8",     // cyan — loading, working
+  statusAiProcessing: "#C4934B", // warm — AI is thinking
+  statusApproval: "#E5C84B",    // amber — approval required
+  statusCompleted: "#39E58C",   // green — completed successfully
+  statusError: "#A55445",       // red — error state
+  statusUnavailable: "#8B929C", // gray — service unavailable
+  statusDisconnected: "#557C7B", // teal-gray — disconnected
+} as const;
+
+// EDU-10C: Shared typography scale (minimum readable sizes per surface)
+export const FOUNDRY_TYPE = {
+  // Interface labels — minimum 11px for secondary, 12px for primary
+  labelXs: "10px",    // metadata only (timestamps, counts)
+  labelSm: "11px",    // secondary labels (badges, helper text)
+  labelBase: "12px",  // primary interface text
+  labelMd: "13px",    // section headers, card titles
+  labelLg: "14px",    // panel headers, prominent labels
+  // Mono / data
+  monoBase: "12px",
+  monoLg: "14px",
+} as const;
+
+// EDU-10C: Shared spacing scale
+export const FOUNDRY_SPACE = {
+  xs: "2px",
+  sm: "4px",
+  md: "8px",
+  lg: "12px",
+  xl: "16px",
+  xxl: "24px",
+} as const;
+
+// EDU-10C: Shared border radius scale
+export const FOUNDRY_RADIUS = {
+  sm: "4px",
+  md: "6px",
+  lg: "8px",
+  xl: "12px",
+} as const;
+
+// EDU-10C: Status badge variants — maps state names to display properties
+export type StatusState =
+  | "ready" | "loading" | "ai-processing" | "approval-required"
+  | "completed" | "error" | "unavailable" | "disconnected";
+
+export const STATUS_DISPLAY: Record<StatusState, { color: string; bg: string; label: string }> = {
+  "ready":             { color: "#39E58C", bg: "rgba(57,229,140,0.12)",   label: "Ready" },
+  "loading":           { color: "#BCE5F8", bg: "rgba(188,229,248,0.12)",  label: "Loading" },
+  "ai-processing":     { color: "#C4934B", bg: "rgba(196,147,75,0.15)",   label: "AI processing" },
+  "approval-required": { color: "#E5C84B", bg: "rgba(229,200,75,0.15)",   label: "Approval required" },
+  "completed":         { color: "#39E58C", bg: "rgba(57,229,140,0.10)",   label: "Completed" },
+  "error":             { color: "#A55445", bg: "rgba(165,84,69,0.15)",    label: "Error" },
+  "unavailable":       { color: "#8B929C", bg: "rgba(139,146,156,0.12)", label: "Unavailable" },
+  "disconnected":      { color: "#557C7B", bg: "rgba(85,124,123,0.12)",  label: "Disconnected" },
 } as const;
 
 /**
