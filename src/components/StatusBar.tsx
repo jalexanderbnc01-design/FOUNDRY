@@ -145,7 +145,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   return (
     <div
       id="canvas-bottom-dock"
-      className="fixed bottom-4 inset-x-5 z-40 flex items-center justify-between pointer-events-none select-none"
+      className="fixed bottom-4 inset-x-5 z-[175] flex items-center justify-between pointer-events-none select-none"
     >
       {/* Left Bar: Status & Coordinates Bar */}
       <div
