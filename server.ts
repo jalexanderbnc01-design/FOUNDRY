@@ -15,6 +15,7 @@ import { ollamaAdapter, validateOllamaBaseUrl } from "./src/server/ai/OllamaAdap
 import { aiStore } from "./src/server/ai/AIConversationStore";
 import { sharedDatabase } from "./src/server/database/SharedDatabase";
 import { youtubeService, extractYouTubeVideoId } from "./src/server/youtube/YouTubeService";
+import { teacherSessionController } from "./src/services/TeacherSessionController";
 
 const app = express();
 const server = http.createServer(app);
@@ -1608,6 +1609,35 @@ app.get("/api/ai/diagnostics", async (_req, res) => {
 // =============================================================================
 // FOUNDRY STAGE 3 — SHARED DATABASE, KNOWLEDGE, RAG, MEMORY & SYNC API
 // =============================================================================
+
+// EDU-10 — a recoverable lesson checkpoint.  It deliberately uses the
+// existing FOUNDRY metadata store and App Library registry; it is not an AI,
+// workflow, scheduler, or new academic-record store.
+app.get("/api/teacher-session", (_req, res) => {
+  res.json({ ok: true, session: teacherSessionController.get() });
+});
+app.post("/api/teacher-session/:action", async (req, res) => {
+  try {
+    const action = String(req.params.action || "");
+    const body = req.body || {};
+    let session;
+    if (action === "start") session = teacherSessionController.start(body);
+    else if (action === "pause") session = teacherSessionController.pause();
+    else if (action === "resume") session = teacherSessionController.resume();
+    else if (action === "next") session = teacherSessionController.next(body);
+    else if (action === "end") session = teacherSessionController.end();
+    else if (action === "cancel") session = teacherSessionController.cancel();
+    else if (action === "launch") {
+      if (typeof req.header("x-education-approval-id") !== "string" || !req.header("x-education-approval-id")?.trim()) {
+        return res.status(403).json({ ok: false, error: "EDUCATION_APPROVAL_REQUIRED", message: "Launching an App Library application requires an approved Native Tool Registry action." });
+      }
+      session = await teacherSessionController.launchRecommendedApp();
+    } else return res.status(404).json({ ok: false, error: "Unknown teaching-session action" });
+    res.json({ ok: true, session });
+  } catch (err: any) {
+    res.status(400).json({ ok: false, error: err?.message || "Teaching-session action failed" });
+  }
+});
 
 // Academic Context (Courses, Assignments, Tasks, Notes)
 app.get("/api/academic/courses", (_req, res) => {

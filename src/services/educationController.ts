@@ -166,12 +166,25 @@ function openAI(){
 }
 function drag(handle,resize){handle.addEventListener('pointerdown',e=>{if(e.button!==0||(!resize&&e.target.closest('button')))return;e.preventDefault();host.dispatchEvent(new CustomEvent('foundry:controller-focus'));const start={...rect},x=e.clientX,y=e.clientY;try{handle.setPointerCapture(e.pointerId)}catch{}panel.classList.add('dragging');function move(ev){if(resize){rect.w=start.w+ev.clientX-x;rect.h=start.h+ev.clientY-y;rect.w=Math.min(rect.w,innerWidth-rect.x);rect.h=Math.min(rect.h,innerHeight-rect.y)}else{rect.x=start.x+ev.clientX-x;rect.y=start.y+ev.clientY-y}expanded=false;layout();if(mini)beforeMini={x:rect.x,y:rect.y}}function end(){panel.classList.remove('dragging');handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);window.removeEventListener('blur',end);save();emitHostState()}handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);window.addEventListener('blur',end)})}drag($('bar'),false);drag($('grip'),true);$('grip').addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(e.key))return;e.preventDefault();if(e.key==='Home'){const d=defaults();rect.w=d.w;rect.h=d.h}else{const n=e.shiftKey?50:10;if(e.key==='ArrowLeft')rect.w-=n;if(e.key==='ArrowRight')rect.w+=n;if(e.key==='ArrowUp')rect.h-=n;if(e.key==='ArrowDown')rect.h+=n}expanded=false;layout();save()});
 panel.addEventListener('pointerdown',()=>host.dispatchEvent(new CustomEvent('foundry:controller-focus')),{signal:life.signal,capture:true});
+function mountTeacherSessionPanel(d){
+  if(!d||d.getElementById('teacherSessionPanel'))return;
+  const panel=d.createElement('section');panel.id='teacherSessionPanel';panel.setAttribute('aria-label','Teaching session');
+  panel.style.cssText='position:fixed;right:14px;bottom:14px;width:min(350px,calc(100vw - 28px));z-index:9999;padding:12px;border:1px solid #43736f;border-radius:12px;background:#102326;color:#e8f5f4;box-shadow:0 14px 32px #0008;font:12px system-ui,sans-serif';
+  panel.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px"><strong>Teaching session</strong><span data-ts="status" role="status">Ready</span></div><div data-ts="summary" style="margin:8px 0;color:#bdd5d2">Start a lesson to create a recoverable checkpoint.</div><div style="display:flex;flex-wrap:wrap;gap:6px"><button data-ts-action="start" type="button">Start Lesson</button><button data-ts-action="pause" type="button">Pause</button><button data-ts-action="resume" type="button">Resume</button><button data-ts-action="next" type="button">Next Activity</button><button data-ts-action="launch" type="button">Open App</button><button data-ts-action="end" type="button">End Lesson</button></div>';
+  d.body.append(panel);
+  const status=panel.querySelector('[data-ts="status"]'),summary=panel.querySelector('[data-ts="summary"]');
+  const render=s=>{status.textContent=s?s.status.replace(/_/g,' '):'Ready';summary.textContent=s?`${s.subject} · ${s.stage.replace(/_/g,' ')} — ${s.teacherInstructions} Next: ${s.recommendedActivity}`:'Start a lesson to create a recoverable checkpoint.'};
+  const request=async(action,body)=>{const r=await fetch(window.parent.location.origin+'/api/teacher-session/'+action,{method:action==='get'?'GET':'POST',headers:{'content-type':'application/json'},body:action==='get'?undefined:JSON.stringify(body||{})});const data=await r.json();if(!r.ok||!data.ok)throw new Error(data.message||data.error||'Teaching session action failed.');return data.session};
+  const execute=async action=>{try{let s;if(action==='start')s=await request('start',{subject:'Current course',objective:'Clarify the learning objective and assess existing knowledge.'});else if(action==='pause'||action==='resume'||action==='next'||action==='end')s=await request(action);else if(action==='launch')throw new Error('Opening an application requires an approved Slate AI Native Tool Registry action.');render(s)}catch(error){status.textContent='Action blocked';summary.textContent=error?.message||'Teaching session action failed.'}};
+  panel.addEventListener('click',e=>{const action=e.target?.closest('[data-ts-action]')?.dataset.tsAction;if(action)execute(action)});request('get').then(render).catch(()=>render(null));
+}
 window.addEventListener('resize',layout,{signal:life.signal});
 frame.addEventListener('load',()=>{
   layout();
   try{
     const d=frame.contentDocument;
     if(d){
+      mountTeacherSessionPanel(d);
       d.addEventListener('pointerdown',()=>host.dispatchEvent(new CustomEvent('foundry:controller-focus')),{signal:life.signal,capture:true});
       const courseBadge=d.getElementById('headerCourseCode');
       if(courseBadge){
