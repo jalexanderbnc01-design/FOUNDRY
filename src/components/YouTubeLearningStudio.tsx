@@ -36,6 +36,8 @@ import {
   Cloud,
 } from "lucide-react";
 import { windowManager, FoundryWindow } from "../services/WindowManager";
+import { useWindowTilt } from "../hooks/useWindowTilt";
+import { WindowTilt3DButton } from "./WindowTilt3DButton";
 import { sharedContextManager } from "../services/SharedContextManager";
 import { sharedDatabaseClient, AcademicCourse, AcademicAssignment, KnowledgeDocument } from "../services/data/SharedDatabaseClient";
 import { googleOAuthManager } from "../services/google/GoogleOAuthManager";
@@ -876,6 +878,9 @@ export function YouTubeLearningStudio() {
     };
   }, [searchQuery, searchDuration, searchOrder, searchEmbeddableOnly, genLanguage, sidebarTab, showBanner]);
 
+  // 3D Tilt support
+  const { mode: tiltMode, toggleMode: toggleTiltMode, tiltStyle } = useWindowTilt("youtube-studio");
+
   // Window drag / resize lifecycle (matched to StickyNotesPanel safety pattern)
   const isExpanded = winState?.state === "expanded";
   const renderLeft = isExpanded ? 14 : (winState?.position.x ?? 320);
@@ -1451,6 +1456,7 @@ export function YouTubeLearningStudio() {
           width: `${renderWidth}px`,
           height: isMinimized ? "44px" : `${renderHeight}px`,
           zIndex: winState.zIndex,
+          ...tiltStyle,
         }}
         onMouseDown={() => {
           windowManager.focus(YOUTUBE_STUDIO_WINDOW_ID);
@@ -1485,6 +1491,8 @@ export function YouTubeLearningStudio() {
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
+            <WindowTilt3DButton mode={tiltMode} onToggle={toggleTiltMode} />
+            <div className="w-[1px] h-4 bg-[#292C30] mx-0.5" />
             <button
               type="button"
               onClick={() => setCompactMode((v) => !v)}

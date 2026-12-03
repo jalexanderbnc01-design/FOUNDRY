@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
+import { setGlobalTiltWindowsEnabled, getGlobalTiltWindowsEnabled } from "../hooks/useWindowTilt";
 import { BoardElement, Viewport, ToolType, ViewMode } from "../types";
 import {
   Grid,
@@ -75,6 +76,15 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   isDarkMode = false,
 }) => {
   const [showPerspectiveSettings, setShowPerspectiveSettings] = useState(false);
+  const [tiltWindowsEnabled, setTiltWindowsEnabled] = useState(() => getGlobalTiltWindowsEnabled());
+
+  const handleTiltWindowsToggle = useCallback(() => {
+    setTiltWindowsEnabled((prev) => {
+      const next = !prev;
+      setGlobalTiltWindowsEnabled(next);
+      return next;
+    });
+  }, []);
 
   // Zoom helpers
   const handleZoom = (factor: number) => {
@@ -226,6 +236,19 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <p className="text-[10px] text-[#8B929C]">
               Tip: Hold <kbd className="font-mono bg-[#202327] px-1 py-0.5 rounded">Shift + Middle Mouse</kbd> to orbit freely!
             </p>
+            <div className="border-t border-[#292C30] pt-2 flex items-center justify-between">
+              <span className="text-[#8B929C]">Tilt app windows</span>
+              <button
+                onClick={handleTiltWindowsToggle}
+                className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-all cursor-pointer ${
+                  tiltWindowsEnabled
+                    ? "bg-[#39E58C]/15 text-[#39E58C] border border-[#39E58C]/30"
+                    : "bg-[#202327] text-[#8B929C] border border-[#292C30]"
+                }`}
+              >
+                {tiltWindowsEnabled ? "ON" : "OFF"}
+              </button>
+            </div>
           </div>
         )}
 

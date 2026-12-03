@@ -183,6 +183,7 @@ function mountTeacherSessionPanel(d){
       +'<span id="tsDot" style="width:8px;height:8px;border-radius:50%;background:#8B929C;flex-shrink:0"></span>'
       +'<strong style="flex:1;font-size:13px;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Slate AI Teacher</strong>'
       +'<span id="tsStatus" role="status" style="font-size:11px;color:#8B929C;white-space:nowrap;flex-shrink:0">Ready</span>'
+      +'<button id="ts3D" aria-label="Toggle 3D tilt" style="background:none;border:1px solid #2a4a48;color:#8B929C;cursor:pointer;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:600;line-height:1.6;flex-shrink:0;letter-spacing:.05em" title="Toggle 3D Tilt (follows canvas perspective)">3D</button>'
       +'<button id="tsMin" aria-label="Minimize teaching session" style="background:none;border:none;color:#8B929C;cursor:pointer;padding:3px 7px;border-radius:4px;font-size:15px;line-height:1;flex-shrink:0" title="Minimize (hides window; lesson continues)">−</button>'
       +'<button id="tsMax" aria-label="Maximize teaching session" style="background:none;border:none;color:#8B929C;cursor:pointer;padding:3px 7px;border-radius:4px;font-size:13px;line-height:1;flex-shrink:0" title="Maximize / Restore">⛶</button>'
       +'<button id="tsClose" aria-label="Close teaching session" style="background:none;border:none;color:#8B929C;cursor:pointer;padding:3px 7px;border-radius:4px;font-size:15px;line-height:1;flex-shrink:0" title="Close window (lesson continues)">×</button>'
@@ -307,6 +308,20 @@ function mountTeacherSessionPanel(d){
   win.addEventListener('click',e=>{const action=(e.target as HTMLElement)?.closest('[data-ts-action]')?.getAttribute('data-ts-action');if(action)execute(action)});
   win.addEventListener('pointerdown',event=>{(win as any).dataset.tsPointer='received';host.dispatchEvent(new CustomEvent('foundry:teacher-session-pointer',{detail:{button:(event as PointerEvent).button,target:((event.target as HTMLElement)?.textContent||'').trim().slice(0,80)}}))},{capture:true});
   request('get').then(render).catch(()=>{tsStatus.textContent='Unavailable';tsIns.textContent='Teaching session unavailable.';updateButtons('none')});
+  // 3D Tilt: sync teacher window transform with canvas camera
+  let tsTiltMode:string=localStorage.getItem('foundry-tilt-mode-ts-teacher')||'flat';
+  const ts3DBtn=win.querySelector('#ts3D') as HTMLButtonElement|null;
+  function applyTsTiltStyle(detail:{pitch:number;yaw:number;is3D:boolean}){
+    const active=tsTiltMode==='3d-tilt'&&detail.is3D;
+    win.style.transform=active?`perspective(1400px) rotateX(${detail.pitch}deg) rotateZ(${detail.yaw}deg)`:'';
+    win.style.transformOrigin='center top';
+    win.style.transition='transform 0.4s cubic-bezier(0.16,1,0.3,1)';
+    if(ts3DBtn){ts3DBtn.style.color=active?'#39E58C':'#8B929C';ts3DBtn.style.borderColor=active?'#557C7B':'#2a4a48';ts3DBtn.style.background=active?'rgba(57,229,140,0.1)':'none'}
+  }
+  const camChangeHandler=(ev:Event)=>applyTsTiltStyle((ev as CustomEvent).detail);
+  document.addEventListener('foundry:camera-change',camChangeHandler);
+  ts3DBtn?.addEventListener('click',e=>{e.stopPropagation();tsTiltMode=tsTiltMode==='flat'?'3d-tilt':'flat';localStorage.setItem('foundry-tilt-mode-ts-teacher',tsTiltMode);const root=document.documentElement;const pitch=parseFloat(root.style.getPropertyValue('--foundry-tilt-pitch')||'0');const yaw=parseFloat(root.style.getPropertyValue('--foundry-tilt-yaw')||'0');const is3D=root.style.getPropertyValue('--foundry-is-3d')==='1';applyTsTiltStyle({pitch,yaw,is3D})});
+  life.signal.addEventListener('abort',()=>document.removeEventListener('foundry:camera-change',camChangeHandler));
   (host as any)._tsWindow={open:showWin,toggle(){win.style.display==='none'?showWin():hideWin()}};
 }
 window.addEventListener('resize',layout,{signal:life.signal});

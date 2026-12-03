@@ -625,6 +625,19 @@ export const Canvas: React.FC<CanvasProps> = ({
     }
   }, [viewMode]);
 
+  // Broadcast camera state to floating windows via CustomEvent + CSS custom properties
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--foundry-tilt-pitch", `${cameraAngle.pitch}`);
+    root.style.setProperty("--foundry-tilt-yaw", `${cameraAngle.yaw}`);
+    root.style.setProperty("--foundry-is-3d", is3D ? "1" : "0");
+    document.dispatchEvent(
+      new CustomEvent("foundry:camera-change", {
+        detail: { pitch: cameraAngle.pitch, yaw: cameraAngle.yaw, is3D },
+      })
+    );
+  }, [cameraAngle, is3D]);
+
   // Temporary tool switching tracking (Hold E for eraser)
   const isHoldingEraser = useRef(false);
   const prevToolBeforeEraser = useRef<ToolType>("select");
