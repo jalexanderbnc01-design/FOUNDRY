@@ -14,6 +14,7 @@ import { ALL_RELATIONSHIP_TYPES, relationshipEngine } from "../canvas/Relationsh
 import { applicationObjectManager } from "../canvas/ApplicationObjectManager";
 import { visualContextService } from "../vision/VisualContextService";
 import { workspaceBuilderService } from "../workspaces/WorkspaceBuilderService";
+import { registerWorkspaceTools } from "./WorkspaceToolRegistrations";
 
 function wrapTool<T>(fn: () => T): T {
   try {
@@ -1939,4 +1940,7 @@ export function registerStage5Tools(tools: Map<string, AIToolDefinition>) {
     inputSchema: { type: "object", properties: {} },
     handler: () => workspaceBuilderService.getGenerationStatus(),
   });
+
+  // ── Intelligent Spatial Workspace tools (AI Arrange + Smart Fit) ────────────
+  registerWorkspaceTools(tools);
 }

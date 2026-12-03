@@ -19,8 +19,24 @@ import {
   Compass,
   Sliders,
   ChevronUp,
+  ChevronDown,
+  RotateCw,
   HelpCircle,
 } from "lucide-react";
+import {
+  workspaceArrangementEngine,
+  ARRANGEMENT_MODE_LABELS,
+  ARRANGEMENT_MODE_DESCRIPTIONS,
+  ARRANGEMENT_SCOPE_LABELS,
+  ArrangementMode,
+  ArrangementScope,
+} from "../services/workspace/WorkspaceArrangementEngine";
+import {
+  smartFitCalculator,
+  FIT_MODE_LABELS,
+  FitMode,
+} from "../services/workspace/SmartFitCalculator";
+import { workspaceLayoutTransaction } from "../services/workspace/WorkspaceLayoutTransaction";
 
 interface StatusBarProps {
   viewport: Viewport;
@@ -77,6 +93,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 }) => {
   const [showPerspectiveSettings, setShowPerspectiveSettings] = useState(false);
   const [tiltWindowsEnabled, setTiltWindowsEnabled] = useState(() => getGlobalTiltWindowsEnabled());
+  const [showArrangeMenu, setShowArrangeMenu] = useState(false);
+  const [showFitMenu, setShowFitMenu] = useState(false);
+  const [arrangeScope, setArrangeScope] = useState<ArrangementScope>("workspace");
+  const [isArranging, setIsArranging] = useState(false);
 
   const handleTiltWindowsToggle = useCallback(() => {
     setTiltWindowsEnabled((prev) => {
@@ -84,6 +104,29 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       setGlobalTiltWindowsEnabled(next);
       return next;
     });
+  }, []);
+
+  const handleArrange = useCallback(async (mode: ArrangementMode) => {
+    setIsArranging(true);
+    setShowArrangeMenu(false);
+    try {
+      await workspaceArrangementEngine.arrange(mode, arrangeScope);
+    } finally {
+      setIsArranging(false);
+    }
+  }, [arrangeScope]);
+
+  const handleFit = useCallback(async (mode: FitMode) => {
+    setShowFitMenu(false);
+    await smartFitCalculator.fit(mode);
+  }, []);
+
+  const handleWorkspaceUndo = useCallback(async () => {
+    await workspaceLayoutTransaction.undo();
+  }, []);
+
+  const handleWorkspaceRedo = useCallback(async () => {
+    await workspaceLayoutTransaction.redo();
   }, []);
 
   // Zoom helpers
@@ -404,6 +447,123 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <Map size={13} />
             <span className="text-[11px]">MINIMAP</span>
           </button>
+
+          <span className="opacity-20 mx-0.5">|</span>
+
+          {/* AI ARRANGE dropdown */}
+          <div className="relative">
+            {showArrangeMenu && (
+              <div className="absolute bottom-full right-0 mb-2 w-72 rounded-lg border border-[#292C30] bg-[#101214]/98 backdrop-blur-md shadow-xl text-xs animate-in fade-in slide-in-from-bottom-2 z-50">
+                <div className="flex items-center justify-between px-3 py-2 border-b border-[#292C30]">
+                  <span className="font-semibold text-[#F5F5F5] flex items-center gap-1.5">
+                    <Sparkles size={12} className="text-[#BCE5F8]" />
+                    AI Arrange
+                  </span>
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      onClick={handleWorkspaceUndo}
+                      disabled={!workspaceLayoutTransaction.canUndo()}
+                      className="p-1 rounded hover:bg-[#202327] text-[#8B929C] hover:text-[#F5F5F5] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      title="Undo last arrangement"
+                    >
+                      <RotateCcw size={11} />
+                    </button>
+                    <button
+                      onClick={handleWorkspaceRedo}
+                      disabled={!workspaceLayoutTransaction.canRedo()}
+                      className="p-1 rounded hover:bg-[#202327] text-[#8B929C] hover:text-[#F5F5F5] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      title="Redo arrangement"
+                    >
+                      <RotateCw size={11} />
+                    </button>
+                  </div>
+                </div>
+                {/* Scope tabs */}
+                <div className="flex items-center gap-1 px-2 pt-2 pb-1">
+                  {(["canvas_only", "windows_only", "workspace"] as ArrangementScope[]).map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => setArrangeScope(s)}
+                      className={`flex-1 py-1 rounded text-[10px] font-semibold transition-all cursor-pointer ${
+                        arrangeScope === s
+                          ? "bg-[#202327] text-[#F5F5F5]"
+                          : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#1a1d20]"
+                      }`}
+                    >
+                      {ARRANGEMENT_SCOPE_LABELS[s]}
+                    </button>
+                  ))}
+                </div>
+                {/* Mode list */}
+                <div className="p-1.5 space-y-0.5">
+                  {(["auto", "balanced", "focus", "classroom", "research", "presentation", "spatial", "custom"] as ArrangementMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      onClick={() => handleArrange(mode)}
+                      disabled={isArranging}
+                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[#202327] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <div className="font-semibold text-[#F5F5F5] text-[11px]">{ARRANGEMENT_MODE_LABELS[mode]}</div>
+                      <div className="text-[10px] text-[#8B929C] mt-0.5">{ARRANGEMENT_MODE_DESCRIPTIONS[mode]}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <button
+              onClick={() => { setShowArrangeMenu((p) => !p); setShowFitMenu(false); }}
+              className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+                showArrangeMenu
+                  ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
+                  : isArranging
+                  ? "text-[#BCE5F8] animate-pulse"
+                  : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#202327]"
+              }`}
+              title="AI Arrange workspace (Windows, Canvas, or Both)"
+            >
+              <Sparkles size={13} />
+              <span className="text-[11px]">ARRANGE</span>
+              <ChevronDown size={10} className={showArrangeMenu ? "rotate-180 transition-transform" : ""} />
+            </button>
+          </div>
+
+          {/* SMART FIT dropdown */}
+          <div className="relative">
+            {showFitMenu && (
+              <div className="absolute bottom-full right-0 mb-2 w-52 rounded-lg border border-[#292C30] bg-[#101214]/98 backdrop-blur-md shadow-xl text-xs animate-in fade-in slide-in-from-bottom-2 z-50">
+                <div className="px-3 py-2 border-b border-[#292C30]">
+                  <span className="font-semibold text-[#F5F5F5] flex items-center gap-1.5">
+                    <Maximize2 size={12} className="text-[#BCE5F8]" />
+                    Smart Fit
+                  </span>
+                </div>
+                <div className="p-1.5 space-y-0.5">
+                  {(["smart_fit", "fit_all", "fit_selection", "fit_windows", "fit_content", "fit_active", "restore_previous"] as FitMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      onClick={() => handleFit(mode)}
+                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[#202327] text-[#8B929C] hover:text-[#F5F5F5] transition-colors cursor-pointer font-medium text-[11px]"
+                    >
+                      {FIT_MODE_LABELS[mode]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <button
+              onClick={() => { setShowFitMenu((p) => !p); setShowArrangeMenu(false); }}
+              className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+                showFitMenu
+                  ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
+                  : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#202327]"
+              }`}
+              title="Smart Fit canvas viewport"
+            >
+              <Maximize2 size={13} />
+              <span className="text-[11px]">FIT</span>
+              <ChevronDown size={10} className={showFitMenu ? "rotate-180 transition-transform" : ""} />
+            </button>
+          </div>
 
         </div>
       </div>

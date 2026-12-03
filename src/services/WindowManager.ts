@@ -702,6 +702,41 @@ class WindowManagerService {
     return all.map((w) => ({ ...w }));
   }
 
+  /**
+   * Programmatic arrangement move — bypasses draggable/resizable guards so
+   * WorkspaceArrangementEngine can reposition any registered window.
+   * Still clamps to viewport and fires adapter hooks.
+   */
+  arrangeWindow(
+    windowId: string,
+    position: { x: number; y: number },
+    size: { width: number; height: number }
+  ): FoundryWindow | null {
+    const win = this.windows.get(windowId);
+    if (!win) return null;
+    if (!Number.isFinite(position.x) || !Number.isFinite(position.y)) return null;
+    if (!Number.isFinite(size.width) || !Number.isFinite(size.height)) return null;
+
+    const clamped = this.clampToViewport(position, size, win.state === "minimized");
+    if (
+      clamped.position.x !== win.position.x ||
+      clamped.position.y !== win.position.y
+    ) {
+      win.position = clamped.position;
+      this.adapters.get(windowId)?.onMove?.(win.position);
+    }
+    if (
+      clamped.size.width !== win.size.width ||
+      clamped.size.height !== win.size.height
+    ) {
+      win.size = clamped.size;
+      this.adapters.get(windowId)?.onResize?.(win.size);
+    }
+    this.notify();
+    this.scheduleSave();
+    return { ...win };
+  }
+
   getChildWindows(parentWindowId: string): FoundryWindow[] {
     return this.getWindows(parentWindowId);
   }
