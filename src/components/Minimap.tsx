@@ -89,7 +89,7 @@ export const Minimap: React.FC<MinimapProps> = ({
   return (
     <div
       id="canvas-minimap-controls"
-      className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-2 select-none"
+      className="fixed bottom-16 right-5 z-40 flex flex-col items-end gap-2 select-none"
     >
       {/* Minimap Preview Drawer */}
       {isOpen && (
