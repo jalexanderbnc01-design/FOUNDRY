@@ -71,6 +71,16 @@ function handlePacket(packet: Record<string, unknown>) {
     } catch (_e) { /* browser storage can be unavailable; source remains valid */ }
     return;
   }
+  if (packet["type"] === "SLATE_EDU_LEARNING_ACTIVITY") {
+    const payload = (packet["payload"] && typeof packet["payload"] === "object" ? packet["payload"] : {}) as Record<string, unknown>;
+    // CONNECT-06: receiver writes only through FOUNDRY's constrained endpoint.
+    // Failures are returned to Notebook through the same trusted bridge packet.
+    void fetch("/api/academic/learning-activities", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) })
+      .then(async (response) => ({ response, body: await response.json().catch(() => null) }))
+      .then(({ response, body }) => bridge?.send("SLATE_EDU_LEARNING_ACTIVITY_RESULT", { eventId: payload["eventId"], ok: response.ok && body?.ok !== false, result: body }, "foundry-notebook"))
+      .catch(() => bridge?.send("SLATE_EDU_LEARNING_ACTIVITY_RESULT", { eventId: payload["eventId"], ok: false, error: "FOUNDRY_UNAVAILABLE" }, "foundry-notebook"));
+    return;
+  }
   if (packet["type"] !== "SLATE_APP_REQUEST") return;
   const payload = (packet["payload"] && typeof packet["payload"] === "object" ? packet["payload"] : {}) as Record<string, unknown>;
   const operation = typeof payload["operation"] === "string" ? payload["operation"] : "";

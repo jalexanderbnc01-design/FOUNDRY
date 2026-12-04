@@ -3454,6 +3454,47 @@ app.patch("/api/academic/choice-boards/:boardId/activities/:activityId/complete"
 });
 
 // Study Sessions (Session Timer)
+// CONNECT-06: authoritative, narrowly scoped learning activity write path.
+// Activities are represented as existing study-session evidence; this module
+// does not create grades, mastery records, or a second academic database.
+const learningActivityAudit = new Map<string, any>();
+const allowedLearningActivities = new Set(['study_started', 'study_completed', 'notes_reviewed', 'document_read', 'read_along', 'assignment_work', 'flashcard_practice', 'component_completed']);
+app.get("/api/academic/learning-activities", (req, res) => {
+  try {
+    const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
+    const activities = [...learningActivityAudit.values()].filter((entry) => !courseId || entry.courseId === courseId);
+    res.json({ ok: true, activities, count: activities.length });
+  } catch (err: any) { res.status(500).json({ ok: false, error: err?.message || "Failed to get learning activities" }); }
+});
+app.post("/api/academic/learning-activities", (req, res) => {
+  try {
+    const body = req.body || {};
+    const eventId = typeof body.eventId === "string" ? body.eventId.trim() : "";
+    const courseId = typeof body.courseId === "string" ? body.courseId.trim() : "";
+    const originApp = typeof body.originApp === "string" ? body.originApp.trim() : "";
+    const activityType = typeof body.activityType === "string" ? body.activityType.trim() : "";
+    const completion = body.completion === "observed" || body.completion === "student_reported" ? body.completion : "observed";
+    if (!eventId || eventId.length > 160 || !courseId || courseId.length > 200 || !['foundry-notebook', 'foundry-class', 'foundry-studio'].includes(originApp) || !allowedLearningActivities.has(activityType)) {
+      return res.status(400).json({ ok: false, error: "INVALID_LEARNING_ACTIVITY" });
+    }
+    if (learningActivityAudit.has(eventId)) return res.json({ ok: true, duplicate: true, activity: learningActivityAudit.get(eventId) });
+    const durationSeconds = Math.max(0, Math.min(86400, Number(body.durationSeconds) || 0));
+    const activity = {
+      eventId, studentId: typeof body.studentId === "string" ? body.studentId.slice(0, 200) : null, courseId,
+      lessonId: typeof body.lessonId === "string" ? body.lessonId.slice(0, 200) : null,
+      assignmentId: typeof body.assignmentId === "string" ? body.assignmentId.slice(0, 200) : null,
+      sessionId: typeof body.sessionId === "string" ? body.sessionId.slice(0, 200) : null,
+      originApp, activityType, durationSeconds, completion,
+      artifactRefs: Array.isArray(body.artifactRefs) ? body.artifactRefs.filter((id: unknown) => typeof id === "string").slice(0, 20) : [],
+      timestamp: typeof body.timestamp === "number" ? body.timestamp : Date.now(), verificationStatus: "unverified",
+    };
+    // Completion is student-reported only. No endpoint here changes lesson,
+    // assignment, grade, or assessment state without a dedicated confirmation flow.
+    sharedDatabase.recordStudySession({ id: `activity:${eventId}`, courseId, deckId: null, durationSeconds, score: null, notes: JSON.stringify({ kind: "learning-activity", ...activity }), createdAt: activity.timestamp });
+    learningActivityAudit.set(eventId, activity);
+    res.status(201).json({ ok: true, duplicate: false, activity });
+  } catch (err: any) { res.status(500).json({ ok: false, error: err?.message || "Failed to record learning activity" }); }
+});
 app.get("/api/academic/study-sessions", (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
