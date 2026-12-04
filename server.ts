@@ -534,6 +534,10 @@ const requireLocalhost = (req: express.Request, res: express.Response, next: exp
   return next();
 };
 app.use(/^\/api\/education\/slate/ as any, requireLocalhost);
+// CONNECT-02: the education-context proxy is also localhost-only — it forwards
+// session context (ID references only) to the Slate host, same trust level as
+// the slate-notes/slate-panel-data proxies above.
+app.use(/^\/api\/education\/context/ as any, requireLocalhost);
 
 // EDU-05D: Slate notes proxy — FOUNDRY exposes Slate's notes service under its
 // own API so the FOUNDRY frontend can read/write Slate sticky notes without the
@@ -606,6 +610,55 @@ app.get("/api/education/slate-panel-data", async (_req, res) => {
   } catch (err: any) {
     return res.json({ ok: false, mode: "slate", error: err?.message || "Slate services unavailable", timers: [], notes: [], regimen: null, calendar: null });
   }
+});
+
+// CONNECT-02: Slate education-context proxy. FOUNDRY's frontend reaches the
+// shared education context through these same-origin routes (the browser never
+// needs Slate's URL and no CORS is involved). Standalone Mode: when
+// SLATE_HOST_URL is unset or Slate is unreachable every route returns 503 with
+// code SLATE_CONTEXT_UNAVAILABLE so the bridge client reports "disconnected".
+const slateContextUnavailable = (res: express.Response, detail?: string) =>
+  res.status(503).json({ ok: false, code: "SLATE_CONTEXT_UNAVAILABLE", error: detail || "Slate education context unavailable" });
+
+const slateContextFetch = async (path: string, init?: RequestInit) => {
+  const base = (process.env.SLATE_HOST_URL || "").replace(/\/+$/, "");
+  if (!base) throw new Error("SLATE_HOST_URL not set — standalone mode");
+  const r = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(6000), ...init });
+  return r;
+};
+
+app.get("/api/education/context", async (req, res) => {
+  try {
+    const qs = req.query ? new URLSearchParams(req.query as Record<string, string>).toString() : "";
+    const r = await slateContextFetch(`/api/education/context${qs ? "?" + qs : ""}`);
+    const body = await r.json().catch(() => null);
+    res.status(r.ok ? 200 : r.status).json(body || { ok: false });
+  } catch (err: any) { slateContextUnavailable(res, err?.message); }
+});
+
+app.put("/api/education/context", async (req, res) => {
+  try {
+    const r = await slateContextFetch("/api/education/context", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(req.body || {}) });
+    const body = await r.json().catch(() => null);
+    res.status(r.ok ? 200 : r.status).json(body || { ok: false });
+  } catch (err: any) { slateContextUnavailable(res, err?.message); }
+});
+
+app.post("/api/education/context/session", async (req, res) => {
+  try {
+    const r = await slateContextFetch("/api/education/context/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req.body || {}) });
+    const body = await r.json().catch(() => null);
+    res.status(r.status).json(body || { ok: false });
+  } catch (err: any) { slateContextUnavailable(res, err?.message); }
+});
+
+app.get("/api/education/context/history", async (req, res) => {
+  try {
+    const qs = req.query ? new URLSearchParams(req.query as Record<string, string>).toString() : "";
+    const r = await slateContextFetch(`/api/education/context/history${qs ? "?" + qs : ""}`);
+    const body = await r.json().catch(() => null);
+    res.status(r.ok ? 200 : r.status).json(body || { ok: false });
+  } catch (err: any) { slateContextUnavailable(res, err?.message); }
 });
 
 app.get("/api/boards", async (req, res) => {
