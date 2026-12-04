@@ -661,6 +661,29 @@ app.get("/api/education/context/history", async (req, res) => {
   } catch (err: any) { slateContextUnavailable(res, err?.message); }
 });
 
+// CONNECT-05: narrow proxy for the Slate-owned artifact reference ledger.
+// It deliberately exposes only reference metadata and transfer requests; this
+// process never becomes a second document or academic-record database.
+app.get("/api/education/artifacts", async (req, res) => {
+  try {
+    const qs = req.query ? new URLSearchParams(req.query as Record<string, string>).toString() : "";
+    const r = await slateContextFetch(`/api/education/artifacts${qs ? "?" + qs : ""}`);
+    res.status(r.status).json(await r.json().catch(() => ({ ok: false })));
+  } catch (e) { slateContextUnavailable(res, e instanceof Error ? e.message : undefined); }
+});
+app.post("/api/education/artifacts", async (req, res) => {
+  try {
+    const r = await slateContextFetch("/api/education/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req.body || {}) });
+    res.status(r.status).json(await r.json().catch(() => ({ ok: false })));
+  } catch (e) { slateContextUnavailable(res, e instanceof Error ? e.message : undefined); }
+});
+app.post("/api/education/artifacts/:artifactId/transfer", async (req, res) => {
+  try {
+    const r = await slateContextFetch(`/api/education/artifacts/${encodeURIComponent(req.params.artifactId)}/transfer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req.body || {}) });
+    res.status(r.status).json(await r.json().catch(() => ({ ok: false })));
+  } catch (e) { slateContextUnavailable(res, e instanceof Error ? e.message : undefined); }
+});
+
 app.get("/api/boards", async (req, res) => {
   try {
     const allBoards = await boardStore.getAllBoards();

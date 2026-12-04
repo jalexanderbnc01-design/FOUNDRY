@@ -48,6 +48,29 @@ function applyEducationContext(ctx: EducationContext | null) {
 
 function handlePacket(packet: Record<string, unknown>) {
   if (!bridge) return;
+  if (packet["type"] === "SLATE_EDU_ARTIFACT_TRANSFER") {
+    const payload = (packet["payload"] && typeof packet["payload"] === "object" ? packet["payload"] : {}) as Record<string, unknown>;
+    const artifact = payload["artifact"];
+    if (!artifact || typeof artifact !== "object") return;
+    // CONNECT-05: retain a reference/card descriptor only. The source app owns
+    // its document; FOUNDRY never imports notebook content into SharedDatabase.
+    try {
+      const key = "foundry:artifact-references";
+      const raw = window.localStorage.getItem(key);
+      const saved = raw ? JSON.parse(raw) : [];
+      const list = Array.isArray(saved) ? saved : [];
+      const id = (artifact as Record<string, unknown>)["id"];
+      if (typeof id === "string" && !list.some((entry) => entry?.id === id)) {
+        window.localStorage.setItem(key, JSON.stringify([...list, {
+          ...artifact,
+          receivedAt: new Date().toISOString(),
+          snapshot: (payload["transfer"] as Record<string, unknown> | undefined)?.["mode"] === "snapshot" ? payload["snapshot"] ?? null : null,
+        }]));
+      }
+      window.dispatchEvent(new CustomEvent("foundry:artifact-reference", { detail: artifact }));
+    } catch (_e) { /* browser storage can be unavailable; source remains valid */ }
+    return;
+  }
   if (packet["type"] !== "SLATE_APP_REQUEST") return;
   const payload = (packet["payload"] && typeof packet["payload"] === "object" ? packet["payload"] : {}) as Record<string, unknown>;
   const operation = typeof payload["operation"] === "string" ? payload["operation"] : "";

@@ -34,6 +34,7 @@ function sendWithRetry(b: EduBridgeLike, type: string, payload: Record<string, u
 export function EducationAppsMenu() {
   const [courseId, setCourseId] = useState<string | null>(sharedContextManager.getContext().activeCourseId);
   const [open, setOpen] = useState(false);
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
 
   useEffect(() => sharedContextManager.subscribe((ctx) => setCourseId(ctx.activeCourseId)), []);
 
@@ -69,10 +70,40 @@ export function EducationAppsMenu() {
     setOpen(false);
   };
 
+  const shareCourseReference = async () => {
+    const b = bridge();
+    if (!b || !courseId) return;
+    setShareStatus("Sharing course reference…");
+    try {
+      const payload = {
+        ownerId: "foundry-studio", type: "material", title: `Course reference: ${courseId}`,
+        association: { courseId, lessonId, assignmentId },
+        source: { appId: "foundry-studio", ref: `course:${courseId}` }, format: "reference", revision: 1,
+        preview: { kind: "foundry-course", text: "Open the original course in FOUNDRY. Academic records remain authoritative in FOUNDRY." },
+        permissions: { visibility: "owner-and-associated-apps", allowPreview: true, allowSnapshot: false },
+      };
+      const saved = await fetch("/api/education/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+      const data = await saved.json();
+      if (!saved.ok || !data.ok || !data.artifact) throw new Error(data.error || "Could not save course reference.");
+      const transferResponse = await fetch(`/api/education/artifacts/${encodeURIComponent(data.artifact.id)}/transfer`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sourceAppId: "foundry-studio", targetAppId: "foundry-notebook", mode: "reference" }),
+      });
+      const transferData = await transferResponse.json();
+      if (!transferResponse.ok || !transferData.ok) throw new Error(transferData.error || "Could not prepare course reference.");
+      b.openApp?.("foundry-notebook", { courseId });
+      b.send?.("SLATE_EDU_ARTIFACT_TRANSFER", { artifact: data.artifact, transfer: transferData.transfer }, "foundry-notebook");
+      setShareStatus(data.duplicate ? "Course reference already shared." : "Course reference shared with Notebook.");
+    } catch (error) {
+      setShareStatus(error instanceof Error ? error.message : "Course reference could not be shared.");
+    }
+  };
+
   const items: { label: string; icon: typeof BookOpen; onClick: () => void; disabled?: boolean }[] = [
     { label: "Open associated class", icon: GraduationCap, onClick: () => void openClass() },
     { label: "Open lesson notebook", icon: BookOpen, onClick: () => openNotebook({ lessonId }), disabled: !lessonId },
     { label: "Open assignment notebook", icon: ClipboardList, onClick: () => openNotebook({ assignmentId }), disabled: !assignmentId },
+    { label: "Share course reference with Notebook", icon: BookOpen, onClick: () => void shareCourseReference() },
     { label: "Return to course", icon: DoorOpen, onClick: () => { bridge()?.focusApp?.("foundry-studio", { courseId }); setOpen(false); } },
     { label: "Open coordinated classroom", icon: LayoutGrid, onClick: () => {
       const b = bridge();
@@ -121,6 +152,7 @@ export function EducationAppsMenu() {
                 {item.label}
               </button>
             ))}
+            {shareStatus && <p className="border-t px-3 py-2 text-xs" style={{ borderColor: THEME.borderMain, color: THEME.secondaryText }} role="status">{shareStatus}</p>}
           </div>
         </>
       )}
