@@ -3,6 +3,7 @@ import { UserPresence, ViewMode, ToolType, ShapeType, BoardElement, BoardMetadat
 import { Logo } from "./Logo";
 import { THEME } from "../theme";
 import { AppMenuDrawer } from "./AppMenuDrawer";
+import { EducationAppsMenu } from "./EducationAppsMenu";
 import {
   Undo2,
   Redo2,
@@ -1503,6 +1504,9 @@ export const Header: React.FC<HeaderProps> = ({
               <Search size={15} />
             </button>
           )}
+
+          {/* CONNECT-04: cross-app education navigation */}
+          <EducationAppsMenu />
 
           {/* ● 3 ONLINE STATUS PILL */}
           <div id="collab-trigger" className="relative">
