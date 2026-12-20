@@ -22,7 +22,7 @@ import { youtubeService, extractYouTubeVideoId } from "./src/server/youtube/YouT
 import { teacherSessionController } from "./src/services/TeacherSessionController";
 import { classifyPresentationCaller, requirePresentationPermission } from "./src/server/security/presentationAuthorization";
 import { paletteForTheme } from "../Slate/apps/slate-ai-intelligence-toolkit/src/design-engine/export/exportPalettes";
-import { toolkitEvaluate, toolkitResearch, toolkitStatus, ToolkitEvalCase, ToolkitEvalResult, ToolkitUnavailableError } from "./src/server/toolkit/toolkitBridge";
+import { toolkitEvaluate, toolkitExplain, toolkitResearch, toolkitStatus, ToolkitEvalCase, ToolkitEvalResult, ToolkitUnavailableError, ExplanationSource, ExplanationStudyGuideOutput, ExplanationFlashcardsOutput } from "./src/server/toolkit/toolkitBridge";
 
 const app = express();
 const server = http.createServer(app);
@@ -3014,7 +3014,9 @@ app.post("/api/knowledge/documents", (req, res) => {
   }
 });
 
-app.delete("/api/knowledge/documents/:id", (req, res) => {
+// Deleting a source document is a destructive operation: it uses the same delete policy as the
+// other education delete routes (denied to the browser unless the operator grants delete).
+app.delete("/api/knowledge/documents/:id", requirePresentationPermission("delete"), (req, res) => {
   try {
     const success = sharedDatabase.deleteDocument(req.params.id);
     res.json({ ok: true, deleted: success });
@@ -3718,8 +3720,9 @@ app.delete("/api/academic/courses/:id", (req, res) => {
 
 app.delete("/api/academic/study-guides/:id", requirePresentationPermission("delete"), (req, res) => {
   try {
-    const ok = sharedDatabase.deleteStudyGuide(req.params.id);
-    res.json({ ok: true, deleted: ok });
+    // Linked decks are unlinked, never deleted. Their cards and review history are kept.
+    const result = sharedDatabase.deleteStudyGuide(req.params.id);
+    res.json({ ok: true, deleted: result.deleted, unlinkedDecks: result.unlinkedDecks });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || "Failed to delete study guide" });
   }
@@ -3775,6 +3778,41 @@ app.post("/api/education/study-guide/generate", requirePresentationPermission("g
       const docs = sharedDatabase.getDocuments();
       const courseDocs = docs.filter((d: any) => d.courseId === courseId);
       sourceText = courseDocs.map((d: any) => d.extractedText || d.content || "").join("\n\n").slice(0, 8000);
+    }
+
+    // Intelligence Toolkit engine: the shared explanation capability (same one the standalone
+    // Explanation Studio uses). Opt-in per request; the native path below is unchanged.
+    if (body.engine === "toolkit") {
+      try {
+        const sources: ExplanationSource[] = [{ id: docIds[0] || courseId, title: topic || courseId, text: sourceText }];
+        const result = await toolkitExplain<ExplanationStudyGuideOutput>({
+          kind: "study-guide",
+          topic,
+          difficulty,
+          depth: body.depth,
+          audience: body.audience,
+          sources,
+        });
+        const out = result.output;
+        const now = Date.now();
+        const guideId = `sg_${now}_${Math.random().toString(36).slice(2, 6)}`;
+        const guide = {
+          id: guideId,
+          courseId,
+          title: out.title || `${topic} Study Guide`,
+          content: out.overview || "",
+          sections: out.sections || [],
+          keyTerms: out.keyTerms || [],
+          sourceDocumentIds: docIds,
+          generation: result.provenance,
+          createdAt: now,
+          updatedAt: now,
+        };
+        sharedDatabase.upsertStudyGuide(guide);
+        return res.json({ ok: true, guide, engine: "toolkit", generation: result.provenance });
+      } catch (err: any) {
+        return toolkitGenerationError(res, err);
+      }
     }
 
     const prompt = `You are an expert study guide creator. Generate a comprehensive finals study guide for a ${difficulty}-level course.
@@ -4026,6 +4064,61 @@ function anchorWord(text: string): string | null {
   const words: string[] = String(text || "").toLowerCase().match(/[a-z]{5,}/g) ?? [];
   if (words.length === 0) return null;
   return words.reduce((best, w) => (w.length > best.length ? w : best), words[0]);
+}
+
+// Explanation-capability failures. An unreachable Toolkit is 503 TOOLKIT_UNAVAILABLE so the UI can
+// offer FOUNDRY's native generation; request-level rejections keep their own status.
+function toolkitGenerationError(res: any, err: unknown) {
+  if (err instanceof ToolkitUnavailableError) {
+    return res.status(503).json({ ok: false, code: "TOOLKIT_UNAVAILABLE", error: err.message });
+  }
+  const status = Number((err as any)?.status) || 500;
+  return res.status(status).json({ ok: false, code: (err as any)?.code || "GENERATION_FAILED", error: (err as any)?.message || "Generation failed" });
+}
+
+// Saves a validated deck and its cards. The deck is written only after cards have passed validation.
+function persistGeneratedDeck(args: {
+  courseId: string;
+  deckTitle: string;
+  body: any;
+  docIds: string[];
+  guideId?: string;
+  accepted: Array<{ front: string; back: string; hint?: string }>;
+}) {
+  const now = Date.now();
+  const deckId = args.body.deckId || `deck_${now}_${Math.random().toString(36).slice(2, 6)}`;
+  const deck = {
+    id: deckId,
+    courseId: args.courseId,
+    title: args.deckTitle,
+    description: args.body.description || "",
+    sourceDocumentId: args.docIds[0] || null,
+    studyGuideId: args.guideId || null,
+    tags: Array.isArray(args.body.tags) ? args.body.tags : [],
+    createdAt: now,
+    updatedAt: now,
+  };
+  sharedDatabase.upsertFlashcardDeck(deck);
+  const cards: any[] = [];
+  for (const [i, c] of args.accepted.entries()) {
+    const card = {
+      id: `card_${now}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+      deckId,
+      front: c.front,
+      back: c.back,
+      hint: c.hint,
+      sourceRef: args.guideId ? { guideId: args.guideId } : undefined,
+      reviewCount: 0,
+      easeFactor: 2.5,
+      intervalDays: 0,
+      nextReviewAt: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    sharedDatabase.upsertFlashcard(card);
+    cards.push(card);
+  }
+  return { deck, cards };
 }
 
 function toolkitErrorResponse(res: any, err: unknown) {
@@ -4751,6 +4844,44 @@ app.post("/api/education/flashcards/generate", requirePresentationPermission("ge
       const docs = sharedDatabase.getDocuments();
       const courseDocs = docs.filter((d: any) => d.courseId === courseId);
       sourceText = courseDocs.map((d: any) => d.extractedText || d.content || "").join("\n\n").slice(0, 8000);
+    }
+
+    // Intelligence Toolkit engine: shared explanation capability, opt-in per request. The native
+    // path below is unchanged and remains the alternative when the Toolkit is unavailable.
+    if (body.engine === "toolkit") {
+      try {
+        const existing: string[] = body.deckId ? sharedDatabase.getFlashcards(String(body.deckId)).map((c: any) => String(c.front)) : [];
+        const sources: ExplanationSource[] = [{
+          id: guideId || docIds[0] || courseId,
+          title: guideId ? "Study guide" : docIds.length ? "Selected documents" : courseId,
+          text: sourceText,
+        }];
+        const result = await toolkitExplain<ExplanationFlashcardsOutput>({
+          kind: "flashcards",
+          topic: deckTitle,
+          count,
+          difficulty: body.difficulty,
+          audience: body.audience,
+          sources,
+          existingFronts: existing,
+        });
+        const out = result.output;
+        const accepted = (out.cards || []).map((c) => ({ front: c.front, back: c.back, hint: c.hint }));
+        const saved = persistGeneratedDeck({ courseId, deckTitle, body, docIds, guideId, accepted });
+        return res.json({
+          ok: true,
+          ...saved,
+          generated: saved.cards.length,
+          requested: count,
+          shortfall: out.shortfall,
+          surplusDropped: out.surplusDropped,
+          modelRequests: out.modelRequests,
+          engine: "toolkit",
+          generation: result.provenance,
+        });
+      } catch (err: any) {
+        return toolkitGenerationError(res, err);
+      }
     }
 
     const prompt = `You are a flashcard expert. Create exactly ${count} high-quality study flashcards from the following course material.

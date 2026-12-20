@@ -726,6 +726,8 @@ export class SharedDatabase {
     this.ensureColumn("presentations", "slide_documents_revision", "INTEGER");
     this.ensureColumn("presentations", "deck_theme", "TEXT");
     this.ensureColumn("flashcard_decks", "study_guide_id", "TEXT");
+    // Provenance of AI generation (engine, model, sources, labelling). NULL for native generation.
+    this.ensureColumn("study_guides", "generation_json", "TEXT");
   }
 
   private ensureColumn(table: string, column: string, definition: string): void {
@@ -1897,6 +1899,7 @@ export class SharedDatabase {
       sections: JSON.parse(r.sections_json || "[]"),
       keyTerms: JSON.parse(r.key_terms_json || "[]"),
       sourceDocumentIds: JSON.parse(r.source_document_ids_json || "[]"),
+      generation: r.generation_json ? JSON.parse(r.generation_json) : null,
       isDemo: Boolean(r.is_demo),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
@@ -1906,8 +1909,8 @@ export class SharedDatabase {
   public upsertStudyGuide(guide: any): void {
     if (!this.db) return;
     this.db.prepare(`
-      INSERT INTO study_guides (id, course_id, title, content, sections_json, key_terms_json, source_document_ids_json, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO study_guides (id, course_id, title, content, sections_json, key_terms_json, source_document_ids_json, generation_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         course_id=excluded.course_id,
         title=excluded.title,
@@ -1915,6 +1918,7 @@ export class SharedDatabase {
         sections_json=excluded.sections_json,
         key_terms_json=excluded.key_terms_json,
         source_document_ids_json=excluded.source_document_ids_json,
+        generation_json=excluded.generation_json,
         updated_at=excluded.updated_at
     `).run(
       guide.id,
@@ -1924,15 +1928,31 @@ export class SharedDatabase {
       JSON.stringify(guide.sections || []),
       JSON.stringify(guide.keyTerms || []),
       JSON.stringify(guide.sourceDocumentIds || []),
+      guide.generation ? JSON.stringify(guide.generation) : null,
       guide.createdAt || Date.now(),
       guide.updatedAt || Date.now()
     );
   }
 
-  public deleteStudyGuide(id: string): boolean {
-    if (!this.db) return false;
-    this.db.prepare("DELETE FROM study_guides WHERE id = ?").run(id);
-    return true;
+  /**
+   * Deletes a study guide and unlinks decks that pointed at it. Linked decks are NOT deleted: their
+   * cards, review history and source_document_id provenance are kept; only study_guide_id is cleared.
+   * One transaction, so a failure leaves the guide and its links unchanged.
+   */
+  public deleteStudyGuide(id: string): { deleted: boolean; unlinkedDecks: number } {
+    if (!this.db) return { deleted: false, unlinkedDecks: 0 };
+    this.db.exec("BEGIN");
+    try {
+      const unlinked = this.db
+        .prepare("UPDATE flashcard_decks SET study_guide_id = NULL, updated_at = ? WHERE study_guide_id = ?")
+        .run(Date.now(), id) as { changes?: number | bigint };
+      const removed = this.db.prepare("DELETE FROM study_guides WHERE id = ?").run(id) as { changes?: number | bigint };
+      this.db.exec("COMMIT");
+      return { deleted: Number(removed.changes ?? 0) > 0, unlinkedDecks: Number(unlinked.changes ?? 0) };
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
   }
 
   public getPresentations(courseId?: string): any[] {

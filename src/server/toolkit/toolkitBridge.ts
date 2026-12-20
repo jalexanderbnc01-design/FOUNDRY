@@ -137,3 +137,101 @@ export async function toolkitResearch(question: string): Promise<{ sources: Arra
     })),
   };
 }
+
+export type ExplanationKind = "explanation" | "study-guide" | "flashcards";
+
+export interface ExplanationSource {
+  id: string;
+  title: string;
+  text: string;
+}
+
+export interface ExplanationRequest {
+  kind: ExplanationKind;
+  topic?: string;
+  sources?: ExplanationSource[];
+  depth?: "overview" | "standard" | "detailed";
+  difficulty?: "introductory" | "undergraduate" | "advanced";
+  mode?: "technical" | "simplified";
+  audience?: string;
+  count?: number;
+  existingFronts?: string[];
+  requester?: string;
+  executionId?: string;
+}
+
+export interface ExplanationStudyGuideOutput {
+  title: string;
+  overview: string;
+  sections: Array<{
+    heading: string;
+    keyConcepts: string[];
+    explanation: string;
+    practiceQuestions: Array<{ question: string; answer: string }>;
+  }>;
+  keyTerms: Array<{ term: string; definition: string }>;
+  format: "json";
+}
+
+export interface ExplanationFlashcardsOutput {
+  deckTitle: string;
+  cards: Array<{ front: string; back: string; hint?: string }>;
+  requested: number;
+  shortfall: number;
+  surplusDropped: number;
+  duplicatesDropped: number;
+  modelRequests: number;
+  format: "json";
+}
+
+export interface ExplanationOutput {
+  title: string;
+  script: string;
+  keyPoints: string[];
+  citations: Array<{ sourceId: string; use: string }>;
+  format: "json" | "text";
+}
+
+export interface ExplanationResult<T> {
+  executionId: string;
+  kind: ExplanationKind;
+  output: T;
+  provenance: {
+    generator: string;
+    model: string | null;
+    generatedAt: string;
+    labelling: string;
+    [key: string]: unknown;
+  };
+}
+
+/**
+ * Runs the Toolkit's shared explanation generation capability (the same one the standalone
+ * Explanation Studio calls). Throws ToolkitUnavailableError when the Toolkit cannot run it; callers
+ * fall back to FOUNDRY's native generation in that case.
+ */
+export async function toolkitExplain<T = unknown>(request: ExplanationRequest): Promise<ExplanationResult<T>> {
+  let res: Response;
+  try {
+    res = await fetch(`${TOOLKIT_BASE_URL}/explanation/generate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...request, requester: request.requester || "foundry" }),
+      signal: AbortSignal.timeout(260000),
+    });
+  } catch (err: any) {
+    throw new ToolkitUnavailableError(`Intelligence Toolkit did not respond (${err?.name || "network error"}).`);
+  }
+  const body: any = await res.json().catch(() => null);
+  if (!res.ok || !body?.ok) {
+    if (res.status === 404 || res.status >= 500 || res.status === 403) {
+      throw new ToolkitUnavailableError(body?.error || `Intelligence Toolkit explanation returned HTTP ${res.status}.`);
+    }
+    // 400/409/499 are request-level outcomes, not Toolkit outages.
+    const err: any = new Error(body?.error || `Explanation request rejected (HTTP ${res.status}).`);
+    err.status = res.status;
+    err.code = body?.code || "EXPLANATION_REJECTED";
+    throw err;
+  }
+  return body as ExplanationResult<T>;
+}

@@ -21,6 +21,15 @@ export interface StudyGuideSection {
   sourceRefs?: SourceRef[];
 }
 
+/** Provenance of AI generation. Present only for guides or decks made through the Toolkit engine. */
+export interface GenerationProvenance {
+  generator: string;
+  model: string | null;
+  generatedAt: string;
+  labelling: string;
+  [key: string]: unknown;
+}
+
 export interface StudyGuide {
   id: string;
   courseId: string;
@@ -30,6 +39,7 @@ export interface StudyGuide {
   sections: StudyGuideSection[];
   keyTerms?: Array<{ term: string; definition: string }>;
   sourceDocumentIds: string[];
+  generation?: GenerationProvenance | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -162,6 +172,9 @@ export async function generateStudyGuide(input: {
   difficulty: string;
   sourceDocumentIds: string[];
   sourceText: string;
+  /** "native" (FOUNDRY, default) or "toolkit" (shared Intelligence Toolkit explanation capability). */
+  engine?: 'native' | 'toolkit';
+  depth?: string;
 }): Promise<StudyGuide> {
   const r = await post<{ guide: StudyGuide }>('/api/education/study-guide/generate', input);
   return r.guide;
@@ -187,8 +200,10 @@ export async function saveStudyGuide(guide: StudyGuide, expectedUpdatedAt: numbe
   return body.guide as StudyGuide;
 }
 
-export async function deleteStudyGuide(id: string): Promise<void> {
-  await del(`/api/academic/study-guides/${encodeURIComponent(id)}`);
+/** Deletes a guide. Linked flashcard decks are kept and unlinked; the count is returned for the UI. */
+export async function deleteStudyGuide(id: string): Promise<{ unlinkedDecks: number }> {
+  const r = await call<{ ok: true; deleted: boolean; unlinkedDecks?: number }>(`/api/academic/study-guides/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  return { unlinkedDecks: r.unlinkedDecks ?? 0 };
 }
 
 export async function evaluateStudyGuide(guideId: string, sourceDocumentIds: string[]): Promise<GuideEvaluationResult> {
@@ -230,6 +245,8 @@ export interface GenerateDeckResult {
   requested: number;
   shortfall: number;
   surplusDropped: number;
+  engine?: 'native' | 'toolkit';
+  generation?: GenerationProvenance;
 }
 
 export async function generateDeck(input: {
@@ -238,6 +255,7 @@ export async function generateDeck(input: {
   count: number;
   studyGuideId?: string;
   sourceDocumentIds?: string[];
+  engine?: 'native' | 'toolkit';
 }): Promise<GenerateDeckResult> {
   return post<GenerateDeckResult>('/api/education/flashcards/generate', input);
 }
