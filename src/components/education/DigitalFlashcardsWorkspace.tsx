@@ -16,6 +16,10 @@ import {
   reviewCard,
   SourceDocument,
   StudyGuide,
+  ToolkitDeckCheck,
+  ToolkitStatusResult,
+  toolkitDeckCheck,
+  toolkitStatus,
   updateCard,
 } from '../../services/education/studyWorkspaceApi';
 
@@ -53,6 +57,8 @@ export const DigitalFlashcardsWorkspace: React.FC<Props> = ({ courseId }) => {
   const [selectedDocs, setSelectedDocs] = useState<string[]>([]);
   const [count, setCount] = useState(20);
   const [check, setCheck] = useState<DeckCheck | null>(null);
+  const [toolkit, setToolkit] = useState<ToolkitStatusResult | null>(null);
+  const [toolkitCheck, setToolkitCheck] = useState<ToolkitDeckCheck | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +76,7 @@ export const DigitalFlashcardsWorkspace: React.FC<Props> = ({ courseId }) => {
 
   useEffect(() => {
     void refresh();
+    void toolkitStatus().then(setToolkit);
   }, [refresh]);
 
   const openDeck = useCallback(async (d: FlashcardDeck) => {
@@ -104,7 +111,11 @@ export const DigitalFlashcardsWorkspace: React.FC<Props> = ({ courseId }) => {
       });
       await refresh();
       await openDeck(r.deck);
-      setNotice(`Generated ${r.cards.length} card(s) in "${r.deck.title}".`);
+      setNotice(
+        r.shortfall > 0
+          ? `Generated ${r.cards.length} of ${r.requested} requested cards in "${r.deck.title}". The model did not produce ${r.shortfall} more after retrying.`
+          : `Generated ${r.cards.length} of ${r.requested} requested cards in "${r.deck.title}".`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Generation failed.');
     } finally {
@@ -216,6 +227,19 @@ export const DigitalFlashcardsWorkspace: React.FC<Props> = ({ courseId }) => {
     }
   };
 
+  const runToolkitCheck = async () => {
+    if (!deck) return;
+    setBusy('toolkit');
+    setError(null);
+    try {
+      setToolkitCheck(await toolkitDeckCheck(deck.id, deck.studyGuideId || undefined));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Toolkit check failed.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const runAnki = async () => {
     if (!deck) return;
     setBusy('anki');
@@ -237,6 +261,7 @@ export const DigitalFlashcardsWorkspace: React.FC<Props> = ({ courseId }) => {
     if (dup) return 'Duplicate question';
     const v = check.verdicts.find((x) => x.id === id);
     if (v && v.verdict !== 'supported') return `${v.verdict}: ${v.note}`;
+    if (check.coverage.notReturned.includes(id)) return 'Not evaluated: the model returned no result for this card';
     return null;
   };
 
@@ -339,11 +364,31 @@ export const DigitalFlashcardsWorkspace: React.FC<Props> = ({ courseId }) => {
 
               <div className="flex gap-1.5 flex-wrap pt-1 border-t border-slate-800">
                 <button className={btn} disabled={busy !== null || cards.length === 0} onClick={() => void runCheck()}>{busy === 'check' ? 'Checking…' : 'Check deck'}</button>
+                <button
+                  className={btn}
+                  disabled={busy !== null || cards.length === 0 || !toolkit?.available}
+                  onClick={() => void runToolkitCheck()}
+                  title={toolkit?.available ? 'Answers each card through the Intelligence Toolkit Evaluation Workbench' : (toolkit?.reason || 'Intelligence Toolkit is not reachable')}
+                >
+                  {busy === 'toolkit' ? 'Running Toolkit check…' : 'Toolkit quality check'}
+                </button>
                 <button className={btn} disabled={busy !== null || cards.length === 0} onClick={() => void runAnki()}>Export to Anki</button>
               </div>
+              {toolkit && !toolkit.available && (
+                <div className="text-[10px] text-slate-500">Intelligence Toolkit not reachable ({toolkit.reason}). The native checks above still work.</div>
+              )}
+              {toolkitCheck && (
+                <div className="rounded border border-slate-700 p-1.5 text-[10px] flex flex-col gap-0.5">
+                  <div>{toolkitCheck.engine}: {toolkitCheck.coverage.passed} passed · {toolkitCheck.coverage.failed} failed · {toolkitCheck.coverage.blocked} blocked · {toolkitCheck.coverage.notCheckable} not checkable · {toolkitCheck.coverage.notEvaluated} not evaluated, of {toolkitCheck.coverage.total} cards</div>
+                  <div className="text-slate-500">A pass means the model&apos;s answer contains the key word from the saved answer. This is a string check, not a judgment of correctness.</div>
+                  {toolkitCheck.items.filter((i) => i.status !== 'passed').map((i) => (
+                    <div key={i.cardId} className="text-amber-200">{i.status}: {i.front}{i.error ? ` (${i.error})` : ''}</div>
+                  ))}
+                </div>
+              )}
               {check && (
                 <div className="rounded border border-slate-700 p-1.5 text-[10px] flex flex-col gap-0.5">
-                  <div>{check.duplicates.length} duplicate(s) · {check.empty.length} empty · {check.modelChecked ? `${check.verdicts.filter((v) => v.verdict === 'supported').length} supported · ${check.verdicts.filter((v) => v.verdict !== 'supported').length} flagged · ${Math.max(0, cards.length - check.verdicts.length)} not returned by the model, of ${cards.length} cards` : 'No guide linked, so support was not checked.'}</div>
+                  <div>{check.duplicates.length} duplicate(s) · {check.empty.length} empty · {check.modelChecked ? `Evaluated ${check.coverage.judged} of ${check.coverage.total} cards: ${check.verdicts.filter((v) => v.verdict === 'supported').length} supported · ${check.verdicts.filter((v) => v.verdict !== 'supported').length} flagged · ${check.coverage.notReturned.length} not evaluated` : 'No guide linked, so support was not checked.'}</div>
                   {check.verdicts.filter((v) => v.verdict !== 'supported').map((v) => <div key={v.id} className="text-amber-200">{v.verdict}: {cards.find((c) => c.id === v.id)?.front || v.id} — {v.note}</div>)}
                 </div>
               )}

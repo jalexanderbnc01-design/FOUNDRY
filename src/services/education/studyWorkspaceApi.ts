@@ -1,6 +1,7 @@
 // Client for the Finals Study Guide and Digital Flashcards workspaces. Every call goes to an
 // existing FOUNDRY route (academic records, education generators, knowledge documents, exports).
-// Nothing here calls the Intelligence Toolkit, so the workspaces run without it.
+// The native workspaces run without the Intelligence Toolkit. The optional Toolkit calls at the
+// bottom of this file return an "unavailable" result instead of throwing into the workspace.
 
 export interface SourceRef {
   id: string;
@@ -75,6 +76,47 @@ export interface DeckCheck {
   empty: string[];
   verdicts: Array<{ id: string; verdict: 'supported' | 'unsupported' | 'unclear'; quality: number; note: string }>;
   modelChecked: boolean;
+  coverage: { total: number; judged: number; notReturned: string[] };
+}
+
+export interface VerifiedGuideFigures {
+  method: string;
+  keyTermsTotal: number;
+  keyTermsInSource: number;
+  unmatchedKeyTerms: string[];
+  sourceCharsSearched: number;
+}
+
+export interface GuideEvaluationResult {
+  evaluation: GuideEvaluation;
+  verified: VerifiedGuideFigures;
+  aiEstimate: { accuracyScore: number | null; completenessScore: number | null; note: string };
+  sources: SourceRef[];
+}
+
+export type ToolkitItemStatus = 'passed' | 'failed' | 'blocked' | 'not-checkable' | 'not-evaluated';
+
+export interface ToolkitStatusResult {
+  available: boolean;
+  reason?: string;
+  sourcesConnected?: string[];
+}
+
+export interface ToolkitGuideCheck {
+  engine: string;
+  items: Array<{ term: string; status: ToolkitItemStatus; response: string | null; error: string | null }>;
+  coverage: { total: number; passed: number; failed: number; blocked: number; notCheckable: number };
+}
+
+export interface ToolkitDeckCheck {
+  engine: string;
+  items: Array<{ cardId: string; front: string; status: ToolkitItemStatus; response: string | null; error: string | null }>;
+  coverage: { total: number; passed: number; failed: number; blocked: number; notCheckable: number; notEvaluated: number };
+}
+
+export interface ResearchResult {
+  status: string;
+  sources: Array<{ sourceId: string; origin: string; title: string; snippet: string; url: string | null }>;
 }
 
 export class ConflictError extends Error {
@@ -149,7 +191,7 @@ export async function deleteStudyGuide(id: string): Promise<void> {
   await del(`/api/academic/study-guides/${encodeURIComponent(id)}`);
 }
 
-export async function evaluateStudyGuide(guideId: string, sourceDocumentIds: string[]): Promise<{ evaluation: GuideEvaluation; sources: SourceRef[] }> {
+export async function evaluateStudyGuide(guideId: string, sourceDocumentIds: string[]): Promise<GuideEvaluationResult> {
   return post('/api/education/study-guide/evaluate', { guideId, sourceDocumentIds });
 }
 
@@ -182,15 +224,22 @@ export async function listCards(deckId: string): Promise<Flashcard[]> {
   return r.cards;
 }
 
+export interface GenerateDeckResult {
+  deck: FlashcardDeck;
+  cards: Flashcard[];
+  requested: number;
+  shortfall: number;
+  surplusDropped: number;
+}
+
 export async function generateDeck(input: {
   courseId: string;
   deckTitle: string;
   count: number;
   studyGuideId?: string;
   sourceDocumentIds?: string[];
-}): Promise<{ deck: FlashcardDeck; cards: Flashcard[] }> {
-  const r = await post<{ deck: FlashcardDeck; cards: Flashcard[] }>('/api/education/flashcards/generate', input);
-  return r;
+}): Promise<GenerateDeckResult> {
+  return post<GenerateDeckResult>('/api/education/flashcards/generate', input);
 }
 
 export async function createDeck(input: { courseId: string; title: string; studyGuideId?: string | null }): Promise<FlashcardDeck> {
@@ -229,4 +278,27 @@ export async function exportDeckToAnki(deck: FlashcardDeck): Promise<string> {
   const content = await res.text();
   const saved = await post<{ path: string }>('/api/exports/save', { filename: `${deck.title}-anki`, format: 'tsv', content });
   return saved.path;
+}
+
+// ---- Intelligence Toolkit (optional) -----------------------------------------------------------
+
+/** Reports whether the Toolkit is reachable. Never throws. */
+export async function toolkitStatus(): Promise<ToolkitStatusResult> {
+  try {
+    return await call<ToolkitStatusResult>('/api/education/toolkit/status');
+  } catch (err) {
+    return { available: false, reason: err instanceof Error ? err.message : 'Status check failed.' };
+  }
+}
+
+export async function toolkitResearch(question: string): Promise<ResearchResult> {
+  return post<ResearchResult>('/api/education/toolkit/research', { question });
+}
+
+export async function toolkitGuideCheck(guideId: string): Promise<ToolkitGuideCheck> {
+  return post<ToolkitGuideCheck>('/api/education/study-guide/toolkit-check', { guideId });
+}
+
+export async function toolkitDeckCheck(deckId: string, guideId?: string): Promise<ToolkitDeckCheck> {
+  return post<ToolkitDeckCheck>('/api/education/flashcards/toolkit-check', { deckId, guideId });
 }

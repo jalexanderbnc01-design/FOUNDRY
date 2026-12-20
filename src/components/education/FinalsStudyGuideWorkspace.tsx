@@ -7,15 +7,21 @@ import {
   exportStudyGuide,
   generateDeck,
   generateStudyGuide,
-  GuideEvaluation,
+  GuideEvaluationResult,
   listSourceDocuments,
   listStudyGuides,
   practiceQuestions,
+  ResearchResult,
   saveStudyGuide,
   SourceDocument,
   SourceRef,
   StudyGuide,
   StudyGuideSection,
+  ToolkitGuideCheck,
+  ToolkitStatusResult,
+  toolkitGuideCheck,
+  toolkitResearch,
+  toolkitStatus,
 } from '../../services/education/studyWorkspaceApi';
 
 interface Props {
@@ -67,9 +73,13 @@ export const FinalsStudyGuideWorkspace: React.FC<Props> = ({ courseId }) => {
   const [error, setError] = useState<string | null>(null);
 
   const [sectionIndex, setSectionIndex] = useState(0);
-  const [evaluation, setEvaluation] = useState<GuideEvaluation | null>(null);
+  const [evaluation, setEvaluation] = useState<GuideEvaluationResult | null>(null);
   const [assistOutput, setAssistOutput] = useState<string | null>(null);
   const [question, setQuestion] = useState('');
+  const [toolkit, setToolkit] = useState<ToolkitStatusResult | null>(null);
+  const [toolkitGuide, setToolkitGuide] = useState<ToolkitGuideCheck | null>(null);
+  const [researchQuery, setResearchQuery] = useState('');
+  const [research, setResearch] = useState<ResearchResult | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -83,6 +93,7 @@ export const FinalsStudyGuideWorkspace: React.FC<Props> = ({ courseId }) => {
 
   useEffect(() => {
     void refresh();
+    void toolkitStatus().then(setToolkit);
   }, [refresh]);
 
   const openGuide = (g: StudyGuide) => {
@@ -92,6 +103,7 @@ export const FinalsStudyGuideWorkspace: React.FC<Props> = ({ courseId }) => {
     setDirty(false);
     setConflict(null);
     setEvaluation(null);
+    setToolkitGuide(null);
     setAssistOutput(null);
     setSectionIndex(0);
     setError(null);
@@ -204,9 +216,34 @@ export const FinalsStudyGuideWorkspace: React.FC<Props> = ({ courseId }) => {
     setError(null);
     try {
       const r = await evaluateStudyGuide(guide.id, selectedDocs);
-      setEvaluation(r.evaluation);
+      setEvaluation(r);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Evaluation failed.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runToolkitGuideCheck = async () => {
+    if (!guide) return;
+    setBusy('toolkit');
+    setError(null);
+    try {
+      setToolkitGuide(await toolkitGuideCheck(guide.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Toolkit check failed.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runResearch = async () => {
+    setBusy('research');
+    setError(null);
+    try {
+      setResearch(await toolkitResearch(researchQuery.trim()));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Research search failed.');
     } finally {
       setBusy(null);
     }
@@ -302,6 +339,22 @@ export const FinalsStudyGuideWorkspace: React.FC<Props> = ({ courseId }) => {
               <span className="truncate">{d.title || d.name || d.id}</span>
             </label>
           ))}
+          <div className="text-[10px] uppercase tracking-wide text-slate-400 mt-2">Toolkit research</div>
+          {toolkit && !toolkit.available && <div className="text-[10px] text-slate-500">Intelligence Toolkit not reachable. Guides still work without it.</div>}
+          <input className={box} placeholder="Research question" value={researchQuery} onChange={(e) => setResearchQuery(e.target.value)} />
+          <button className={btn} disabled={busy !== null || !toolkit?.available || !researchQuery.trim()} onClick={() => void runResearch()}>{busy === 'research' ? 'Searching…' : 'Search Notion and memory'}</button>
+          {research && (
+            <div className="flex flex-col gap-1 text-[10px]">
+              <div className="text-slate-500">Status {research.status} · {research.sources.length} source(s)</div>
+              {research.sources.map((s) => (
+                <div key={s.sourceId} className="rounded border border-slate-800 p-1">
+                  <div className="text-slate-200 truncate">{s.title}</div>
+                  <div className="text-slate-500">{s.origin}</div>
+                  <div className="text-slate-400 line-clamp-3">{s.snippet}</div>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="text-[10px] uppercase tracking-wide text-slate-400 mt-2">Study guides</div>
           {guides.map((g) => (
             <button key={g.id} onClick={() => openGuide(g)} className={`text-left text-[10px] truncate rounded px-1 py-0.5 ${guide?.id === g.id ? 'bg-cyan-500/20 text-cyan-100' : 'hover:bg-slate-800'}`}>
@@ -367,16 +420,31 @@ export const FinalsStudyGuideWorkspace: React.FC<Props> = ({ courseId }) => {
               <div className="flex gap-1.5 flex-wrap pt-1 border-t border-slate-800">
                 <button className={btnPrimary} disabled={busy !== null || !dirty} onClick={() => void save()}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
                 <button className={btn} disabled={busy !== null} onClick={() => void runEvaluate()}>{busy === 'evaluate' ? 'Checking…' : 'Review'}</button>
+                <button className={btn} disabled={busy !== null || !toolkit?.available} title={toolkit?.available ? 'Runs key-term checks through the Intelligence Toolkit Evaluation Workbench' : (toolkit?.reason || 'Intelligence Toolkit is not reachable')} onClick={() => void runToolkitGuideCheck()}>{busy === 'toolkit' ? 'Running Toolkit check…' : 'Toolkit check'}</button>
                 <button className={btn} disabled={busy !== null} onClick={() => void runExport()}>Export</button>
                 <button className={btn} disabled={busy !== null} onClick={() => void makeDeck()}>Make flashcards</button>
                 <button className="text-[10px] text-rose-300 ml-auto" disabled={busy !== null} onClick={() => void removeGuide()}>Delete guide</button>
               </div>
               {evaluation && (
                 <div className="rounded border border-slate-700 p-1.5 text-[10px] flex flex-col gap-1">
-                  <div>Accuracy {evaluation.accuracy.score}/100 · Completeness {evaluation.completeness.score}/100</div>
-                  <div className="text-slate-400">{evaluation.summary}</div>
-                  {evaluation.accuracy.issues.map((i, n) => <div key={n} className="text-amber-200">⚠ {i.statement} ({i.problem})</div>)}
-                  {evaluation.completeness.missingTopics.map((t, n) => <div key={n} className="text-slate-300">Missing: {t}</div>)}
+                  <div className="text-slate-400 uppercase tracking-wide">Verified</div>
+                  <div>
+                    {evaluation.verified.keyTermsInSource} of {evaluation.verified.keyTermsTotal} key terms appear verbatim in the selected sources
+                    <span className="text-slate-500"> (exact text match, {evaluation.verified.sourceCharsSearched.toLocaleString()} characters searched)</span>
+                  </div>
+                  {evaluation.verified.unmatchedKeyTerms.map((t, n) => <div key={n} className="text-amber-200">Not found verbatim: {t}</div>)}
+                  <div className="text-slate-400 uppercase tracking-wide mt-1">AI estimate, not verified</div>
+                  <div>Accuracy {evaluation.evaluation.accuracy.score}/100 · Completeness {evaluation.evaluation.completeness.score}/100</div>
+                  <div className="text-slate-400">{evaluation.evaluation.summary}</div>
+                  {evaluation.evaluation.accuracy.issues.map((i, n) => <div key={n} className="text-amber-200">⚠ {i.statement} ({i.problem})</div>)}
+                  {evaluation.evaluation.completeness.missingTopics.map((t, n) => <div key={n} className="text-slate-300">Missing: {t}</div>)}
+                </div>
+              )}
+              {toolkitGuide && (
+                <div className="rounded border border-slate-700 p-1.5 text-[10px] flex flex-col gap-1">
+                  <div>{toolkitGuide.engine}: {toolkitGuide.coverage.passed} passed · {toolkitGuide.coverage.failed} failed · {toolkitGuide.coverage.blocked} blocked · {toolkitGuide.coverage.notCheckable} not checkable, of {toolkitGuide.coverage.total} key terms</div>
+                  <div className="text-slate-500">A pass means the model&apos;s answer, given only this guide, uses the key word from the saved definition.</div>
+                  {toolkitGuide.items.filter((i) => i.status !== 'passed').map((i, n) => <div key={n} className="text-amber-200">{i.status}: {i.term}{i.error ? ` (${i.error})` : ''}</div>)}
                 </div>
               )}
             </>

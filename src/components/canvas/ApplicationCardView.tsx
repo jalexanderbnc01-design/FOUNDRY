@@ -270,6 +270,12 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
 
   const openFloating = (e: React.MouseEvent) => {
     e.stopPropagation();
+    // The Phase 2 study workspaces live inside the card. The shared floating shell has no copy of
+    // them and would show a different, older UI on top of the board, so expand the card instead.
+    if (appId === "finals-study-guide" || appId === "digital-flashcards") {
+      if (!isExpanded) toggleExpand(e);
+      return;
+    }
     const adapter = canvasIntelligenceService.getAdapter();
     if (adapter?.openAppCard) {
       adapter.openAppCard(appId, element.artifactId, courseId);

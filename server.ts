@@ -22,6 +22,7 @@ import { youtubeService, extractYouTubeVideoId } from "./src/server/youtube/YouT
 import { teacherSessionController } from "./src/services/TeacherSessionController";
 import { classifyPresentationCaller, requirePresentationPermission } from "./src/server/security/presentationAuthorization";
 import { paletteForTheme } from "../Slate/apps/slate-ai-intelligence-toolkit/src/design-engine/export/exportPalettes";
+import { toolkitEvaluate, toolkitResearch, toolkitStatus, ToolkitEvalCase, ToolkitEvalResult, ToolkitUnavailableError } from "./src/server/toolkit/toolkitBridge";
 
 const app = express();
 const server = http.createServer(app);
@@ -3876,7 +3877,26 @@ Return ONLY valid JSON, no markdown:
 {"accuracy":{"score":0-100,"issues":[{"statement":"...","problem":"contradicts|not in source"}]},"completeness":{"score":0-100,"missingTopics":["..."]},"summary":"one sentence"}`;
     const evaluation = extractJSON(await generateWithOllama(prompt, 90000));
     if (!evaluation) return res.status(502).json({ ok: false, error: "The model did not return a readable evaluation. Try again." });
-    res.json({ ok: true, evaluation, sources: src.refs });
+    // Verified figure: deterministic exact-text match of each key term against the selected
+    // sources. No model is involved, so this is reported separately from the AI estimate.
+    const haystack = src.text.toLowerCase().replace(/\s+/g, " ");
+    const terms = (Array.isArray(guide.keyTerms) ? guide.keyTerms : [])
+      .map((t: any) => String(t?.term ?? "").trim())
+      .filter(Boolean);
+    const unmatchedKeyTerms = terms.filter((t: string) => !haystack.includes(t.toLowerCase().replace(/\s+/g, " ")));
+    const verified = {
+      method: "Exact text match of each key term against the selected source documents. No model involved.",
+      keyTermsTotal: terms.length,
+      keyTermsInSource: terms.length - unmatchedKeyTerms.length,
+      unmatchedKeyTerms,
+      sourceCharsSearched: src.text.length,
+    };
+    const aiEstimate = {
+      accuracyScore: Number(evaluation?.accuracy?.score) || null,
+      completenessScore: Number(evaluation?.completeness?.score) || null,
+      note: "Model judgment. Not verified against the source.",
+    };
+    res.json({ ok: true, evaluation, verified, aiEstimate, sources: src.refs });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || "Evaluation failed" });
   }
@@ -3952,24 +3972,183 @@ app.post("/api/education/flashcards/evaluate", requirePresentationPermission("ge
       else if (key) seen.set(key, c.id);
     }
     const guide = guideId ? sharedDatabase.getStudyGuides().find((g: any) => g.id === guideId) : null;
-    let verdicts: any[] = [];
+    // Every card is sent to the model in batches of 10. A batch that comes back without some of
+    // its ids is retried once for just those cards. Whatever is still missing is reported by id.
+    const verdicts: any[] = [];
+    const allowedVerdicts = new Set(["supported", "unsupported", "unclear"]);
     if (guide) {
-      const list = cards.map((c: any) => ({ id: c.id, front: c.front, back: c.back }));
-      const prompt = `Check each flashcard against the study guide. A card is "supported" if its answer is stated or directly implied by the guide, "unsupported" if not, and "unclear" if the wording is ambiguous. Rate answer quality 1-5.
+      const pending = cards.map((c: any) => ({ id: String(c.id), front: c.front, back: c.back }));
+      const judged = new Map<string, any>();
+      for (let start = 0; start < pending.length; start += 10) {
+        let batch = pending.slice(start, start + 10);
+        for (let attempt = 0; attempt < 2 && batch.length > 0; attempt++) {
+          const prompt = `Check each flashcard against the study guide. A card is "supported" if its answer is stated or directly implied by the guide, "unsupported" if not, and "unclear" if the wording is ambiguous. Rate answer quality 1-5. Return one result for every card id listed.
 
 STUDY GUIDE:
 ${guideAsText(guide)}
 
 CARDS:
-${JSON.stringify(list)}
+${JSON.stringify(batch)}
 
 Return ONLY valid JSON: {"results":[{"id":"...","verdict":"supported|unsupported|unclear","quality":1-5,"note":"short reason"}]}`;
-      const parsed = extractJSON(await generateWithOllama(prompt, 120000));
-      verdicts = Array.isArray(parsed?.results) ? parsed.results : [];
+          const parsed = extractJSON(await generateWithOllama(prompt, 120000));
+          for (const r of Array.isArray(parsed?.results) ? parsed.results : []) {
+            const id = String(r?.id ?? "");
+            if (!batch.some((b) => b.id === id) || judged.has(id) || !allowedVerdicts.has(String(r?.verdict))) continue;
+            judged.set(id, { id, verdict: r.verdict, quality: Number(r.quality) || 0, note: String(r.note || "") });
+          }
+          batch = batch.filter((b) => !judged.has(b.id));
+        }
+      }
+      verdicts.push(...judged.values());
     }
-    res.json({ ok: true, duplicates, empty, verdicts, modelChecked: Boolean(guide) });
+    const judgedIds = new Set(verdicts.map((v) => v.id));
+    const notReturned = guide ? cards.map((c: any) => String(c.id)).filter((id: string) => !judgedIds.has(id)) : [];
+    res.json({
+      ok: true,
+      duplicates,
+      empty,
+      verdicts,
+      modelChecked: Boolean(guide),
+      coverage: { total: cards.length, judged: verdicts.length, notReturned },
+    });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || "Card evaluation failed" });
+  }
+});
+
+// ---- Intelligence Toolkit (optional) ------------------------------------------------------------
+// These routes call the Toolkit's shared capabilities. When the Toolkit is unreachable they return
+// 503 TOOLKIT_UNAVAILABLE and the native workspaces are unaffected.
+
+/** The longest distinctive word in a text. Used as the deterministic anchor for an answer check. */
+function anchorWord(text: string): string | null {
+  const words: string[] = String(text || "").toLowerCase().match(/[a-z]{5,}/g) ?? [];
+  if (words.length === 0) return null;
+  return words.reduce((best, w) => (w.length > best.length ? w : best), words[0]);
+}
+
+function toolkitErrorResponse(res: any, err: unknown) {
+  if (err instanceof ToolkitUnavailableError) {
+    return res.status(503).json({ ok: false, code: "TOOLKIT_UNAVAILABLE", error: err.message });
+  }
+  return res.status(500).json({ ok: false, error: (err as any)?.message || "Toolkit check failed" });
+}
+
+app.get("/api/education/toolkit/status", requirePresentationPermission("read"), async (_req, res) => {
+  const status = await toolkitStatus();
+  res.json({
+    ok: true,
+    ...status,
+    capabilities: [
+      { id: "evaluation-workbench", label: "AI Evaluation Workbench", usedFor: ["Study guide review", "Flashcard quality check"] },
+      { id: "research-context", label: "Research and Context", usedFor: ["Educational research"] },
+    ],
+  });
+});
+
+app.post("/api/education/toolkit/research", requirePresentationPermission("read"), async (req, res) => {
+  const question = String(req.body?.question ?? "").trim().slice(0, 300);
+  if (!question) return res.status(400).json({ ok: false, error: "Enter a research question." });
+  try {
+    const r = await toolkitResearch(question);
+    res.json({ ok: true, ...r });
+  } catch (err) {
+    toolkitErrorResponse(res, err);
+  }
+});
+
+app.post("/api/education/study-guide/toolkit-check", requirePresentationPermission("generate"), async (req, res) => {
+  try {
+    const guide = sharedDatabase.getStudyGuides().find((g: any) => g.id === req.body?.guideId);
+    if (!guide) return res.status(404).json({ ok: false, error: "Study guide not found" });
+    const terms: Array<{ term: string; definition: string }> = (Array.isArray(guide.keyTerms) ? guide.keyTerms : [])
+      .map((t: any) => ({ term: String(t?.term ?? "").trim(), definition: String(t?.definition ?? "").trim() }))
+      .filter((t: { term: string }) => t.term)
+      .slice(0, 15);
+    if (terms.length === 0) return res.status(400).json({ ok: false, error: "This guide has no key terms to check." });
+
+    const template = `Using only the study guide below, define the term given in the question.
+
+STUDY GUIDE:
+${guideAsText(guide).slice(0, 3000)}
+
+QUESTION: {{input}}`;
+    const cases: ToolkitEvalCase[] = [];
+    const notCheckable: string[] = [];
+    terms.forEach((t, i) => {
+      const anchor = anchorWord(t.definition);
+      if (!anchor) { notCheckable.push(t.term); return; }
+      cases.push({ id: `term-${i}`, input: `Define: ${t.term}`, assertions: [{ type: "icontains", value: anchor }] });
+    });
+    const results = cases.length ? await toolkitEvaluate(cases, template) : [];
+    const byId = new Map(results.map((r) => [r.id, r]));
+    const items = terms.map((t, i) => {
+      const r = byId.get(`term-${i}`);
+      const status = !r ? "not-checkable" : r.blocked ? "blocked" : r.passed ? "passed" : "failed";
+      return { term: t.term, status, response: r?.response ?? null, error: r?.error ?? null };
+    });
+    const count = (s: string) => items.filter((i) => i.status === s).length;
+    res.json({
+      ok: true,
+      engine: "AI Evaluation Workbench (Intelligence Toolkit)",
+      items,
+      coverage: { total: terms.length, passed: count("passed"), failed: count("failed"), blocked: count("blocked"), notCheckable: count("not-checkable") },
+      notCheckable,
+    });
+  } catch (err) {
+    toolkitErrorResponse(res, err);
+  }
+});
+
+app.post("/api/education/flashcards/toolkit-check", requirePresentationPermission("generate"), async (req, res) => {
+  try {
+    const { deckId, guideId } = req.body || {};
+    const cards = sharedDatabase.getFlashcards(String(deckId || ""));
+    if (cards.length === 0) return res.status(404).json({ ok: false, error: "No cards in this deck" });
+    const guide = guideId ? sharedDatabase.getStudyGuides().find((g: any) => g.id === guideId) : null;
+    const template = guide
+      ? `Answer the question using only the study guide below.
+
+STUDY GUIDE:
+${guideAsText(guide).slice(0, 3000)}
+
+QUESTION: {{input}}`
+      : "Answer the question briefly and accurately.\n\nQUESTION: {{input}}";
+
+    const cases: ToolkitEvalCase[] = [];
+    const notCheckable: string[] = [];
+    for (const c of cards) {
+      const anchor = anchorWord(c.back);
+      if (!anchor) { notCheckable.push(String(c.id)); continue; }
+      cases.push({ id: String(c.id), input: String(c.front), assertions: [{ type: "icontains", value: anchor }] });
+    }
+    const byId = new Map<string, ToolkitEvalResult>();
+    for (let start = 0; start < cases.length; start += 10) {
+      for (const r of await toolkitEvaluate(cases.slice(start, start + 10), template)) byId.set(r.id, r);
+    }
+    const items = cards.map((c: any) => {
+      const id = String(c.id);
+      const r = byId.get(id);
+      const status = notCheckable.includes(id) ? "not-checkable" : !r ? "not-evaluated" : r.blocked ? "blocked" : r.passed ? "passed" : "failed";
+      return { cardId: id, front: c.front, status, response: r?.response ?? null, error: r?.error ?? null };
+    });
+    const count = (s: string) => items.filter((i) => i.status === s).length;
+    res.json({
+      ok: true,
+      engine: "AI Evaluation Workbench (Intelligence Toolkit)",
+      items,
+      coverage: {
+        total: cards.length,
+        passed: count("passed"),
+        failed: count("failed"),
+        blocked: count("blocked"),
+        notCheckable: count("not-checkable"),
+        notEvaluated: count("not-evaluated"),
+      },
+    });
+  } catch (err) {
+    toolkitErrorResponse(res, err);
   }
 });
 
@@ -4595,20 +4774,48 @@ Rules:
 - No duplicate fronts
 - Output only valid JSON`;
 
-    const rawText = await generateWithOllama(prompt, 90000);
-    const data = extractJSON(rawText);
-    if (!data?.cards?.length) {
-      return res.status(500).json({ ok: false, error: "AI did not return valid flashcard JSON" });
+    // Count enforcement: the model is asked for the exact count, then topped up (at most two
+    // extra requests) for any shortfall. Cards beyond the requested count are dropped and
+    // reported. Anything still missing is reported as a shortfall, never hidden.
+    const accepted: Array<{ front: string; back: string; hint?: string }> = [];
+    const seenFronts = new Set<string>();
+    const norm = (t: unknown) => String(t ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+    const existingFronts = new Set<string>();
+    if (body.deckId) for (const c of sharedDatabase.getFlashcards(String(body.deckId))) existingFronts.add(norm(c.front));
+
+    let surplusDropped = 0;
+    let modelRequests = 0;
+    for (let round = 0; round < 3 && accepted.length < count; round++) {
+      const need = count - accepted.length;
+      const avoid = [...seenFronts].slice(0, 60).join(" | ");
+      const roundPrompt = round === 0 ? prompt : `${prompt}
+
+You already wrote these fronts, so do not repeat them: ${avoid || "(none yet)"}
+Write exactly ${need} more cards.`;
+      modelRequests++;
+      const data = extractJSON(await generateWithOllama(roundPrompt, 90000));
+      const list: any[] = Array.isArray(data?.cards) ? data.cards : [];
+      for (const c of list) {
+        const front = String(c?.front ?? "").trim();
+        const key = norm(front);
+        if (!front || !norm(c?.back) || seenFronts.has(key) || existingFronts.has(key)) continue;
+        seenFronts.add(key);
+        if (accepted.length >= count) { surplusDropped++; continue; }
+        accepted.push({ front, back: String(c.back).trim(), hint: c.hint ? String(c.hint) : undefined });
+      }
+    }
+    if (accepted.length === 0) {
+      return res.status(500).json({ ok: false, error: "AI did not return usable flashcards. Try again." });
     }
 
     const now = Date.now();
     const deckId = body.deckId || `deck_${now}_${Math.random().toString(36).slice(2, 6)}`;
 
-    // Upsert deck
+    // Upsert deck only after cards passed validation, so a failed run leaves no empty deck.
     const deck = {
       id: deckId,
       courseId,
-      title: data.deckTitle || deckTitle,
+      title: deckTitle,
       description: body.description || "",
       sourceDocumentId: docIds[0] || null,
       studyGuideId: guideId || null,
@@ -4618,21 +4825,14 @@ Rules:
     };
     sharedDatabase.upsertFlashcardDeck(deck);
 
-    // Dedup: check existing cards in this deck
-    const existingCards = sharedDatabase.getFlashcards(deckId);
-    const existingFronts = new Set(existingCards.map((c: any) => c.front.toLowerCase().trim()));
-
     const cards: any[] = [];
-    for (const c of data.cards) {
-      const front = (c.front || "").trim();
-      if (!front || existingFronts.has(front.toLowerCase())) continue;
-      existingFronts.add(front.toLowerCase());
+    for (const [i, c] of accepted.entries()) {
       const card = {
-        id: `card_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: `card_${now}_${i}_${Math.random().toString(36).slice(2, 6)}`,
         deckId,
-        front,
-        back: (c.back || "").trim(),
-        hint: c.hint || undefined,
+        front: c.front,
+        back: c.back,
+        hint: c.hint,
         sourceRef: guideId ? { guideId } : undefined,
         reviewCount: 0,
         easeFactor: 2.5,
@@ -4645,7 +4845,16 @@ Rules:
       cards.push(card);
     }
 
-    res.json({ ok: true, deck, cards, generated: cards.length });
+    res.json({
+      ok: true,
+      deck,
+      cards,
+      generated: cards.length,
+      requested: count,
+      shortfall: Math.max(0, count - cards.length),
+      surplusDropped,
+      modelRequests,
+    });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || "Failed to generate flashcards" });
   }

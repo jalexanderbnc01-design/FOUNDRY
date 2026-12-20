@@ -1856,7 +1856,16 @@ export class SharedDatabase {
 
   public deleteFlashcardDeck(id: string): boolean {
     if (!this.db) return false;
-    this.db.prepare("DELETE FROM flashcard_decks WHERE id = ?").run(id);
+    // Cards belong to the deck. Remove them in the same transaction so no orphaned cards remain.
+    this.db.exec("BEGIN");
+    try {
+      this.db.prepare("DELETE FROM flashcards WHERE deck_id = ?").run(id);
+      this.db.prepare("DELETE FROM flashcard_decks WHERE id = ?").run(id);
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
     return true;
   }
 
