@@ -228,7 +228,7 @@ export function registerWorkspaceTools(tools: Map<string, AIToolDefinition>) {
     name: "workspace.smart_fit",
     namespace: "workspace",
     description:
-      "Adjust the canvas viewport to fit content using one of 7 smart-fit modes. Accounts for toolbars, navigation chrome, and 3D perspective.",
+      "Adjust the canvas viewport to fit content using one of 7 smart-fit modes. Accounts for toolbars and navigation chrome.",
     category: WRITE_CATEGORY,
     available: true,
     inputSchema: {

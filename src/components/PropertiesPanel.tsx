@@ -1,5 +1,9 @@
-import React, { useState } from "react";
-import { BoardElement, Viewport, ElementType } from "../types";
+import React, { useEffect, useState } from "react";
+import { BoardElement, Viewport, ElementType, DocumentDisplayMode } from "../types";
+import { buildDisplayModeSwitchPatch, withDisplaySizeRecord, DOCUMENT_DISPLAY_MODES } from "../utils/displaySizes";
+import type { SaveStatus } from "../services/SaveStateManager";
+import { windowManager } from "../services/WindowManager";
+import { DocumentSyncSection } from "./DocumentSyncSection";
 import { THEME, EARTH_STICKY_COLORS, EARTH_BRUSH_COLORS, EARTH_VECTOR_COLORS } from "../theme";
 import {
   X,
@@ -54,7 +58,9 @@ interface PropertiesPanelProps {
   isOpen: boolean;
   onClose: () => void;
   isDarkMode?: boolean;
-  isPerspectiveActive?: boolean;
+  // UI-STD-001 Phase 7 — save status backed by server persistence acks.
+  saveStatus?: SaveStatus;
+  lastSavedAt?: number | null;
 }
 
 const COLOR_SWATCHES = [
@@ -71,7 +77,7 @@ const COLOR_SWATCHES = [
   "#C4934B", // Ochre
   "#A55445", // Brick
   "#39433F", // Stone gray
-  "#192126", // Warm graphite
+  "#222427", // Warm graphite
   "#0B1117", // Charcoal navy
 ];
 
@@ -94,13 +100,22 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   isOpen,
   onClose,
   isDarkMode = false,
-  isPerspectiveActive = false,
+  saveStatus,
+  lastSavedAt,
 }) => {
   const [activeTab, setActiveTab] = useState<"properties" | "layers" | "frames">(
     selectedElements.length > 0 ? "properties" : "layers"
   );
   const [layerSearch, setLayerSearch] = useState("");
   const [layerFilter, setLayerFilter] = useState<string>("all");
+
+  // The Properties panel is fixed to the right edge. Re-evaluate only
+  // automatic floating-window placement when it opens or closes; manually
+  // positioned windows are left untouched.
+  useEffect(() => {
+    windowManager.refreshAutoPlacement();
+    return () => windowManager.refreshAutoPlacement();
+  }, []);
 
   if (!isOpen) return null;
 
@@ -159,39 +174,39 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   return (
     <aside
       id="right-properties-panel"
-      className={`fixed right-4 top-18 bottom-16 w-80 backdrop-blur-md rounded-2xl border shadow-2xl z-40 flex flex-col overflow-hidden select-none transition-all duration-200 animate-in fade-in slide-in-from-right-4 ${
+      className={`foundry-panel fixed right-4 top-18 bottom-16 w-80 backdrop-blur-md rounded-lg border shadow-2xl z-40 flex flex-col overflow-hidden select-none transition-colors duration-150 animate-in fade-in slide-in-from-right-4 ${
         isDarkMode
-          ? "bg-[#121A1F]/95 border-[#39433F] text-[#E7E2D8] shadow-[0_12px_40px_rgba(0,0,0,0.6)]"
-          : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 text-[#121A1F] shadow-[0_12px_36px_rgba(0,0,0,0.12)]"
+          ? "bg-[#17191C]/95 border-[#39433F] text-[#E7E2D8] shadow-[0_12px_40px_rgba(0,0,0,0.6)]"
+          : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 text-[#17191C] shadow-[0_12px_36px_rgba(0,0,0,0.12)]"
       }`}
     >
       {/* Top Header & Tab Navigation */}
-      <div className={`flex items-center justify-between px-3.5 py-2.5 border-b ${isDarkMode ? "border-[#39433F]" : "border-[#C7AE82]/40"}`}>
-        <div className={`flex items-center gap-1 p-0.5 rounded-xl text-xs font-semibold ${isDarkMode ? "bg-[#192126]" : "bg-[#E6E0D2]"}`}>
+      <div className={`foundry-panel-header flex items-center justify-between px-3 py-2 border-b ${isDarkMode ? "border-[#39433F]" : "border-[#C7AE82]/40"}`}>
+        <div className={`flex items-center gap-1 p-0.5 rounded-lg text-xs font-semibold ${isDarkMode ? "bg-[#222427]" : "bg-[#E6E0D2]"}`}>
           <button
             onClick={() => setActiveTab("properties")}
-            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+            className={`foundry-control px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
               activeTab === "properties"
                 ? isDarkMode
                   ? "bg-[#39433F] text-[#E7E2D8] shadow-xs"
-                  : "bg-white text-[#121A1F] shadow-xs font-bold"
+                  : "bg-white text-[#17191C] shadow-xs font-bold"
                 : isDarkMode
                   ? "text-[#9A9D93] hover:text-[#E7E2D8]"
-                  : "text-[#62685F] hover:text-[#121A1F]"
+                  : "text-[#62685F] hover:text-[#17191C]"
             }`}
           >
             Properties
           </button>
           <button
             onClick={() => setActiveTab("layers")}
-            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
+            className={`foundry-control px-2.5 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 ${
               activeTab === "layers"
                 ? isDarkMode
                   ? "bg-[#39433F] text-[#E7E2D8] shadow-xs"
-                  : "bg-white text-[#121A1F] shadow-xs font-bold"
+                  : "bg-white text-[#17191C] shadow-xs font-bold"
                 : isDarkMode
                   ? "text-[#9A9D93] hover:text-[#E7E2D8]"
-                  : "text-[#62685F] hover:text-[#121A1F]"
+                  : "text-[#62685F] hover:text-[#17191C]"
             }`}
           >
             <span>Layers</span>
@@ -199,14 +214,14 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           </button>
           <button
             onClick={() => setActiveTab("frames")}
-            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
+            className={`foundry-control px-2.5 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 ${
               activeTab === "frames"
                 ? isDarkMode
                   ? "bg-[#39433F] text-[#E7E2D8] shadow-xs"
-                  : "bg-white text-[#121A1F] shadow-xs font-bold"
+                  : "bg-white text-[#17191C] shadow-xs font-bold"
                 : isDarkMode
                   ? "text-[#9A9D93] hover:text-[#E7E2D8]"
-                  : "text-[#62685F] hover:text-[#121A1F]"
+                  : "text-[#62685F] hover:text-[#17191C]"
             }`}
           >
             <span>Frames</span>
@@ -216,10 +231,10 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
 
         <button
           onClick={onClose}
-          className={`p-1 rounded-lg transition-colors cursor-pointer ${
+          className={`foundry-icon-button rounded-md transition-colors cursor-pointer ${
             isDarkMode
-              ? "hover:bg-[#192126] text-[#9A9D93] hover:text-[#E7E2D8]"
-              : "hover:bg-[#E6E0D2] text-[#62685F] hover:text-[#121A1F]"
+              ? "hover:bg-[#222427] text-[#9A9D93] hover:text-[#E7E2D8]"
+              : "hover:bg-[#E6E0D2] text-[#62685F] hover:text-[#17191C]"
           }`}
           title="Close panel"
         >
@@ -229,8 +244,16 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
 
       {/* Tab 1: Contextual Properties Panel */}
       {activeTab === "properties" && (
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+        <div className="flex-1 foundry-scroll-area overflow-y-auto p-4 space-y-4 text-xs">
+          {/* Phase 5 — board-level Document Sync section (document cards only). */}
+          <DocumentSyncSection
+            elements={elements}
+            selectedElements={selectedElements}
+            isDarkMode={isDarkMode}
+            onJumpToElement={jumpToElement}
+          />
           {selectedElements.length === 0 ? (
+            !elements.some((el) => el.type === "document-card" && el.slateDocument) && (
             <div className="h-full flex flex-col items-center justify-center text-center p-6 text-[#9A9D93]">
               <Sliders size={32} className="stroke-[1.5] mb-2 opacity-50" />
               <p className="font-semibold text-[#E7E2D8]">No object selected</p>
@@ -238,6 +261,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                 Click any note, shape, vector, drawing, or frame on the board to view and edit its properties.
               </p>
             </div>
+            )
           ) : (
             <>
               {/* Type Badge & Quick Actions */}
@@ -256,7 +280,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                     className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                       selectedElements.some((el) => el.locked)
                         ? "bg-[#C4934B]/20 text-[#C4934B]"
-                        : "hover:bg-[#192126] text-[#9A9D93]"
+                        : "hover:bg-[#222427] text-[#9A9D93]"
                     }`}
                     title={selectedElements.some((el) => el.locked) ? "Unlock" : "Lock"}
                   >
@@ -264,7 +288,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                   </button>
                   <button
                     onClick={() => onDuplicateElements(selectedElements)}
-                    className="p-1.5 rounded-lg hover:bg-[#192126] text-[#9A9D93] hover:text-[#E7E2D8] transition-colors cursor-pointer"
+                    className="p-1.5 rounded-lg hover:bg-[#222427] text-[#9A9D93] hover:text-[#E7E2D8] transition-colors cursor-pointer"
                     title="Duplicate (Ctrl+D)"
                   >
                     <Copy size={14} />
@@ -281,7 +305,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
 
               {/* Freehand Stroke: Convert to Vector Action Button */}
               {!isMulti && (primary.type === "draw" || primary.type === "freehand") && onConvertToVector && (
-                <div className="p-2.5 rounded-xl bg-[#7E9B78]/15 border border-[#7E9B78]/30 flex items-center justify-between">
+                <div className="p-2.5 rounded-lg bg-[#7E9B78]/15 border border-[#7E9B78]/30 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Compass size={16} className="text-[#7E9B78]" />
                     <div>
@@ -300,7 +324,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
 
               {/* Vector Shape: Edit Nodes & Convert to Path Action */}
               {!isMulti && primary.type === "shape" && onConvertToPath && (
-                <div className="p-2.5 rounded-xl bg-[#557C7B]/15 border border-[#557C7B]/30 flex items-center justify-between">
+                <div className="p-2.5 rounded-lg bg-[#557C7B]/15 border border-[#557C7B]/30 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <PenTool size={16} className="text-[#557C7B]" />
                     <div>
@@ -321,7 +345,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
               {!isMulti && primary.type === "vectorPath" && onEditNodes && (
                 <button
                   onClick={() => onEditNodes(primary.id)}
-                  className="w-full py-1.5 px-3 rounded-xl bg-[#7E9B78] hover:bg-[#60745A] text-[#0B1117] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                  className="w-full py-1.5 px-3 rounded-lg bg-[#7E9B78] hover:bg-[#60745A] text-[#0B1117] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
                 >
                   <PenTool size={14} />
                   <span>Edit Vector Nodes (A)</span>
@@ -332,59 +356,76 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
               <div className="space-y-2">
                 <span className="font-bold uppercase tracking-wider text-[10px] text-[#9A9D93]">Layout & Transform</span>
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="flex items-center gap-1.5 bg-[#192126] px-2 py-1.5 rounded-lg border border-[#39433F]/40">
+                  <div className="flex items-center gap-1.5 bg-[#222427] px-2 py-1.5 rounded-lg border border-[#39433F]/40">
                     <span className="text-[#9A9D93] font-mono font-bold text-[10px]">X</span>
                     <input
                       type="number"
+                      disabled={primary.lockPosition}
+                      title={primary.lockPosition ? "Position locked" : undefined}
                       value={Math.round(primary.x)}
                       onChange={(e) => {
                         const val = parseFloat(e.target.value) || 0;
                         onUpdateElement(primary.id, { x: val });
                       }}
-                      className="w-full bg-transparent font-mono outline-hidden text-right text-[#E7E2D8]"
+                      className="w-full bg-transparent font-mono outline-hidden text-right text-[#E7E2D8] disabled:opacity-40"
                     />
                   </div>
-                  <div className="flex items-center gap-1.5 bg-[#192126] px-2 py-1.5 rounded-lg border border-[#39433F]/40">
+                  <div className="flex items-center gap-1.5 bg-[#222427] px-2 py-1.5 rounded-lg border border-[#39433F]/40">
                     <span className="text-[#9A9D93] font-mono font-bold text-[10px]">Y</span>
                     <input
                       type="number"
+                      disabled={primary.lockPosition}
+                      title={primary.lockPosition ? "Position locked" : undefined}
                       value={Math.round(primary.y)}
                       onChange={(e) => {
                         const val = parseFloat(e.target.value) || 0;
                         onUpdateElement(primary.id, { y: val });
                       }}
-                      className="w-full bg-transparent font-mono outline-hidden text-right text-[#E7E2D8]"
+                      className="w-full bg-transparent font-mono outline-hidden text-right text-[#E7E2D8] disabled:opacity-40"
                     />
                   </div>
-                  <div className="flex items-center gap-1.5 bg-[#192126] px-2 py-1.5 rounded-lg border border-[#39433F]/40">
+                  <div className="flex items-center gap-1.5 bg-[#222427] px-2 py-1.5 rounded-lg border border-[#39433F]/40">
                     <span className="text-[#9A9D93] font-mono font-bold text-[10px]">W</span>
                     <input
                       type="number"
+                      disabled={primary.lockDimensions}
+                      title={primary.lockDimensions ? "Dimensions locked" : undefined}
                       value={Math.round(primary.width)}
                       onChange={(e) => {
                         const val = Math.max(10, parseFloat(e.target.value) || 10);
-                        onUpdateElement(primary.id, { width: val });
+                        // Phase 7: document cards record the size under their active display mode.
+                        const patch =
+                          primary.type === "document-card"
+                            ? withDisplaySizeRecord(primary, val, primary.height)
+                            : { width: val };
+                        onUpdateElement(primary.id, patch);
                       }}
-                      className="w-full bg-transparent font-mono outline-hidden text-right text-[#E7E2D8]"
+                      className="w-full bg-transparent font-mono outline-hidden text-right text-[#E7E2D8] disabled:opacity-40"
                     />
                   </div>
-                  <div className="flex items-center gap-1.5 bg-[#192126] px-2 py-1.5 rounded-lg border border-[#39433F]/40">
+                  <div className="flex items-center gap-1.5 bg-[#222427] px-2 py-1.5 rounded-lg border border-[#39433F]/40">
                     <span className="text-[#9A9D93] font-mono font-bold text-[10px]">H</span>
                     <input
                       type="number"
+                      disabled={primary.lockDimensions}
+                      title={primary.lockDimensions ? "Dimensions locked" : undefined}
                       value={Math.round(primary.height)}
                       onChange={(e) => {
                         const val = Math.max(10, parseFloat(e.target.value) || 10);
-                        onUpdateElement(primary.id, { height: val });
+                        const patch =
+                          primary.type === "document-card"
+                            ? withDisplaySizeRecord(primary, primary.width, val)
+                            : { height: val };
+                        onUpdateElement(primary.id, patch);
                       }}
-                      className="w-full bg-transparent font-mono outline-hidden text-right text-[#E7E2D8]"
+                      className="w-full bg-transparent font-mono outline-hidden text-right text-[#E7E2D8] disabled:opacity-40"
                     />
                   </div>
                 </div>
 
                 {/* Rotation and Corner Radius */}
                 <div className="grid grid-cols-2 gap-2 pt-1">
-                  <div className="flex items-center gap-1.5 bg-[#192126] px-2 py-1.5 rounded-lg border border-[#39433F]/40">
+                  <div className="flex items-center gap-1.5 bg-[#222427] px-2 py-1.5 rounded-lg border border-[#39433F]/40">
                     <RotateCw size={12} className="text-[#9A9D93]" />
                     <input
                       type="number"
@@ -399,7 +440,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                   </div>
 
                   {/* Corner Radius for rect / shape */}
-                  <div className="flex items-center gap-1.5 bg-[#192126] px-2 py-1.5 rounded-lg border border-[#39433F]/40">
+                  <div className="flex items-center gap-1.5 bg-[#222427] px-2 py-1.5 rounded-lg border border-[#39433F]/40">
                     <span className="text-[#9A9D93] font-mono text-[10px]">R</span>
                     <input
                       type="number"
@@ -415,30 +456,324 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                     <span className="text-[#9A9D93] font-mono text-[10px]">px</span>
                   </div>
                 </div>
+
+                {/* UI-STD-001 Phase 7: layer, per-mode display size, layout locks, save status */}
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="flex items-center gap-1.5 bg-[#222427] px-2 py-1.5 rounded-lg border border-[#39433F]/40">
+                    <span className="text-[#9A9D93] font-mono font-bold text-[10px]">Layer</span>
+                    <input
+                      type="number"
+                      value={primary.zIndex ?? 0}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        onUpdateElement(primary.id, { zIndex: val });
+                      }}
+                      className="w-full bg-transparent font-mono outline-hidden text-right text-[#E7E2D8]"
+                    />
+                  </div>
+                  {primary.type === "document-card" && (
+                    <div className="flex items-center gap-1.5 bg-[#222427] px-2 py-1.5 rounded-lg border border-[#39433F]/40">
+                      <span className="text-[#9A9D93] font-mono font-bold text-[10px]">Mode</span>
+                      <select
+                        value={primary.documentDisplayMode ?? "compact"}
+                        onChange={(e) => {
+                          const next = e.target.value as DocumentDisplayMode;
+                          onUpdateElement(primary.id, buildDisplayModeSwitchPatch(primary, next));
+                        }}
+                        className="w-full bg-transparent font-mono outline-hidden text-right text-[#E7E2D8] text-[10px]"
+                      >
+                        {DOCUMENT_DISPLAY_MODES.map((m) => (
+                          <option key={m} value={m} className="bg-[#222427]">
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1">
+                  {(
+                    [
+                      ["lockPosition", "Lock position"],
+                      ["lockDimensions", "Lock dimensions"],
+                      ["lockAspectRatio", "Lock aspect ratio"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <label key={key} className="flex items-center gap-1 text-[10px] text-[#9A9D93] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(primary[key])}
+                        onChange={(e) => onUpdateElement(primary.id, { [key]: e.target.checked })}
+                        className="accent-[#BCE5F8]"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+
+                {saveStatus && (
+                  <div className="flex items-center gap-1.5 pt-1 text-[10px]">
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{
+                        backgroundColor:
+                          saveStatus === "saved"
+                            ? "#39E58C"
+                            : saveStatus === "failed" || saveStatus === "conflict"
+                              ? "#F87171"
+                              : saveStatus === "offline"
+                                ? "#9CA3AF"
+                                : "#FBBF24",
+                      }}
+                    />
+                    <span className="text-[#9A9D93]">
+                      {saveStatus === "saved"
+                        ? `Layout saved${lastSavedAt ? ` ${new Date(lastSavedAt).toLocaleTimeString()}` : ""}`
+                        : saveStatus === "saving"
+                          ? "Saving…"
+                          : saveStatus === "pending" || saveStatus === "unsaved"
+                            ? "Pending changes"
+                            : saveStatus === "failed"
+                              ? "Save failed"
+                              : saveStatus === "conflict"
+                                ? "Save conflict"
+                                : saveStatus === "recovering"
+                                  ? "Recovering…"
+                                  : "Offline — changes not persisted"}
+                    </span>
+                  </div>
+                )}
               </div>
 
-              {/* 3D Depth / Elevation (Z value) */}
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-bold uppercase tracking-wider text-[10px] text-[#9A9D93] flex items-center gap-1">
-                    <span>3D Elevation (Z-Depth)</span>
-                    {isPerspectiveActive && <span className="w-1.5 h-1.5 rounded-full bg-[#557C7B] animate-pulse" />}
-                  </span>
-                  <span className="font-mono text-[#9A9D93]">{(primary.depth ?? 0) * 28}px</span>
+              {/* UI-STD-001 Phase 3: connector attachment behavior (automatic vs fixed edges) */}
+              {primary.type === "connector" && (
+                <div className="space-y-2 pt-1">
+                  <span className="font-bold uppercase tracking-wider text-[10px] text-[#9A9D93]">Attachment</span>
+                  {(["start", "end"] as const).map((side) => {
+                    const binding = side === "start" ? primary.startBinding : primary.endBinding;
+                    const boundEl = binding?.elementId ? elements.find((e) => e.id === binding.elementId) : undefined;
+                    const anchor = binding?.anchor || "center";
+                    const isAuto = anchor === "auto";
+                    const setAnchor = (next: string) => {
+                      if (!binding) return;
+                      onUpdateElement(primary.id, {
+                        [side === "start" ? "startBinding" : "endBinding"]: { ...binding, anchor: next },
+                      } as Partial<BoardElement>);
+                    };
+                    const btnBase =
+                      "px-1.5 py-0.5 rounded text-[10px] font-medium cursor-pointer transition-colors border";
+                    const btnActive = "bg-[#BCE5F8] text-[#0B0D0F] border-[#BCE5F8]";
+                    const btnIdle = "bg-[#292C30] text-[#9CA3AF] border-[#35383C] hover:text-[#E8EAED]";
+                    return (
+                      <div key={side} className="rounded-lg border border-[#35383C] bg-[#222427] p-2 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] uppercase tracking-wide text-[#9CA3AF]">
+                            {side === "start" ? "From" : "To"}
+                          </span>
+                          <span className="text-[10px] text-[#BCE5F8] truncate max-w-[140px]">
+                            {boundEl ? boundEl.title || boundEl.content || boundEl.type : "Not attached"}
+                          </span>
+                        </div>
+                        {boundEl && (
+                          <div className="flex flex-wrap gap-1">
+                            <button
+                              onClick={() => setAnchor("auto")}
+                              title="Automatic: edge follows the connected element's position"
+                              className={`${btnBase} ${isAuto ? btnActive : btnIdle}`}
+                            >
+                              Auto
+                            </button>
+                            {(["top", "right", "bottom", "left"] as const).map((edge) => (
+                              <button
+                                key={edge}
+                                onClick={() => setAnchor(edge)}
+                                title={`Fixed: ${edge} edge`}
+                                className={`${btnBase} ${!isAuto && anchor === edge ? btnActive : btnIdle}`}
+                              >
+                                {edge[0].toUpperCase()}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  <p className="text-[10px] text-[#6B7280] leading-snug">
+                    Auto picks the edge facing the connected element as cards move. Fixed keeps the chosen edge.
+                    Drag a connector&apos;s endpoint handle on the canvas to detach or reconnect.
+                  </p>
+                  {/* UI-STD-001 Phase 4: obstacle-aware routing mode */}
+                  <div className="rounded-lg border border-[#35383C] bg-[#222427] p-2 space-y-1.5">
+                    <span className="text-[10px] uppercase tracking-wide text-[#9CA3AF]">Routing</span>
+                    <div className="flex gap-1">
+                      {(["direct", "avoid"] as const).map((mode) => {
+                        const current = primary.routing || "direct";
+                        const active = current === mode;
+                        return (
+                          <button
+                            key={mode}
+                            onClick={() => onUpdateElement(primary.id, { routing: mode })}
+                            title={
+                              mode === "avoid"
+                                ? "Route around intervening cards and shapes with rounded orthogonal lines"
+                                : "Direct route using the connector's line style"
+                            }
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-medium cursor-pointer transition-colors border ${
+                              active
+                                ? "bg-[#BCE5F8] text-[#0B0D0F] border-[#BCE5F8]"
+                                : "bg-[#292C30] text-[#9CA3AF] border-[#35383C] hover:text-[#E8EAED]"
+                            }`}
+                          >
+                            {mode === "avoid" ? "Avoid obstacles" : "Direct"}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* UI-STD-001 Phase 5: connector line properties */}
+                  <div className="rounded-lg border border-[#35383C] bg-[#222427] p-2 space-y-2">
+                    <span className="text-[10px] uppercase tracking-wide text-[#9CA3AF]">Line</span>
+
+                    {/* Path shape (applies in Direct routing mode) */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-[#9CA3AF]">Shape</span>
+                      <div className="flex gap-1">
+                        {(["straight", "curved", "orthogonal"] as const).map((shape) => (
+                          <button
+                            key={shape}
+                            onClick={() => onUpdateElement(primary.id, { lineStyle: shape })}
+                            title={`${shape} path (Direct routing mode)`}
+                            className={`px-1.5 py-0.5 rounded text-[10px] capitalize cursor-pointer border ${
+                              (primary.lineStyle || "curved") === shape
+                                ? "bg-[#BCE5F8] text-[#0B0D0F] border-[#BCE5F8]"
+                                : "bg-[#292C30] text-[#9CA3AF] border-[#35383C] hover:text-[#E8EAED]"
+                            }`}
+                          >
+                            {shape}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Dash pattern */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-[#9CA3AF]">Pattern</span>
+                      <div className="flex gap-1">
+                        {(["solid", "dashed", "dotted"] as const).map((pattern) => (
+                          <button
+                            key={pattern}
+                            onClick={() => onUpdateElement(primary.id, { strokeStyle: pattern })}
+                            className={`px-1.5 py-0.5 rounded text-[10px] capitalize cursor-pointer border ${
+                              (primary.strokeStyle || "solid") === pattern
+                                ? "bg-[#BCE5F8] text-[#0B0D0F] border-[#BCE5F8]"
+                                : "bg-[#292C30] text-[#9CA3AF] border-[#35383C] hover:text-[#E8EAED]"
+                            }`}
+                          >
+                            {pattern}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Color */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-[#9CA3AF]">Color</span>
+                      <div className="flex items-center gap-1">
+                        {["#64748b", "#3b82f6", "#39E58C", "#B87557", "#A78BFA", "#F05252"].map((color) => (
+                          <button
+                            key={color}
+                            onClick={() => onUpdateElement(primary.id, { strokeColor: color })}
+                            title={color}
+                            className="w-4 h-4 rounded-full border cursor-pointer"
+                            style={{
+                              backgroundColor: color,
+                              borderColor: (primary.strokeColor || "#64748b") === color ? "#E8EAED" : "rgba(0,0,0,0.4)",
+                            }}
+                          />
+                        ))}
+                        <input
+                          type="color"
+                          value={primary.strokeColor || "#64748b"}
+                          onChange={(e) => onUpdateElement(primary.id, { strokeColor: e.target.value })}
+                          title="Custom color"
+                          className="w-5 h-5 cursor-pointer bg-transparent border-0 p-0"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Thickness */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-[#9CA3AF]">Thickness</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={8}
+                        step={0.5}
+                        value={primary.strokeWidth ?? 2}
+                        onChange={(e) => {
+                          const val = Math.max(1, Math.min(8, parseFloat(e.target.value) || 2));
+                          onUpdateElement(primary.id, { strokeWidth: val });
+                        }}
+                        className="w-14 bg-[#292C30] border border-[#35383C] rounded px-1.5 py-0.5 text-[10px] text-[#E8EAED] font-mono text-right"
+                      />
+                    </div>
+
+                    {/* Start / end arrow markers */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-[#9CA3AF]">Markers</span>
+                      <div className="flex gap-1">
+                        <button
+                          onClick={() => onUpdateElement(primary.id, { arrowStart: !primary.arrowStart })}
+                          title="Start arrow marker"
+                          className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer border ${
+                            primary.arrowStart
+                              ? "bg-[#BCE5F8] text-[#0B0D0F] border-[#BCE5F8]"
+                              : "bg-[#292C30] text-[#9CA3AF] border-[#35383C] hover:text-[#E8EAED]"
+                          }`}
+                        >
+                          Start
+                        </button>
+                        <button
+                          onClick={() => onUpdateElement(primary.id, { arrowEnd: primary.arrowEnd === false })}
+                          title="End arrow marker (default on)"
+                          className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer border ${
+                            primary.arrowEnd !== false
+                              ? "bg-[#BCE5F8] text-[#0B0D0F] border-[#BCE5F8]"
+                              : "bg-[#292C30] text-[#9CA3AF] border-[#35383C] hover:text-[#E8EAED]"
+                          }`}
+                        >
+                          End
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Label — commits on blur/Enter to avoid a history entry per keystroke */}
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] text-[#9CA3AF] shrink-0">Label</span>
+                      <input
+                        type="text"
+                        key={`${primary.id}|${primary.content || ""}`}
+                        defaultValue={primary.content || ""}
+                        onBlur={(e) => {
+                          if (e.target.value !== (primary.content || "")) {
+                            onUpdateElement(primary.id, { content: e.target.value });
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") e.currentTarget.blur();
+                        }}
+                        placeholder="Connector label"
+                        className="flex-1 min-w-0 bg-[#292C30] border border-[#35383C] rounded px-1.5 py-0.5 text-[10px] text-[#E8EAED]"
+                      />
+                    </div>
+                    <p className="text-[10px] text-[#6B7280] leading-snug">
+                      Shape applies in Direct routing mode. Marker shapes other than arrow/none are not supported by the renderer.
+                    </p>
+                  </div>
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={4}
-                  step={0.25}
-                  value={primary.depth ?? 0}
-                  onChange={(e) => {
-                    const val = parseFloat(e.target.value);
-                    onBatchUpdateElements(selectedElements.map((el) => ({ ...el, depth: val })));
-                  }}
-                  className="w-full accent-[#557C7B] h-1.5 bg-[#192126] rounded-lg cursor-pointer"
-                />
-              </div>
+              )}
 
               {/* Color & Fill */}
               {primary.type !== "connector" && primary.type !== "image" && (
@@ -469,7 +804,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                           {currentFill === color && (
                             <Check
                               size={12}
-                              className={color === "#0B1117" || color === "#192126" || color === "#39433F" ? "text-[#E7E2D8]" : "text-[#0B1117]"}
+                              className={color === "#0B1117" || color === "#222427" || color === "#39433F" ? "text-[#E7E2D8]" : "text-[#0B1117]"}
                             />
                           )}
                         </button>
@@ -504,7 +839,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                         style={{ backgroundColor: color }}
                       >
                         {currentStroke === color && (
-                          <Check size={12} className={color === "#0B1117" || color === "#192126" || color === "#39433F" ? "text-[#E7E2D8]" : "text-[#0B1117]"} />
+                          <Check size={12} className={color === "#0B1117" || color === "#222427" || color === "#39433F" ? "text-[#E7E2D8]" : "text-[#0B1117]"} />
                         )}
                       </button>
                     );
@@ -520,7 +855,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                     const val = parseInt(e.target.value, 10);
                     onBatchUpdateElements(selectedElements.map((el) => ({ ...el, strokeWidth: val })));
                   }}
-                  className="w-full accent-[#557C7B] h-1.5 bg-[#192126] rounded-lg cursor-pointer"
+                  className="w-full accent-[#557C7B] h-1.5 bg-[#222427] rounded-lg cursor-pointer"
                 />
               </div>
 
@@ -540,7 +875,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                     const val = parseFloat(e.target.value);
                     onBatchUpdateElements(selectedElements.map((el) => ({ ...el, opacity: val })));
                   }}
-                  className="w-full accent-[#557C7B] h-1.5 bg-[#192126] rounded-lg cursor-pointer"
+                  className="w-full accent-[#557C7B] h-1.5 bg-[#222427] rounded-lg cursor-pointer"
                 />
               </div>
 
@@ -553,7 +888,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                       const maxZ = Math.max(...elements.map((e) => e.zIndex || 0), 1);
                       onBatchUpdateElements(selectedElements.map((el) => ({ ...el, zIndex: maxZ + 1 })));
                     }}
-                    className="p-2 rounded-lg bg-[#192126] hover:bg-[#39433F] transition-colors flex flex-col items-center gap-1 cursor-pointer text-[#E7E2D8]"
+                    className="p-2 rounded-lg bg-[#222427] hover:bg-[#39433F] transition-colors flex flex-col items-center gap-1 cursor-pointer text-[#E7E2D8]"
                     title="Bring to Front"
                   >
                     <BringToFront size={14} />
@@ -565,7 +900,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                         selectedElements.map((el) => ({ ...el, zIndex: (el.zIndex || 0) + 1 }))
                       );
                     }}
-                    className="p-2 rounded-lg bg-[#192126] hover:bg-[#39433F] transition-colors flex flex-col items-center gap-1 cursor-pointer text-[#E7E2D8]"
+                    className="p-2 rounded-lg bg-[#222427] hover:bg-[#39433F] transition-colors flex flex-col items-center gap-1 cursor-pointer text-[#E7E2D8]"
                     title="Bring Forward"
                   >
                     <ArrowUp size={14} />
@@ -577,7 +912,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                         selectedElements.map((el) => ({ ...el, zIndex: Math.max(0, (el.zIndex || 0) - 1) }))
                       );
                     }}
-                    className="p-2 rounded-lg bg-[#192126] hover:bg-[#39433F] transition-colors flex flex-col items-center gap-1 cursor-pointer text-[#E7E2D8]"
+                    className="p-2 rounded-lg bg-[#222427] hover:bg-[#39433F] transition-colors flex flex-col items-center gap-1 cursor-pointer text-[#E7E2D8]"
                     title="Send Backward"
                   >
                     <ArrowDown size={14} />
@@ -587,7 +922,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                     onClick={() => {
                       onBatchUpdateElements(selectedElements.map((el) => ({ ...el, zIndex: 0 })));
                     }}
-                    className="p-2 rounded-lg bg-[#192126] hover:bg-[#39433F] transition-colors flex flex-col items-center gap-1 cursor-pointer text-[#E7E2D8]"
+                    className="p-2 rounded-lg bg-[#222427] hover:bg-[#39433F] transition-colors flex flex-col items-center gap-1 cursor-pointer text-[#E7E2D8]"
                     title="Send to Back"
                   >
                     <SendToBack size={14} />
@@ -601,7 +936,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                 {isMulti && onGroupElements && (
                   <button
                     onClick={onGroupElements}
-                    className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#192126] hover:bg-[#39433F] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-[#E7E2D8]"
+                    className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#222427] hover:bg-[#39433F] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-[#E7E2D8]"
                   >
                     <Group size={13} />
                     <span>Group</span>
@@ -610,7 +945,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                 {selectedElements.some((el) => el.groupId) && onUngroupElements && (
                   <button
                     onClick={onUngroupElements}
-                    className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#192126] hover:bg-[#39433F] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-[#E7E2D8]"
+                    className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#222427] hover:bg-[#39433F] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-[#E7E2D8]"
                   >
                     <Ungroup size={13} />
                     <span>Ungroup</span>
@@ -619,7 +954,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                 {onRasterize && (
                   <button
                     onClick={() => onRasterize(selectedElements)}
-                    className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#192126] hover:bg-[#39433F] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-[#9A9D93] hover:text-[#E7E2D8]"
+                    className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#222427] hover:bg-[#39433F] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-[#9A9D93] hover:text-[#E7E2D8]"
                     title="Flatten to Image Snapshot"
                   >
                     <span>Rasterize</span>
@@ -636,10 +971,10 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
         <div className="flex-1 flex flex-col min-h-0 text-xs">
           {/* Layer Search & Quick Filter */}
           <div className={`p-3 border-b space-y-2 ${isDarkMode ? "border-[#39433F]/40" : "border-[#C7AE82]/40"}`}>
-            <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border ${
+            <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ${
               isDarkMode
-                ? "bg-[#192126] border-[#39433F]/40 text-[#E7E2D8]"
-                : "bg-white border-[#C7AE82]/60 text-[#121A1F]"
+                ? "bg-[#222427] border-[#39433F]/40 text-[#E7E2D8]"
+                : "bg-white border-[#C7AE82]/60 text-[#17191C]"
             }`}>
               <Search size={14} className={isDarkMode ? "text-[#9A9D93]" : "text-[#62685F]"} />
               <input
@@ -648,11 +983,11 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                 onChange={(e) => setLayerSearch(e.target.value)}
                 placeholder="Search board objects..."
                 className={`w-full bg-transparent outline-hidden text-xs ${
-                  isDarkMode ? "text-[#E7E2D8] placeholder-[#9A9D93]" : "text-[#121A1F] placeholder-[#62685F]"
+                  isDarkMode ? "text-[#E7E2D8] placeholder-[#9A9D93]" : "text-[#17191C] placeholder-[#62685F]"
                 }`}
               />
               {layerSearch && (
-                <button onClick={() => setLayerSearch("")} className={isDarkMode ? "text-[#9A9D93] hover:text-[#E7E2D8]" : "text-[#62685F] hover:text-[#121A1F]"}>
+                <button onClick={() => setLayerSearch("")} className={isDarkMode ? "text-[#9A9D93] hover:text-[#E7E2D8]" : "text-[#62685F] hover:text-[#17191C]"}>
                   <X size={12} />
                 </button>
               )}
@@ -676,8 +1011,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                     layerFilter === pill.id
                       ? "bg-[#557C7B] text-white shadow-xs"
                       : isDarkMode
-                        ? "bg-[#192126] text-[#9A9D93] hover:text-[#E7E2D8]"
-                        : "bg-[#E6E0D2] text-[#62685F] hover:text-[#121A1F]"
+                        ? "bg-[#222427] text-[#9A9D93] hover:text-[#E7E2D8]"
+                        : "bg-[#E6E0D2] text-[#62685F] hover:text-[#17191C]"
                   }`}
                 >
                   {pill.label}
@@ -687,7 +1022,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           </div>
 
           {/* List of elements */}
-          <div className={`flex-1 overflow-y-auto divide-y ${isDarkMode ? "divide-[#39433F]/30" : "divide-[#C7AE82]/30"}`}>
+          <div className={`flex-1 foundry-scroll-area overflow-y-auto divide-y ${isDarkMode ? "divide-[#39433F]/30" : "divide-[#C7AE82]/30"}`}>
             {filteredLayers.length === 0 ? (
               <div className={`p-6 text-center ${isDarkMode ? "text-[#9A9D93]" : "text-[#62685F]"}`}>
                 <p>No objects found</p>
@@ -703,10 +1038,10 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                       isSelected
                         ? isDarkMode
                           ? "bg-[#557C7B]/25 text-[#E7E2D8] font-semibold"
-                          : "bg-[#557C7B]/20 text-[#121A1F] font-semibold"
+                          : "bg-[#557C7B]/20 text-[#17191C] font-semibold"
                         : isDarkMode
-                          ? "text-[#E7E2D8] hover:bg-[#192126]"
-                          : "text-[#121A1F] hover:bg-[#E6E0D2]/50"
+                          ? "text-[#E7E2D8] hover:bg-[#222427]"
+                          : "text-[#17191C] hover:bg-[#E6E0D2]/50"
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -762,7 +1097,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
 
       {/* Tab 3: Frames Navigation */}
       {activeTab === "frames" && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
+        <div className="flex-1 foundry-scroll-area overflow-y-auto p-3 space-y-2 text-xs">
           <div className={`pb-1 text-[11px] font-medium ${isDarkMode ? "text-[#9A9D93]" : "text-[#62685F]"}`}>
             Jump to any Frame container on the infinite board:
           </div>
@@ -770,9 +1105,9 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           {framesList.length === 0 ? (
             <div className={`p-6 text-center ${isDarkMode ? "text-[#9A9D93]" : "text-[#62685F]"}`}>
               <Layout size={28} className="mx-auto mb-2 opacity-50 text-[#C7AE82]" />
-              <p className={`font-semibold ${isDarkMode ? "text-[#E7E2D8]" : "text-[#121A1F]"}`}>No frames on board</p>
+              <p className={`font-semibold ${isDarkMode ? "text-[#E7E2D8]" : "text-[#17191C]"}`}>No frames on board</p>
               <p className="text-[11px] mt-1">
-                Press <kbd className={`font-mono px-1 py-0.5 rounded border ${isDarkMode ? "bg-[#192126] border-[#39433F]/40" : "bg-white border-[#C7AE82]/50"}`}>F</kbd> to draw a frame.
+                Press <kbd className={`font-mono px-1 py-0.5 rounded border ${isDarkMode ? "bg-[#222427] border-[#39433F]/40" : "bg-white border-[#C7AE82]/50"}`}>F</kbd> to draw a frame.
               </p>
             </div>
           ) : (
@@ -780,9 +1115,9 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
               <div
                 key={frame.id}
                 onClick={() => jumpToElement(frame)}
-                className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between group ${
+                className={`p-3 rounded-lg border transition-colors cursor-pointer flex items-center justify-between group ${
                   isDarkMode
-                    ? "border-[#39433F] hover:border-[#557C7B] bg-[#192126]/60 hover:bg-[#557C7B]/15"
+                    ? "border-[#39433F] hover:border-[#557C7B] bg-[#222427]/60 hover:bg-[#557C7B]/15"
                     : "border-[#C7AE82]/50 hover:border-[#557C7B] bg-white/70 hover:bg-[#557C7B]/10"
                 }`}
               >
@@ -792,7 +1127,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                   </span>
                   <div>
                     <h4 className={`font-bold text-xs group-hover:text-[#557C7B] transition-colors ${
-                      isDarkMode ? "text-[#E7E2D8]" : "text-[#121A1F]"
+                      isDarkMode ? "text-[#E7E2D8]" : "text-[#17191C]"
                     }`}>
                       {frame.title || `Frame ${idx + 1}`}
                     </h4>

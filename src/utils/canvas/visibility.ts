@@ -8,6 +8,7 @@ export function getVisibleElements({ elements, sortedElements, viewport, viewpor
   const zoom = Math.max(0.08, viewport.zoom);
   const buffer = 360 / zoom;
   const visibleBox = { x: -viewport.x / zoom - buffer, y: -viewport.y / zoom - buffer, width: Math.max(1, viewportWidth) / zoom + buffer * 2, height: Math.max(1, viewportHeight) / zoom + buffer * 2 };
+  const selectedIdSet = new Set(selectedIds);
   const elementsById = new Map(elements.map((element) => [element.id, element]));
   const boundsFor = (element: BoardElement) => getElementRenderBounds(element, (connector, side) => {
     const binding = side === "start" ? connector.startBinding : connector.endBinding;
@@ -17,7 +18,7 @@ export function getVisibleElements({ elements, sortedElements, viewport, viewpor
     return getConnectorEndpoint(bound, binding.anchor, opposite);
   });
   const visibleIds = new Set(elements.filter((element) => {
-    if (selectedIds.includes(element.id) || editingId === element.id) return true;
+    if (selectedIdSet.has(element.id) || editingId === element.id) return true;
     const bounds = boundsFor(element);
     return bounds.x < visibleBox.x + visibleBox.width && bounds.x + bounds.width > visibleBox.x && bounds.y < visibleBox.y + visibleBox.height && bounds.y + bounds.height > visibleBox.y;
   }).map((element) => element.id));

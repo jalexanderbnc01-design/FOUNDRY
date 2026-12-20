@@ -20,6 +20,11 @@ import {
   createTransactionId,
   generateInverseOperation,
 } from "../utils/undoManager";
+import {
+  saveStateManager,
+  type PendingSaveOperation,
+  type SaveStatus,
+} from "../services/SaveStateManager";
 
 const DEFAULT_BOARD_ID = "default";
 
@@ -45,7 +50,16 @@ function getRandomUser() {
 function getInitialBoardId(): string {
   try {
     const params = new URLSearchParams(window.location.search);
-    return params.get("boardId") || DEFAULT_BOARD_ID;
+    const requested = params.get("boardId");
+    if (requested) return requested;
+    // Phase 8: restore the last active board only when the existing preference
+    // allows it. URL board selection always wins.
+    const settings = JSON.parse(localStorage.getItem("foundry_settings") || "{}");
+    if (settings.saveRecovery?.restoreLastSession !== false) {
+      const session = JSON.parse(localStorage.getItem("foundry.session.v1") || "null");
+      if (typeof session?.boardId === "string" && session.boardId) return session.boardId;
+    }
+    return DEFAULT_BOARD_ID;
   } catch {
     return DEFAULT_BOARD_ID;
   }
@@ -73,14 +87,108 @@ export function useRealtimeBoard() {
   });
 
   const [elements, setElements] = useState<BoardElement[]>([]);
+  const liveElementsRef = useRef(elements);
+  liveElementsRef.current = elements;
   const [activeUsers, setActiveUsers] = useState<Record<string, UserPresence>>({});
   const [connectionStatus, setConnectionStatus] = useState<"connected" | "connecting" | "offline">("connecting");
+  const committedElementsRef = useRef<BoardElement[]>([]);
+  const boardRevisionRef = useRef(0);
+  const hasUncheckpointedChangesRef = useRef(false);
+  const draftBoardRef = useRef<string | null>(null);
+  const draftTimerRef = useRef<number | null>(null);
+
+  // UI-STD-001 Phase 7/8 — committed operation tracking. Failed/timed-out
+  // operations remain pending so reconnect retry and durable recovery are possible.
+  const pendingSavesRef = useRef<Map<string, { timeout: number | null; operation?: PendingSaveOperation }>>(new Map());
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
+  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [saveErrors, setSaveErrors] = useState(0);
+  const [lastSaveError, setLastSaveError] = useState<string | null>(null);
+
+  const scheduleDraftSave = useCallback(() => {
+    if (draftTimerRef.current !== null) window.clearTimeout(draftTimerRef.current);
+    draftTimerRef.current = window.setTimeout(() => {
+      draftTimerRef.current = null;
+      try {
+        if (!saveStateManager.getAutosavePreferences().recoveryDrafts) return;
+      } catch {
+        return;
+      }
+      const boardId = currentBoardIdRef.current;
+      const pending: PendingSaveOperation[] = [];
+      pendingSavesRef.current.forEach((entry) => {
+        if (entry.operation?.boardId === boardId) pending.push(entry.operation);
+      });
+      if (pending.length === 0) {
+        if (draftBoardRef.current) {
+          const previousBoard = draftBoardRef.current;
+          draftBoardRef.current = null;
+          void saveStateManager.clearRecoveryDrafts(previousBoard).catch(() => {});
+        }
+        return;
+      }
+      draftBoardRef.current = boardId;
+      void saveStateManager.saveRecoveryDraft({
+        boardId,
+        elements: committedElementsRef.current,
+        baseRevision: boardRevisionRef.current,
+        revision: boardRevisionRef.current,
+        pendingOperations: pending.map((operation) => ({
+          id: operation.id,
+          kind: operation.kind,
+          retryCount: operation.retryCount,
+        })),
+      }).catch(() => {
+        // A draft failure must not be reported as a confirmed board save.
+        setSaveStatus((previous) => previous === "saved" ? "failed" : previous);
+      });
+    }, 600);
+  }, []);
+
+  const resolveSaveToken = useCallback((token: string, ok: boolean, data?: any) => {
+    if (!token) return;
+    const entry = pendingSavesRef.current.get(token);
+    if (!entry) return;
+    if (entry.timeout !== null) window.clearTimeout(entry.timeout);
+    if (ok) {
+      pendingSavesRef.current.delete(token);
+      if (typeof data?.boardRevision === "number") boardRevisionRef.current = data.boardRevision;
+      setLastSavedAt(Date.now());
+      setLastSaveError(null);
+      setSaveStatus(pendingSavesRef.current.size > 0 ? "saving" : "saved");
+    } else {
+      const code = String(data?.code || "PERSISTENCE_FAILED");
+      if (entry.operation) {
+        entry.operation.retryCount += 1;
+        entry.operation.lastError = String(data?.error || code);
+      }
+      setSaveErrors((count) => count + 1);
+      setLastSaveError(String(data?.error || code));
+      setSaveStatus(code.includes("CONFLICT") ? "conflict" : "failed");
+    }
+    scheduleDraftSave();
+  }, [scheduleDraftSave]);
+
+  const trackSaveToken = useCallback(
+    (token: string, operation?: PendingSaveOperation) => {
+      const previous = pendingSavesRef.current.get(token);
+      if (previous?.timeout !== null && previous?.timeout !== undefined) window.clearTimeout(previous.timeout);
+      const timeout = window.setTimeout(() => resolveSaveToken(token, false, { code: "ACK_TIMEOUT", error: "Persistence acknowledgment timed out" }), 10000);
+      pendingSavesRef.current.set(token, { timeout, operation: operation || previous?.operation });
+      hasUncheckpointedChangesRef.current = true;
+      setSaveStatus("saving");
+      scheduleDraftSave();
+    },
+    [resolveSaveToken, scheduleDraftSave],
+  );
   const [activityHistory, setActivityHistory] = useState<ActivityLogItem[]>([]);
 
   const wsRef = useRef<WebSocket | null>(null);
   const bcRef = useRef<BroadcastChannel | null>(null);
   const cursorThrottleTimer = useRef<number | null>(null);
   const lastCursorSent = useRef<Point | null>(null);
+  const transientBroadcastTimer = useRef<number | null>(null);
+  const pendingTransientBroadcast = useRef<Record<string, unknown> | null>(null);
 
   // Operation-Based Multiplayer Undo / Redo history
   const undoStackRef = useRef<BoardOperation[]>([]);
@@ -151,6 +259,16 @@ export function useRealtimeBoard() {
     });
   }, []);
 
+  // Recovery drafts use this committed-only view. Transient drag updates never
+  // enter it, even if the visible canvas is currently mid-gesture.
+  const updateCommittedElements = useCallback((newElementsOrUpdater: BoardElement[] | ((prev: BoardElement[]) => BoardElement[])) => {
+    setElements((prev) => {
+      const next = typeof newElementsOrUpdater === "function" ? newElementsOrUpdater(prev) : newElementsOrUpdater;
+      committedElementsRef.current = next;
+      return next;
+    });
+  }, []);
+
   // Broadcast helper
   const sendNetworkEvent = useCallback((msg: any) => {
     const payload = { boardId: currentBoardIdRef.current, ...msg };
@@ -166,6 +284,43 @@ export function useRealtimeBoard() {
     }
   }, [currentUser.id]);
 
+  // Phase 10: local transient geometry stays immediate, while collaboration
+  // broadcasts are coalesced to one trailing message per 40 ms window. A
+  // committed operation always cancels the pending transient frame so an older
+  // drag position can never be delivered after the final committed state.
+  const cancelTransientBroadcast = useCallback(() => {
+    if (transientBroadcastTimer.current !== null) {
+      window.clearTimeout(transientBroadcastTimer.current);
+      transientBroadcastTimer.current = null;
+    }
+    pendingTransientBroadcast.current = null;
+  }, []);
+
+  const sendTransientNetworkEvent = useCallback((msg: Record<string, unknown>) => {
+    pendingTransientBroadcast.current = msg;
+    if (transientBroadcastTimer.current !== null) return;
+    transientBroadcastTimer.current = window.setTimeout(() => {
+      transientBroadcastTimer.current = null;
+      const pending = pendingTransientBroadcast.current;
+      pendingTransientBroadcast.current = null;
+      if (pending) sendNetworkEvent(pending);
+    }, 40);
+  }, [sendNetworkEvent]);
+
+  const queueCommittedSave = useCallback((token: string, message: Record<string, unknown>, boardId = currentBoardIdRef.current) => {
+    cancelTransientBroadcast();
+    const operation: PendingSaveOperation = {
+      id: token,
+      boardId,
+      kind: String(message.type || "committed-save"),
+      message,
+      createdAt: Date.now(),
+      retryCount: 0,
+    };
+    trackSaveToken(token, operation);
+    sendNetworkEvent(message);
+  }, [sendNetworkEvent, trackSaveToken, cancelTransientBroadcast]);
+
   // Handle incoming messages from WS or BroadcastChannel
   const handleIncomingMessage = useCallback((data: any) => {
     // If message is tagged with another boardId, discard it
@@ -173,12 +328,32 @@ export function useRealtimeBoard() {
       return;
     }
 
+    const updateFromServer = (updater: (prev: BoardElement[]) => BoardElement[]) => {
+      setElements((prev) => {
+        const next = updater(prev);
+        if (!data.transient) committedElementsRef.current = next;
+        return next;
+      });
+    };
+
     switch (data.type) {
+      // UI-STD-001 Phase 7 — persistence confirmations from the server.
+      case "persistence:ack": {
+        resolveSaveToken(String(data.clientToken ?? data.operationId ?? ""), true, data);
+        break;
+      }
+      case "persistence:error": {
+        resolveSaveToken(String(data.clientToken ?? data.operationId ?? ""), false, data);
+        break;
+      }
+
       case "board:init":
       case "board:synced":
       case "board:sync": {
+        if (typeof data.revision === "number") boardRevisionRef.current = data.revision;
         if (Array.isArray(data.elements)) {
           setElements(data.elements);
+          committedElementsRef.current = data.elements;
         }
         if (Array.isArray(data.users)) {
           const userMap: Record<string, UserPresence> = {};
@@ -239,7 +414,7 @@ export function useRealtimeBoard() {
 
       case "element:created": {
         if (data.element) {
-          setElements((prev) => {
+          updateFromServer((prev) => {
             if (prev.some((e) => e.id === data.element.id)) return prev;
             return [...prev, data.element];
           });
@@ -249,7 +424,7 @@ export function useRealtimeBoard() {
 
       case "element:updated": {
         if (data.element) {
-          setElements((prev) =>
+          updateFromServer((prev) =>
             prev.map((el) => (el.id === data.element.id ? { ...el, ...data.element } : el))
           );
         }
@@ -259,7 +434,7 @@ export function useRealtimeBoard() {
       case "elements:batch_updated": {
         if (Array.isArray(data.elements)) {
           const updateMap = new Map<string, BoardElement>(data.elements.map((e: BoardElement) => [e.id, e]));
-          setElements((prev) => {
+          updateFromServer((prev) => {
             const seen = new Set<string>();
             const mapped = prev.map((el) => {
               seen.add(el.id);
@@ -275,7 +450,7 @@ export function useRealtimeBoard() {
 
       case "element:deleted": {
         if (data.id) {
-          setElements((prev) => prev.filter((el) => el.id !== data.id));
+          updateFromServer((prev) => prev.filter((el) => el.id !== data.id));
         }
         break;
       }
@@ -283,7 +458,7 @@ export function useRealtimeBoard() {
       case "elements:batch_deleted": {
         if (Array.isArray(data.ids)) {
           const idSet = new Set(data.ids);
-          setElements((prev) => prev.filter((el) => !idSet.has(el.id)));
+          updateFromServer((prev) => prev.filter((el) => !idSet.has(el.id)));
         }
         break;
       }
@@ -296,6 +471,7 @@ export function useRealtimeBoard() {
       }
 
       case "operation:conflict": {
+        resolveSaveToken(String(data.operationId || ""), false, { ...data, code: "OPERATION_CONFLICT" });
         if (data.reason) {
           setConflictNotice({
             message: data.reason,
@@ -364,7 +540,7 @@ export function useRealtimeBoard() {
         break;
       }
     }
-  }, [currentUser.id, refreshBoards]);
+  }, [currentUser.id, refreshBoards, resolveSaveToken]);
 
   // Periodic cleanup for fading laser points and reaction bursts
   useEffect(() => {
@@ -375,6 +551,57 @@ export function useRealtimeBoard() {
     }, 300);
     return () => clearInterval(timer);
   }, []);
+
+  // UI-STD-001 Phase 8 — retry only unconfirmed committed operations. The
+  // original operation ID and payload are reused; the server receipt gate
+  // prevents a confirmed retry from writing twice.
+  const retryPendingSaves = useCallback(() => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+    pendingSavesRef.current.forEach((entry) => {
+      const operation = entry.operation;
+      if (!operation) return;
+      operation.retryCount += 1;
+      const message = { ...operation.message, baseBoardRevision: boardRevisionRef.current };
+      operation.message = message;
+      trackSaveToken(operation.id, operation);
+      sendNetworkEvent(message);
+    });
+  }, [sendNetworkEvent, trackSaveToken]);
+
+  const flushPendingSaves = useCallback(async () => {
+    if (pendingSavesRef.current.size === 0) return;
+    retryPendingSaves();
+    const started = Date.now();
+    while (pendingSavesRef.current.size > 0 && Date.now() - started < 2500) {
+      await new Promise((resolve) => window.setTimeout(resolve, 100));
+    }
+  }, [retryPendingSaves]);
+
+  const createCheckpoint = useCallback(async (name = "", reason = "manual") => {
+    const preferences = saveStateManager.getAutosavePreferences();
+    const result = await saveStateManager.createCheckpoint(
+      currentBoardIdRef.current,
+      name,
+      reason,
+      preferences.checkpointRetention,
+    );
+    hasUncheckpointedChangesRef.current = false;
+    return result;
+  }, []);
+
+  const saveNow = useCallback(async () => {
+    await flushPendingSaves();
+    if (pendingSavesRef.current.size > 0) {
+      const error = new Error("Some changes are still pending; Save Now did not confirm them") as Error & { code?: string };
+      error.code = "SAVE_PENDING";
+      setSaveStatus("failed");
+      throw error;
+    }
+    const result = await createCheckpoint("Manual save", "manual-save");
+    setLastSavedAt(Date.now());
+    setSaveStatus("saved");
+    return result;
+  }, [createCheckpoint, flushPendingSaves]);
 
   // Connect WebSocket and BroadcastChannel
   useEffect(() => {
@@ -417,6 +644,9 @@ export function useRealtimeBoard() {
               user: currentUser,
             })
           );
+          // Reconnect retries use the same operation IDs; confirmed receipts
+          // are acknowledged by the server without a duplicate write.
+          retryPendingSaves();
         };
 
         ws.onmessage = (e) => {
@@ -448,8 +678,10 @@ export function useRealtimeBoard() {
     fetch(`/api/board?boardId=${currentBoardIdRef.current}`)
       .then((res) => res.json())
       .then((data) => {
+        if (typeof data.revision === "number") boardRevisionRef.current = data.revision;
         if (data.elements) {
           setElements(data.elements);
+          committedElementsRef.current = data.elements;
         }
       })
       .catch(() => {});
@@ -464,15 +696,24 @@ export function useRealtimeBoard() {
       .catch(() => {});
 
     return () => {
+      cancelTransientBroadcast();
       if (reconnectTimeout) clearTimeout(reconnectTimeout);
       if (ws) ws.close();
       if (bc) bc.close();
     };
-  }, [currentUser, handleIncomingMessage, refreshBoards]);
+  }, [currentUser, handleIncomingMessage, refreshBoards, retryPendingSaves, cancelTransientBroadcast]);
 
   // Switch board logic
   const switchBoard = useCallback(async (targetBoardId: string) => {
+    cancelTransientBroadcast();
     if (!targetBoardId) targetBoardId = DEFAULT_BOARD_ID;
+    if (targetBoardId !== currentBoardIdRef.current) {
+      try {
+        if (saveStateManager.getAutosavePreferences().saveBeforeBoardSwitch) {
+          await flushPendingSaves();
+        }
+      } catch { /* retain pending work and continue with the explicit board switch */ }
+    }
     setBoardId(targetBoardId);
     currentBoardIdRef.current = targetBoardId;
 
@@ -517,6 +758,7 @@ export function useRealtimeBoard() {
       const boardData = await boardRes.json();
       if (boardData.elements) {
         setElements(boardData.elements);
+        committedElementsRef.current = boardData.elements;
       }
       const histData = await historyRes.json();
       if (Array.isArray(histData.history)) {
@@ -525,7 +767,7 @@ export function useRealtimeBoard() {
     } catch (e) {
       console.error("Failed fetching board data after switch:", e);
     }
-  }, [boardsList]);
+  }, [boardsList, flushPendingSaves, cancelTransientBroadcast]);
 
   switchBoardRef.current = switchBoard;
 
@@ -591,7 +833,7 @@ export function useRealtimeBoard() {
 
   // Apply an operation locally to state
   const applyOperationLocally = useCallback((op: BoardOperation) => {
-    setElements((prev) => {
+    updateCommittedElements((prev) => {
       switch (op.type) {
         case "create": {
           if (prev.some((e) => e.id === op.element.id)) {
@@ -623,7 +865,7 @@ export function useRealtimeBoard() {
         }
       }
     });
-  }, []);
+  }, [updateCommittedElements]);
 
   // Mutations
   const createElement = useCallback((element: BoardElement, description?: string) => {
@@ -640,14 +882,14 @@ export function useRealtimeBoard() {
       element: JSON.parse(JSON.stringify(element)),
     };
     recordOperation(op);
-    updateElementsLocally((prev) => [...prev, element]);
-    sendNetworkEvent({ type: "element:create", boardId: currentId, element });
-  }, [currentUser, recordOperation, updateElementsLocally, sendNetworkEvent]);
+    updateCommittedElements((prev) => [...prev, element]);
+    queueCommittedSave(op.operationId, { type: "element:create", boardId: currentId, element, clientToken: op.operationId });
+  }, [currentUser, recordOperation, updateCommittedElements, queueCommittedSave]);
 
   const updateElement = useCallback((id: string, partial: Partial<BoardElement>, recordHistory = true, description?: string) => {
     const currentId = currentBoardIdRef.current;
     if (recordHistory) {
-      setElements((prev) => {
+      updateCommittedElements((prev) => {
         const before = prev.find((el) => el.id === id);
         if (before) {
           const after: BoardElement = { ...before, ...partial };
@@ -674,14 +916,26 @@ export function useRealtimeBoard() {
         prev.map((el) => (el.id === id ? { ...el, ...partial } : el))
       );
     }
-    sendNetworkEvent({ type: "element:update", boardId: currentId, element: { id, ...partial } });
-  }, [currentUser, recordOperation, updateElementsLocally, sendNetworkEvent]);
+    // UI-STD-001 Phase 7/8: committed updates carry a unique clientToken so
+    // acknowledgments, retries and durable recovery share one operation ID.
+    const token = recordHistory ? createOperationId() : null;
+    if (token) {
+      queueCommittedSave(token, {
+        type: "element:update",
+        boardId: currentId,
+        element: { id, ...partial },
+        clientToken: token,
+      });
+    } else {
+      sendTransientNetworkEvent({ type: "element:update", boardId: currentId, element: { id, ...partial }, transient: true });
+    }
+  }, [currentUser, recordOperation, updateElementsLocally, updateCommittedElements, sendTransientNetworkEvent, queueCommittedSave]);
 
   const batchUpdateElements = useCallback((updated: BoardElement[], recordHistory = true, description?: string) => {
     const currentId = currentBoardIdRef.current;
     const updateMap = new Map<string, BoardElement>(updated.map((e) => [e.id, e]));
     if (recordHistory) {
-      setElements((prev) => {
+      updateCommittedElements((prev) => {
         const updatesList: { id: string; before: BoardElement; after: BoardElement; baseRevision?: number }[] = [];
         updated.forEach((after) => {
           const before = prev.find((el) => el.id === after.id) || after;
@@ -721,12 +975,22 @@ export function useRealtimeBoard() {
         })
       );
     }
-    sendNetworkEvent({ type: "elements:batch_update", boardId: currentId, elements: updated });
-  }, [currentUser, recordOperation, updateElementsLocally, sendNetworkEvent]);
+    const token = recordHistory ? createOperationId() : null;
+    if (token) {
+      queueCommittedSave(token, {
+        type: "elements:batch_update",
+        boardId: currentId,
+        elements: updated,
+        clientToken: token,
+      });
+    } else {
+      sendTransientNetworkEvent({ type: "elements:batch_update", boardId: currentId, elements: updated, transient: true });
+    }
+  }, [currentUser, recordOperation, updateElementsLocally, updateCommittedElements, sendTransientNetworkEvent, queueCommittedSave]);
 
   const deleteElement = useCallback((id: string, description?: string) => {
     const currentId = currentBoardIdRef.current;
-    setElements((prev) => {
+    updateCommittedElements((prev) => {
       const before = prev.find((el) => el.id === id);
       if (before) {
         const op: DeleteElementOp = {
@@ -746,13 +1010,14 @@ export function useRealtimeBoard() {
       }
       return prev.filter((el) => el.id !== id);
     });
-    sendNetworkEvent({ type: "element:delete", boardId: currentId, id });
-  }, [currentUser, recordOperation, sendNetworkEvent]);
+    const token = createOperationId();
+    queueCommittedSave(token, { type: "element:delete", boardId: currentId, id, clientToken: token });
+  }, [currentUser, recordOperation, updateCommittedElements, queueCommittedSave]);
 
   const deleteElements = useCallback((ids: string[], description?: string) => {
     const currentId = currentBoardIdRef.current;
     const idSet = new Set(ids);
-    setElements((prev) => {
+    updateCommittedElements((prev) => {
       const beforeElements = prev.filter((el) => idSet.has(el.id));
       if (beforeElements.length > 0) {
         const op: BatchDeleteOp = {
@@ -770,31 +1035,54 @@ export function useRealtimeBoard() {
       }
       return prev.filter((el) => !idSet.has(el.id));
     });
-    sendNetworkEvent({ type: "elements:batch_delete", boardId: currentId, ids });
-  }, [currentUser, recordOperation, sendNetworkEvent]);
+    const token = createOperationId();
+    queueCommittedSave(token, { type: "elements:batch_delete", boardId: currentId, ids, clientToken: token });
+  }, [currentUser, recordOperation, updateCommittedElements, queueCommittedSave]);
 
   const replaceBoard = useCallback((newElements: BoardElement[]) => {
     const currentId = currentBoardIdRef.current;
-    updateElementsLocally(newElements);
-    sendNetworkEvent({ type: "board:replace", boardId: currentId, elements: newElements });
-  }, [updateElementsLocally, sendNetworkEvent]);
+    updateCommittedElements(newElements);
+    const token = createOperationId();
+    queueCommittedSave(token, { type: "board:replace", boardId: currentId, elements: newElements, clientToken: token });
+  }, [updateCommittedElements, queueCommittedSave]);
 
-  // Commit an explicit completed gesture transaction (already applied to state)
+  // Commit an explicit completed gesture transaction. Canvas has already
+  // applied the transient visual state; send the final operation once so the
+  // server persists it and returns the Phase 7/8 acknowledgment.
   const commitOperation = useCallback((op: BoardOperation) => {
     recordOperation(op);
-  }, [recordOperation]);
+    // The gesture is complete: promote its final visible geometry into the
+    // committed snapshot once; earlier transient frames stay excluded.
+    committedElementsRef.current = liveElementsRef.current;
+    queueCommittedSave(op.operationId, {
+      type: "operation:apply",
+      boardId: op.boardId || currentBoardIdRef.current,
+      operation: op,
+      description: op.description,
+    }, op.boardId || currentBoardIdRef.current);
+  }, [recordOperation, queueCommittedSave]);
 
   // Execute, record, and broadcast a transactional BoardOperation (used by Stage 5 AI & Layouts)
   const executeOperation = useCallback((op: BoardOperation) => {
     applyOperationLocally(op);
     recordOperation(op);
-    sendNetworkEvent({
-      type: "operation:apply",
-      boardId: op.boardId || currentBoardIdRef.current,
-      operation: op,
-      description: op.description,
-    });
-  }, [applyOperationLocally, recordOperation, sendNetworkEvent]);
+    // UI-STD-001 Phase 7/8: operation commits are tracked by their operationId.
+    if (op.operationId) {
+      queueCommittedSave(op.operationId, {
+        type: "operation:apply",
+        boardId: op.boardId || currentBoardIdRef.current,
+        operation: op,
+        description: op.description,
+      }, op.boardId || currentBoardIdRef.current);
+    } else {
+      sendNetworkEvent({
+        type: "operation:apply",
+        boardId: op.boardId || currentBoardIdRef.current,
+        operation: op,
+        description: op.description,
+      });
+    }
+  }, [applyOperationLocally, recordOperation, sendNetworkEvent, queueCommittedSave]);
 
   // Throttled cursor broadcasting
   const sendCursor = useCallback((point: Point | null, selectedIds: string[] = []) => {
@@ -826,14 +1114,14 @@ export function useRealtimeBoard() {
     applyOperationLocally(inverseOp);
 
     // Broadcast operation:apply with isUndo: true
-    sendNetworkEvent({
+    queueCommittedSave(inverseOp.operationId, {
       type: "operation:apply",
       boardId: currentBoardIdRef.current,
       operation: inverseOp,
       isUndo: true,
       description: inverseOp.description,
     });
-  }, [currentUser, applyOperationLocally, sendNetworkEvent]);
+  }, [currentUser, applyOperationLocally, queueCommittedSave]);
 
   // Operation-based multiplayer Redo
   const redo = useCallback(() => {
@@ -842,18 +1130,20 @@ export function useRealtimeBoard() {
     undoStackRef.current.push(op);
     setHistoryVersion((v) => v + 1);
 
-    // Optimistically apply redo operation
-    applyOperationLocally(op);
+    // Optimistically apply redo operation. A redo is a new committed operation,
+    // not a retry of the already-confirmed original operation ID.
+    const redoOp = { ...op, operationId: createOperationId() };
+    applyOperationLocally(redoOp);
 
     // Broadcast operation:apply with isRedo: true
-    sendNetworkEvent({
+    queueCommittedSave(redoOp.operationId, {
       type: "operation:apply",
       boardId: currentBoardIdRef.current,
-      operation: op,
+      operation: redoOp,
       isRedo: true,
-      description: op.description,
+      description: redoOp.description,
     });
-  }, [applyOperationLocally, sendNetworkEvent]);
+  }, [applyOperationLocally, queueCommittedSave]);
 
   const setUserName = useCallback((name: string) => {
     setCurrentUser((prev: any) => {
@@ -911,6 +1201,85 @@ export function useRealtimeBoard() {
     [sendNetworkEvent]
   );
 
+  const [recoveryDrafts, setRecoveryDrafts] = useState<any[]>([]);
+  const refreshRecoveryDrafts = useCallback(async () => {
+    try {
+      const drafts = await saveStateManager.listRecoveryDrafts(currentBoardIdRef.current);
+      setRecoveryDrafts(drafts.filter((draft) => draft.status === "pending"));
+      return drafts;
+    } catch {
+      setRecoveryDrafts([]);
+      return [];
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshRecoveryDrafts();
+  }, [boardId, refreshRecoveryDrafts]);
+
+  // Durable fallback for interruption: periodic drafts are primary, while
+  // page-hide/visibility flushes retain unconfirmed work without relying on
+  // unload events alone.
+  useEffect(() => {
+    const persist = () => {
+      try {
+        if (!saveStateManager.getAutosavePreferences().recoveryDrafts) return;
+      } catch {
+        return;
+      }
+      const boardId = currentBoardIdRef.current;
+      const pending: PendingSaveOperation[] = [];
+      pendingSavesRef.current.forEach((entry) => {
+        if (entry.operation?.boardId === boardId) pending.push(entry.operation);
+      });
+      if (pending.length === 0) return;
+      void saveStateManager.saveRecoveryDraft({
+        boardId,
+        elements: committedElementsRef.current,
+        baseRevision: boardRevisionRef.current,
+        revision: boardRevisionRef.current,
+        pendingOperations: pending.map((operation) => ({ id: operation.id, kind: operation.kind, retryCount: operation.retryCount })),
+      }).catch(() => {});
+    };
+    const onVisibility = () => { if (document.visibilityState === "hidden") persist(); };
+    window.addEventListener("pagehide", persist);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", persist);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  // Autosave manages pending retries and recovery drafts; it never delays the
+  // existing immediate commit path or writes transient pointer movements.
+  useEffect(() => {
+    const preferences = saveStateManager.getAutosavePreferences();
+    if (!preferences.autosave) return;
+    const interval = window.setInterval(() => {
+      const current = saveStateManager.getAutosavePreferences();
+      if (!current.autosave) return;
+      if (pendingSavesRef.current.size > 0) {
+        retryPendingSaves();
+        scheduleDraftSave();
+      }
+    }, Math.max(5, preferences.saveIntervalSeconds) * 1000);
+    return () => window.clearInterval(interval);
+  }, [boardId, retryPendingSaves, scheduleDraftSave]);
+
+  useEffect(() => {
+    const preferences = saveStateManager.getAutosavePreferences();
+    if (!preferences.autosave || !preferences.automaticCheckpoints) return;
+    const interval = window.setInterval(() => {
+      const current = saveStateManager.getAutosavePreferences();
+      if (!current.automaticCheckpoints || pendingSavesRef.current.size > 0 || !hasUncheckpointedChangesRef.current) return;
+      void createCheckpoint("Automatic checkpoint", "automatic").catch((error) => {
+        setLastSaveError(String(error?.message || error));
+        setSaveErrors((count) => count + 1);
+      });
+    }, Math.max(1, preferences.checkpointIntervalMinutes) * 60 * 1000);
+    return () => window.clearInterval(interval);
+  }, [boardId, createCheckpoint]);
+
   return {
     boardId,
     boardTitle,
@@ -926,6 +1295,21 @@ export function useRealtimeBoard() {
     activeUsers,
     currentUser,
     connectionStatus,
+    // UI-STD-001 Phase 7/8 — save status backed by actual server confirmations.
+    saveStatus: connectionStatus === "connected"
+      ? (saveStatus === "saved" && pendingSavesRef.current.size > 0 ? "unsaved" : saveStatus)
+      : (saveStatus === "conflict" ? "conflict" : ("offline" as SaveStatus)),
+    lastSavedAt,
+    saveErrors,
+    lastSaveError,
+    pendingSaveCount: pendingSavesRef.current.size,
+    boardRevision: boardRevisionRef.current,
+    recoveryDrafts,
+    refreshRecoveryDrafts,
+    saveNow,
+    createCheckpoint,
+    retryPendingSaves,
+    flushPendingSaves,
     createElement,
     updateElement,
     batchUpdateElements,

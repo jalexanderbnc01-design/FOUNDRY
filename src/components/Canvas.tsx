@@ -1,12 +1,14 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import DOMPurify from "dompurify";
-import { Box, Code2, Sparkles } from "lucide-react";
+import { Code2, Sparkles } from "lucide-react";
 import {
   BoardElement,
   Viewport,
   ToolType,
   ShapeType,
   Point,
+  AnchorPosition,
+  AnchorBinding,
   StrokePoint,
   VectorNode,
   BrushType,
@@ -15,6 +17,7 @@ import {
   BoardOperation,
   LaserPoint,
   ReactionBurst,
+  SlateDocumentReference,
 } from "../types";
 import {
   createOperationId,
@@ -24,6 +27,12 @@ import {
   screenToWorld,
   worldToScreen,
   getNearestAnchor,
+  getAnchorPoint,
+  getConnectorEndpoint,
+  getElementCenter,
+  resolveConnectorEndpoints,
+  routeOrthogonalAvoid,
+  type RouteObstacle,
   computeSelectionBounds,
   isElementInBox,
   generateId,
@@ -36,16 +45,20 @@ import {
   shapeToVectorNodes,
   computeVectorBounds,
 } from "../utils/vectorMath";
-import { ElementView } from "./ElementView";
+import { ElementView, ConnectorView } from "./ElementView";
 import { HtmlSourceModal } from "./HtmlSourceModal";
 import { ContextMenu } from "./ContextMenu";
 import { QuickToolRadialMenu } from "./QuickToolRadialMenu";
 import { CanvasWorldPreviewSvg, CanvasPreviewHudBar } from "./canvas/CanvasPreviewLayer";
 import { AISelectionToolbar } from "./canvas/AISelectionToolbar";
 import { RelationshipInspector } from "./canvas/RelationshipInspector";
+import { WorkflowConnectionMenu } from "./canvas/WorkflowConnectionMenu";
 import { canvasIntelligenceService } from "../services/canvas/CanvasIntelligenceService";
 import { layoutEngine } from "../services/canvas/LayoutEngine";
 import { relationshipEngine } from "../services/canvas/RelationshipEngine";
+import { resolveDocumentUrl, slateProviderLabel } from "../services/slateLibrary/SlateLibraryService";
+import { documentSyncService } from "../services/slateLibrary/DocumentSyncService";
+import { settingsManager } from "../services/SettingsManager";
 
 interface CanvasProps {
   elements: BoardElement[];
@@ -71,8 +84,6 @@ interface CanvasProps {
   activeUsers: Record<string, UserPresence>;
   currentUser: { id: string; name: string; color: string };
   onAddReaction: (id: string, emoji: string) => void;
-  isTilted3D?: boolean;
-  setIsTilted3D?: React.Dispatch<React.SetStateAction<boolean>>;
   viewMode?: ViewMode;
   setViewMode?: (mode: ViewMode) => void;
   onNotify?: (msg: string) => void;
@@ -95,6 +106,7 @@ interface CanvasProps {
   onUndo?: () => void;
   onRedo?: () => void;
   onOpenShortcuts?: () => void;
+  onSave?: () => void;
   onToggleCleanBoard?: () => void;
   isCleanBoardMode?: boolean;
   setBrush?: (brush: BrushType) => void;
@@ -122,12 +134,12 @@ interface CanvasProps {
 type DragMode =
   | "none"
   | "pan"
-  | "orbit_3d"
   | "move_elements"
   | "resize_element"
   | "rotate_element"
   | "marquee_select"
   | "create_connector"
+  | "move_connector_endpoint"
   | "freehand_draw"
   | "eraser"
   | "laser"
@@ -162,8 +174,6 @@ export const Canvas: React.FC<CanvasProps> = ({
   activeUsers,
   currentUser,
   onAddReaction,
-  isTilted3D,
-  setIsTilted3D,
   viewMode,
   setViewMode,
   onNotify,
@@ -189,6 +199,7 @@ export const Canvas: React.FC<CanvasProps> = ({
   onUndo,
   onRedo,
   onOpenShortcuts,
+  onSave,
   onToggleCleanBoard,
   isCleanBoardMode = false,
   setBrush,
@@ -210,8 +221,31 @@ export const Canvas: React.FC<CanvasProps> = ({
   boardId = "default",
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [internalTilted, setInternalTilted] = useState(false);
   const [relationshipInspectorOpen, setRelationshipInspectorOpen] = useState(false);
+
+  // Phase 5 — document synchronization wiring (metadata-only, deduplicated).
+  //  - Refresh on board open: check every referenced document once on mount.
+  //  - Automatic refresh: periodic metadata check of watched (mounted-card)
+  //    documents at the SettingsManager interval (defaults to the Slate host
+  //    Notion cache window). Skipped while the tab is hidden or a canvas
+  //    drag/resize is in progress (setSuspended below).
+  useEffect(() => {
+    const settings = settingsManager.getSettings().documentSync;
+    if (!settings.refreshOnBoardOpen) return;
+    const refs = elements
+      .filter((el) => el.type === "document-card" && el.slateDocument)
+      .map((el) => el.slateDocument!);
+    if (refs.length > 0) void documentSyncService.refreshDocuments(refs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boardId]);
+
+  useEffect(() => {
+    const settings = settingsManager.getSettings().documentSync;
+    if (!settings.autoRefresh) return;
+    const intervalMs = Math.max(1, settings.refreshIntervalMinutes) * 60_000;
+    const timer = window.setInterval(() => void documentSyncService.checkWatched(), intervalMs);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Collaborative Laser Pointer local trailing points
   const [localLaserPoints, setLocalLaserPoints] = useState<{ x: number; y: number; timestamp: number }[]>([]);
@@ -225,19 +259,6 @@ export const Canvas: React.FC<CanvasProps> = ({
     }, 100);
     return () => clearInterval(timer);
   }, [localLaserPoints.length]);
-  const is3D = viewMode === "soft-3d" || viewMode === "deep-3d" || (isTilted3D !== undefined ? isTilted3D : internalTilted);
-  const isDeep3D = viewMode === "deep-3d";
-  const currentTilted = is3D;
-  const toggleTilt = () => {
-    if (setViewMode) {
-      setViewMode(is3D ? "flat" : "soft-3d");
-    } else if (setIsTilted3D) {
-      setIsTilted3D((prev) => !prev);
-    } else {
-      setInternalTilted((prev) => !prev);
-    }
-  };
-
   // Toast notification state
   const [localToast, setLocalToast] = useState<string | null>(null);
   const toastTimer = useRef<any>(null);
@@ -392,6 +413,26 @@ export const Canvas: React.FC<CanvasProps> = ({
       // 4. Check if text is a Web URL
       const trimmedText = (text || "").trim();
       if (/^https?:\/\/[^\s]+$/i.test(trimmedText)) {
+        // Phase 2: supported document URLs (Notion pages, Google Docs) become
+        // Slate document reference cards instead of generic link cards.
+        let docHost = "";
+        try { docHost = new URL(trimmedText).hostname.toLowerCase(); } catch {}
+        if (/(^|\.)notion\.(so|site|com)$/.test(docHost) || (docHost === "docs.google.com" && /\/document\/d\//.test(trimmedText))) {
+          e.preventDefault();
+          void resolveDocumentUrl(trimmedText).then((res) => {
+            if (res.ok && res.data?.reference) {
+              window.dispatchEvent(
+                new CustomEvent("foundry:insert-slate-documents", {
+                  detail: { references: [res.data.reference], position: pos },
+                })
+              );
+              showToast(`Placed ${res.data.reference.title || "document"} from ${slateProviderLabel(res.data.reference.provider)}`);
+            } else {
+              showToast(res.error || "Could not resolve document URL");
+            }
+          });
+          return;
+        }
         let domain = "Web Link";
         try {
           domain = new URL(trimmedText).hostname;
@@ -456,6 +497,40 @@ export const Canvas: React.FC<CanvasProps> = ({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
+
+    // Phase 2: documents dragged from the Slate Notes Library (or the Slate
+    // Notes navigator, which shares the same MIME type) become document cards.
+    const slateNotesPayload = e.dataTransfer.getData("application/x-slate-notes");
+    if (slateNotesPayload) {
+      const rect = containerRef.current?.getBoundingClientRect();
+      const screenX = e.clientX - (rect?.left || 0);
+      const screenY = e.clientY - (rect?.top || 0);
+      const worldPos = screenToWorld(screenX, screenY, viewport);
+      try {
+        const parsed = JSON.parse(slateNotesPayload);
+        const docs = Array.isArray(parsed?.docs) ? parsed.docs : [];
+        const refs: SlateDocumentReference[] = docs
+          .map((d: any) => ({
+            documentId: String(d?.documentId || d?.id || ""),
+            provider: d?.provider || (d?.source === "local" ? "slate-notes" : d?.source === "google" ? "google-docs" : d?.source) || "slate-notes",
+            title: String(d?.title || "Untitled document"),
+            sourceUrl: d?.sourceUrl || d?.url || undefined,
+            path: d?.path || undefined,
+          }))
+          .filter((r: SlateDocumentReference) => r.documentId);
+        if (refs.length > 0) {
+          window.dispatchEvent(
+            new CustomEvent("foundry:insert-slate-documents", {
+              detail: { references: refs, position: worldPos },
+            })
+          );
+          showToast(`Placed ${refs.length} document${refs.length === 1 ? "" : "s"} on board`);
+        }
+      } catch {
+        showToast("Could not read dropped Slate Notes document");
+      }
+      return;
+    }
 
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       const rect = containerRef.current?.getBoundingClientRect();
@@ -529,6 +604,12 @@ export const Canvas: React.FC<CanvasProps> = ({
 
   // Interaction states
   const [dragMode, setDragMode] = useState<DragMode>("none");
+
+  // Phase 5 — suspend synchronization requests while the canvas is moving or
+  // resizing cards (dragMode !== "none"), per the performance rules.
+  useEffect(() => {
+    documentSyncService.setSuspended(dragMode !== "none");
+  }, [dragMode]);
   const dragStartScreen = useRef<Point>({ x: 0, y: 0 });
   const dragStartWorld = useRef<Point>({ x: 0, y: 0 });
   const dragStartViewport = useRef<Viewport>(viewport);
@@ -567,6 +648,128 @@ export const Canvas: React.FC<CanvasProps> = ({
       return transform ? { ...el, ...transform } : el;
     });
   }, [elements, activeTransforms]);
+
+  // UI-STD-001 Phase 2: O(1) element lookups for connector binding resolution and
+  // drag handlers (replaces per-item Array.find scans during pointer movement).
+  const elementById = useMemo(() => {
+    const map = new Map<string, BoardElement>();
+    effectiveElements.forEach((el) => map.set(el.id, el));
+    return map;
+  }, [effectiveElements]);
+
+  // Ref mirror of elements for stable callbacks (keeps memoized ElementViews stable).
+  const elementsRef = useRef(elements);
+  elementsRef.current = elements;
+
+  // UI-STD-001 Phase 4: obstacle-aware routes for connectors with routing="avoid".
+  // Lightweight direct route while dragging; refined obstacle route after release.
+  // Cache keyed by connector id + input signature keeps unaffected connectors'
+  // routePoints identity stable so memoized ConnectorView skips re-render.
+  const routeCacheRef = useRef(new Map<string, { sig: string; points: Point[] }>());
+  const connectorRoutes = useMemo(() => {
+    const result = new Map<string, Point[]>();
+    const avoidConnectors = effectiveElements.filter((el) => el.type === "connector" && el.routing === "avoid");
+    if (avoidConnectors.length === 0) return result;
+    const dragging = dragMode !== "none";
+    const obstacles = effectiveElements.filter((el) => el.type !== "connector");
+    const obsSig = dragging
+      ? "drag"
+      : JSON.stringify(
+          obstacles.map((o) => [o.id, Math.round(o.x), Math.round(o.y), Math.round(o.width), Math.round(o.height)])
+        );
+    const liveIds = new Set(avoidConnectors.map((el) => el.id));
+    for (const key of Array.from(routeCacheRef.current.keys())) {
+      if (!liveIds.has(key)) routeCacheRef.current.delete(key);
+    }
+    for (const el of avoidConnectors) {
+      const { startPoint, endPoint } = resolveConnectorEndpoints(el, elementById);
+      const sig = JSON.stringify([
+        Math.round(startPoint.x),
+        Math.round(startPoint.y),
+        Math.round(endPoint.x),
+        Math.round(endPoint.y),
+        obsSig,
+      ]);
+      const cached = routeCacheRef.current.get(el.id);
+      if (cached && cached.sig === sig) {
+        result.set(el.id, cached.points);
+        continue;
+      }
+      let points: Point[];
+      if (dragging) {
+        points = [startPoint, endPoint]; // lightweight while the element moves
+      } else {
+        const boundIds = new Set(
+          [el.startBinding?.elementId, el.endBinding?.elementId].filter(Boolean) as string[]
+        );
+        const routeObstacles: RouteObstacle[] = obstacles.map((o) => ({
+          x: o.x,
+          y: o.y,
+          width: o.width,
+          height: o.height,
+          connected: boundIds.has(o.id),
+        }));
+        const route = routeOrthogonalAvoid(startPoint, endPoint, routeObstacles, 14);
+        points = route && route.length >= 2 ? route : [startPoint, endPoint]; // predictable fallback
+      }
+      routeCacheRef.current.set(el.id, { sig, points });
+      result.set(el.id, points);
+    }
+    return result;
+  }, [effectiveElements, elementById, dragMode]);
+
+  // UI-STD-001 Phase 2: stable callbacks so memoized ElementViews skip re-renders
+  // when their own element has not changed.
+  const handleStartEditing = useCallback((id: string) => setEditingId(id), []);
+  const handleUpdateContent = useCallback(
+    (id: string, content: string) => {
+      const target = elementsRef.current.find((e) => e.id === id);
+      if (target?.type === "frame") {
+        onUpdateElement(id, { title: content });
+      } else {
+        onUpdateElement(id, { content });
+      }
+      setEditingId(null);
+    },
+    [onUpdateElement]
+  );
+  const handleDeleteElement = useCallback((id: string) => onDeleteElements([id]), [onDeleteElements]);
+  const handleDuplicateElement = useCallback(
+    (id: string) => {
+      const target = elementsRef.current.find((e) => e.id === id);
+      if (target) onDuplicateElements([target]);
+    },
+    [onDuplicateElements]
+  );
+  const handleOpenSourceModal = useCallback((targetEl: BoardElement) => setInspectingHtmlElement(targetEl), []);
+
+  // UI-STD-001 Phase 3: magnetic edge snap points. Rendered in the world layer with
+  // constant screen size (radius / zoom) and pointer-events none so they never block
+  // card buttons, text selection, or other tools.
+  const renderSnapDots = (el: BoardElement, targeted: AnchorPosition | null, zoom: number) => {
+    const z = Math.max(0.1, zoom);
+    const r = 5 / z;
+    const anchors: AnchorPosition[] = ["top", "right", "bottom", "left", "center"];
+    return (
+      <g key={`snapdots-${el.id}`} pointerEvents="none">
+        {anchors.map((anchor) => {
+          const p = getAnchorPoint(el, anchor);
+          const isTargeted = targeted === anchor;
+          return (
+            <circle
+              key={anchor}
+              cx={p.x}
+              cy={p.y}
+              r={isTargeted ? r * 1.7 : r}
+              fill={isTargeted ? "#BCE5F8" : "#17191C"}
+              stroke={isTargeted ? "#0B0D0F" : "#8B929C"}
+              strokeWidth={1.5 / z}
+            />
+          );
+        })}
+      </g>
+    );
+  };
 
   // Helper to resolve an element with its current active preview transform applied
   const getEffectiveElement = useCallback(
@@ -607,36 +810,29 @@ export const Canvas: React.FC<CanvasProps> = ({
     current: Point;
     startBinding?: { elementId: string; anchor: any };
     endBinding?: { elementId: string; anchor: any };
+    // Phase 4 — dragged from a Workflow-mode handle: on drop this opens the
+    // relationship-type picker instead of creating a plain visual connector.
+    semantic?: boolean;
   } | null>(null);
+
+  // UI-STD-001 Phase 3: dragging an existing connector endpoint (detach/reconnect).
+  const [endpointDrag, setEndpointDrag] = useState<{
+    connectorId: string;
+    end: "start" | "end";
+    current: Point;
+    binding?: AnchorBinding;
+  } | null>(null);
+
+  // Phase 4 — "Create Connection" relationship-type menu, shown after a
+  // semantic connector drag is dropped onto another document.
+  const [connectionTypeMenu, setConnectionTypeMenu] = useState<{
+    x: number;
+    y: number;
+    fromId: string;
+    toId: string;  } | null>(null);
 
   // Spacebar pan tracking
   const [isSpacePressed, setIsSpacePressed] = useState(false);
-
-  // Camera tilt/yaw angle for 3D perspective orbit
-  const [cameraAngle, setCameraAngle] = useState({ pitch: 24, yaw: -2 });
-  const dragStartAngle = useRef({ pitch: 24, yaw: -2 });
-
-  // Sync default camera angle with viewMode
-  useEffect(() => {
-    if (viewMode === "deep-3d") {
-      setCameraAngle({ pitch: 38, yaw: -5 });
-    } else if (viewMode === "soft-3d") {
-      setCameraAngle({ pitch: 24, yaw: -2 });
-    }
-  }, [viewMode]);
-
-  // Broadcast camera state to floating windows via CustomEvent + CSS custom properties
-  useEffect(() => {
-    const root = document.documentElement;
-    root.style.setProperty("--foundry-tilt-pitch", `${cameraAngle.pitch}`);
-    root.style.setProperty("--foundry-tilt-yaw", `${cameraAngle.yaw}`);
-    root.style.setProperty("--foundry-is-3d", is3D ? "1" : "0");
-    document.dispatchEvent(
-      new CustomEvent("foundry:camera-change", {
-        detail: { pitch: cameraAngle.pitch, yaw: cameraAngle.yaw, is3D },
-      })
-    );
-  }, [cameraAngle, is3D]);
 
   // Temporary tool switching tracking (Hold E for eraser)
   const isHoldingEraser = useRef(false);
@@ -838,6 +1034,13 @@ export const Canvas: React.FC<CanvasProps> = ({
           setEditingId(null);
           activeEl?.blur();
         }
+        return;
+      }
+
+      // UI-STD-001 Phase 8 — Save is a committed action, never a sticky-tool shortcut.
+      if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
+        e.preventDefault();
+        onSave?.();
         return;
       }
 
@@ -1113,6 +1316,7 @@ export const Canvas: React.FC<CanvasProps> = ({
     onUndo,
     onRedo,
     onOpenShortcuts,
+    onSave,
     onToggleCleanBoard,
     setViewMode,
     handleZoomReset,
@@ -1215,13 +1419,8 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // Pan with middle click, hand tool, spacebar, or 3D orbit
+    // Pan with middle click, hand tool, or spacebar
     if (e.button === 1) {
-      if (is3D && e.shiftKey) {
-        setDragMode("orbit_3d");
-        dragStartAngle.current = { ...cameraAngle };
-        return;
-      }
       setDragMode("pan");
       return;
     }
@@ -1531,17 +1730,6 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // 3D Orbit Dragging
-    if (dragMode === "orbit_3d") {
-      const dx = screenPos.x - dragStartScreen.current.x;
-      const dy = screenPos.y - dragStartScreen.current.y;
-      setCameraAngle({
-        pitch: Math.max(5, Math.min(85, dragStartAngle.current.pitch - dy * 0.25)),
-        yaw: dragStartAngle.current.yaw + dx * 0.25,
-      });
-      return;
-    }
-
     // Laser pointer dragging
     if (dragMode === "laser") {
       const pt = { x: Math.round(worldPos.x), y: Math.round(worldPos.y), timestamp: Date.now() };
@@ -1649,7 +1837,9 @@ export const Canvas: React.FC<CanvasProps> = ({
 
     // Connector live dragging
     if (dragMode === "create_connector" && connectorDraft) {
-      // Check if hovering near another shape's anchor
+      // Check if hovering near another shape's anchor (margin kept constant in
+      // screen pixels so snapping behaves the same at every zoom level).
+      const hoverMargin = 20 / Math.max(0.1, viewport.zoom);
       const hoverEl = elements
         .slice()
         .reverse()
@@ -1657,10 +1847,10 @@ export const Canvas: React.FC<CanvasProps> = ({
           (el) =>
             el.type !== "connector" &&
             el.id !== connectorDraft.startBinding?.elementId &&
-            worldPos.x >= el.x - 20 &&
-            worldPos.x <= el.x + el.width + 20 &&
-            worldPos.y >= el.y - 20 &&
-            worldPos.y <= el.y + el.height + 20
+            worldPos.x >= el.x - hoverMargin &&
+            worldPos.x <= el.x + el.width + hoverMargin &&
+            worldPos.y >= el.y - hoverMargin &&
+            worldPos.y <= el.y + el.height + hoverMargin
         );
 
       let endBinding: any = undefined;
@@ -1677,6 +1867,38 @@ export const Canvas: React.FC<CanvasProps> = ({
         current: endPoint,
         endBinding,
       });
+      return;
+    }
+
+    // UI-STD-001 Phase 3: dragging an existing connector endpoint (detach/reconnect)
+    if (dragMode === "move_connector_endpoint" && endpointDrag) {
+      const hoverMargin = 20 / Math.max(0.1, viewport.zoom);
+      const connector = elementById.get(endpointDrag.connectorId);
+      const otherBoundId =
+        endpointDrag.end === "start" ? connector?.endBinding?.elementId : connector?.startBinding?.elementId;
+      const hoverEl = elements
+        .slice()
+        .reverse()
+        .find(
+          (el) =>
+            el.type !== "connector" &&
+            el.id !== endpointDrag.connectorId &&
+            el.id !== otherBoundId && // never bind both ends to the same element
+            worldPos.x >= el.x - hoverMargin &&
+            worldPos.x <= el.x + el.width + hoverMargin &&
+            worldPos.y >= el.y - hoverMargin &&
+            worldPos.y <= el.y + el.height + hoverMargin
+        );
+
+      let binding: AnchorBinding | undefined = undefined;
+      let current = worldPos;
+      if (hoverEl) {
+        const nearest = getNearestAnchor(hoverEl, worldPos);
+        binding = { elementId: hoverEl.id, anchor: nearest.anchor };
+        current = nearest.point;
+      }
+
+      setEndpointDrag({ ...endpointDrag, current, binding });
       return;
     }
 
@@ -1704,8 +1926,9 @@ export const Canvas: React.FC<CanvasProps> = ({
       const updated: BoardElement[] = [];
 
       dragStartElementBounds.current.forEach((initBounds, id) => {
-        const target = elements.find((el) => el.id === id);
-        if (target && !target.locked) {
+        const target = elementById.get(id);
+        // UI-STD-001 Phase 7: lockPosition keeps the element anchored in place.
+        if (target && !target.locked && !target.lockPosition) {
           if (target.type === "connector") {
             const isStartBound = Boolean(target.startBinding?.elementId);
             const isEndBound = Boolean(target.endBinding?.elementId);
@@ -1741,7 +1964,6 @@ export const Canvas: React.FC<CanvasProps> = ({
       });
 
       activeTransformsRef.current = newTransforms;
-      setActiveTransforms(newTransforms);
 
       if (updated.length > 0) {
         onBatchUpdateElements(updated, false);
@@ -1764,7 +1986,6 @@ export const Canvas: React.FC<CanvasProps> = ({
         const newTransforms = new Map<string, Partial<BoardElement>>();
         newTransforms.set(el.id, { rotation: finalDeg });
         activeTransformsRef.current = newTransforms;
-        setActiveTransforms(newTransforms);
         onUpdateElement(el.id, { rotation: finalDeg }, false);
       }
       return;
@@ -1812,14 +2033,38 @@ export const Canvas: React.FC<CanvasProps> = ({
         }
       }
 
+      // UI-STD-001 Phase 7: aspect-ratio lock keeps width/height proportional.
+      // The dominant drag axis drives the other dimension.
+      const aspectLockedId = selectedIds.length === 1 ? selectedIds[0] : null;
+      const aspectLockedTarget = aspectLockedId ? elementById.get(aspectLockedId) : null;
+      if (aspectLockedTarget?.lockAspectRatio && initBox.height > 0 && initBox.width > 0) {
+        const aspect = initBox.width / initBox.height;
+        const horizontal = handle.includes("e") || handle.includes("w");
+        const vertical = handle.includes("n") || handle.includes("s");
+        let widthDriven = horizontal && !vertical;
+        if (horizontal && vertical) {
+          const dxRel = Math.abs(newW - initBox.width) / initBox.width;
+          const dyRel = Math.abs(newH - initBox.height) / initBox.height;
+          widthDriven = dxRel >= dyRel;
+        }
+        if (widthDriven || !vertical) {
+          newH = Math.max(minSize, newW / aspect);
+          if (handle.includes("n")) newY = initBox.y + (initBox.height - newH);
+        } else {
+          newW = Math.max(minSize, newH * aspect);
+          if (handle.includes("w")) newX = initBox.x + (initBox.width - newW);
+        }
+      }
+
       const scaleX = newW / initBox.width;
       const scaleY = newH / initBox.height;
 
       if (selectedIds.length === 1) {
         const id = selectedIds[0];
         const initial = dragStartElementSnapshots.current.get(id);
-        const target = elements.find((el) => el.id === id);
-        if (!initial || !target || target.locked) return;
+        const target = elementById.get(id);
+        // UI-STD-001 Phase 7: lockDimensions blocks resize entirely.
+        if (!initial || !target || target.locked || target.lockDimensions) return;
 
         const partial: Partial<BoardElement> = {
           x: Math.round(newX),
@@ -1838,7 +2083,6 @@ export const Canvas: React.FC<CanvasProps> = ({
         const newTransforms = new Map<string, Partial<BoardElement>>();
         newTransforms.set(id, partial);
         activeTransformsRef.current = newTransforms;
-        setActiveTransforms(newTransforms);
 
         onUpdateElement(id, partial, false);
       } else {
@@ -1847,18 +2091,32 @@ export const Canvas: React.FC<CanvasProps> = ({
         const newTransforms = new Map<string, Partial<BoardElement>>();
 
         dragStartElementSnapshots.current.forEach((initial, id) => {
-          const target = elements.find((el) => el.id === id);
-          if (!target || target.locked) return;
+          const target = elementById.get(id);
+          // UI-STD-001 Phase 7: lockDimensions excludes the element from group resizes.
+          if (!target || target.locked || target.lockDimensions) return;
 
           const relX = (initial.x - initBox.x) / initBox.width;
           const relY = (initial.y - initBox.y) / initBox.height;
+
+          let scaledW = Math.max(16, Math.round(initial.width * scaleX));
+          let scaledH = Math.max(16, Math.round(initial.height * scaleY));
+          // UI-STD-001 Phase 7: aspect-ratio lock scales both dimensions uniformly.
+          if (target.lockAspectRatio && initial.height > 0) {
+            const horizontal = handle.includes("e") || handle.includes("w");
+            const vertical = handle.includes("n") || handle.includes("s");
+            let s = scaleY;
+            if (horizontal && !vertical) s = scaleX;
+            else if (horizontal && vertical) s = Math.abs(scaleX - 1) >= Math.abs(scaleY - 1) ? scaleX : scaleY;
+            scaledW = Math.max(16, Math.round(initial.width * s));
+            scaledH = Math.max(16, Math.round(initial.height * s));
+          }
 
           const scaledEl: BoardElement = {
             ...target,
             x: Math.round(newX + relX * newW),
             y: Math.round(newY + relY * newH),
-            width: Math.max(16, Math.round(initial.width * scaleX)),
-            height: Math.max(16, Math.round(initial.height * scaleY)),
+            width: scaledW,
+            height: scaledH,
           };
 
           if (initial.points && initial.points.length > 0) {
@@ -1892,7 +2150,6 @@ export const Canvas: React.FC<CanvasProps> = ({
         });
 
         activeTransformsRef.current = newTransforms;
-        setActiveTransforms(newTransforms);
 
         if (updatedList.length > 0) {
           onBatchUpdateElements(updatedList, false);
@@ -1989,7 +2246,19 @@ export const Canvas: React.FC<CanvasProps> = ({
       setVectorShapeDraft(null);
     }
 
-    if (dragMode === "create_connector" && connectorDraft) {
+    if (dragMode === "create_connector" && connectorDraft && connectorDraft.semantic) {
+      // Phase 4 — a Workflow-handle drag. Only a real drop onto another
+      // document opens the relationship-type picker; dropping on empty
+      // canvas creates nothing (a semantic connection needs two documents).
+      const toId = connectorDraft.endBinding?.elementId;
+      const fromId = connectorDraft.startBinding?.elementId;
+      if (toId && fromId && toId !== fromId) {
+        const screenPt = worldToScreen(connectorDraft.current.x, connectorDraft.current.y, viewport);
+        setConnectionTypeMenu({ x: screenPt.x, y: screenPt.y, fromId, toId });
+      }
+      setConnectorDraft(null);
+      setDragMode("none");
+    } else if (dragMode === "create_connector" && connectorDraft) {
       const newConnector: BoardElement = {
         id: generateId(),
         type: "connector",
@@ -2012,11 +2281,49 @@ export const Canvas: React.FC<CanvasProps> = ({
       setActiveTool("select");
     }
 
+    // UI-STD-001 Phase 3: commit endpoint detach/reconnect as a single history-
+    // recorded update so undo/redo restores bindings and the change persists.
+    if (dragMode === "move_connector_endpoint" && endpointDrag) {
+      const connector = elementById.get(endpointDrag.connectorId);
+      if (connector) {
+        const patch: Partial<BoardElement> = {};
+        if (endpointDrag.binding) {
+          // Attach: store the binding; the endpoint derives from the bound element.
+          if (endpointDrag.end === "start") {
+            patch.startBinding = endpointDrag.binding;
+            patch.startPoint = undefined;
+          } else {
+            patch.endBinding = endpointDrag.binding;
+            patch.endPoint = undefined;
+          }
+        } else {
+          // Detach: clear the binding and keep a free endpoint at the drop point.
+          if (endpointDrag.end === "start") {
+            patch.startBinding = undefined;
+            patch.startPoint = endpointDrag.current;
+          } else {
+            patch.endBinding = undefined;
+            patch.endPoint = endpointDrag.current;
+          }
+        }
+        // Keep the connector's stored bounds enclosing both (resolved) endpoints.
+        const resolved = resolveConnectorEndpoints({ ...connector, ...patch }, elementById);
+        patch.x = Math.min(resolved.startPoint.x, resolved.endPoint.x);
+        patch.y = Math.min(resolved.startPoint.y, resolved.endPoint.y);
+        patch.width = Math.max(10, Math.abs(resolved.endPoint.x - resolved.startPoint.x));
+        patch.height = Math.max(10, Math.abs(resolved.endPoint.y - resolved.startPoint.y));
+        onUpdateElement(connector.id, patch, true);
+      }
+      setEndpointDrag(null);
+      setDragMode("none");
+      return;
+    }
+
     // Commit completed gesture transactions as single BoardOperation entries
     if (dragMode === "move_elements" && dragStartElementSnapshots.current.size > 0) {
       const updatesList: { id: string; before: BoardElement; after: BoardElement; baseRevision?: number }[] = [];
       dragStartElementSnapshots.current.forEach((before, id) => {
-        const canonical = elements.find((e) => e.id === id);
+        const canonical = elementById.get(id);
         const after = canonical ? getEffectiveElement(canonical) : null;
         if (after && (after.x !== before.x || after.y !== before.y)) {
           // If completely bound on both ends, connector endpoints derive 100% from connected elements.
@@ -2037,7 +2344,7 @@ export const Canvas: React.FC<CanvasProps> = ({
           type: "batch_update",
           operationId: createOperationId(),
           transactionId: createTransactionId(),
-          boardId: "default",
+          boardId: boardId || "default",
           actorId: currentUser.id,
           actorName: currentUser.name,
           timestamp: Date.now(),
@@ -2048,13 +2355,26 @@ export const Canvas: React.FC<CanvasProps> = ({
     } else if (dragMode === "resize_element" && dragStartElementSnapshots.current.size > 0) {
       const updatesList: { id: string; before: BoardElement; after: BoardElement; baseRevision?: number }[] = [];
       dragStartElementSnapshots.current.forEach((before, id) => {
-        const canonical = elements.find((e) => e.id === id);
+        const canonical = elementById.get(id);
         const after = canonical ? getEffectiveElement(canonical) : null;
         if (after && (after.width !== before.width || after.height !== before.height || after.x !== before.x || after.y !== before.y)) {
+          // UI-STD-001 Phase 7: persist the resized dimensions under the card's
+          // active display mode so each mode keeps independent dimensions.
+          let committed = after;
+          if (
+            after.type === "document-card" &&
+            settingsManager.getSettings().windowManagement.rememberDisplaySizes !== false
+          ) {
+            const mode = after.documentDisplayMode ?? "compact";
+            committed = {
+              ...after,
+              displaySizes: { ...(after.displaySizes ?? {}), [mode]: { width: after.width, height: after.height } },
+            };
+          }
           updatesList.push({
             id,
             before,
-            after: JSON.parse(JSON.stringify(after)),
+            after: JSON.parse(JSON.stringify(committed)),
             baseRevision: before.revision,
           });
         }
@@ -2064,7 +2384,7 @@ export const Canvas: React.FC<CanvasProps> = ({
           type: "batch_update",
           operationId: createOperationId(),
           transactionId: createTransactionId(),
-          boardId: "default",
+          boardId: boardId || "default",
           actorId: currentUser.id,
           actorName: currentUser.name,
           timestamp: Date.now(),
@@ -2074,14 +2394,14 @@ export const Canvas: React.FC<CanvasProps> = ({
       }
     } else if (dragMode === "rotate_element" && dragStartElementSnapshots.current.size > 0) {
       dragStartElementSnapshots.current.forEach((before, id) => {
-        const canonical = elements.find((e) => e.id === id);
+        const canonical = elementById.get(id);
         const after = canonical ? getEffectiveElement(canonical) : null;
         if (after && after.rotation !== before.rotation && onCommitOperation) {
           onCommitOperation({
             type: "update",
             operationId: createOperationId(),
             transactionId: createTransactionId(),
-            boardId: "default",
+            boardId: boardId || "default",
             actorId: currentUser.id,
             actorName: currentUser.name,
             timestamp: Date.now(),
@@ -2095,14 +2415,14 @@ export const Canvas: React.FC<CanvasProps> = ({
       });
     } else if ((dragMode === "move_vector_node" || dragMode === "move_vector_handle") && dragStartElementSnapshots.current.size > 0) {
       dragStartElementSnapshots.current.forEach((before, id) => {
-        const canonical = elements.find((e) => e.id === id);
+        const canonical = elementById.get(id);
         const after = canonical ? getEffectiveElement(canonical) : null;
         if (after && JSON.stringify(after.nodes) !== JSON.stringify(before.nodes) && onCommitOperation) {
           onCommitOperation({
             type: "update",
             operationId: createOperationId(),
             transactionId: createTransactionId(),
-            boardId: "default",
+            boardId: boardId || "default",
             actorId: currentUser.id,
             actorName: currentUser.name,
             timestamp: Date.now(),
@@ -2145,6 +2465,26 @@ export const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener("blur", endActiveDrag);
     };
   }, [dragMode]);
+
+  // Phase 4 — start a semantic workflow connection from a document card's
+  // Workflow-mode connection handle. Reuses the existing connector-draft drag
+  // machinery (hover-to-snap, live draft line); the only difference is what
+  // happens on drop (see the `create_connector` branch of handleMouseUp).
+  const handleBeginWorkflowConnection = useCallback(
+    (elementId: string, anchor: "top" | "bottom" | "left" | "right") => {
+      const el = elements.find((e) => e.id === elementId);
+      if (!el) return;
+      const point = getAnchorPoint(el, anchor);
+      setDragMode("create_connector");
+      setConnectorDraft({
+        start: point,
+        current: point,
+        startBinding: { elementId, anchor },
+        semantic: true,
+      });
+    },
+    [elements]
+  );
 
   // Element Click & Drag start
   const handleElementMouseDown = (e: React.MouseEvent, element: BoardElement) => {
@@ -2218,12 +2558,6 @@ export const Canvas: React.FC<CanvasProps> = ({
           newSelected = [...selectedIds];
         }
       }
-    }
-
-    // In 3D perspective view mode, interacting with elements pans the board to inspect them
-    if (is3D) {
-      setDragMode("pan");
-      return;
     }
 
     setSelectedIds(newSelected);
@@ -2319,7 +2653,7 @@ export const Canvas: React.FC<CanvasProps> = ({
 
   // Cursor style based on current tool & mode
   const getCanvasCursor = () => {
-    if (dragMode === "pan" || dragMode === "orbit_3d") return "grabbing";
+    if (dragMode === "pan") return "grabbing";
     if (activeTool === "hand" || isSpacePressed) return "grab";
     if (activeTool === "eyedropper") return "crosshair";
     if (activeTool === "draw" || activeTool === "vector-pen") return "crosshair";
@@ -2342,9 +2676,16 @@ export const Canvas: React.FC<CanvasProps> = ({
     [selectedElements]
   );
 
-  // Sort elements by zIndex (uses effectiveElements so dragged elements and their bound connectors render at exact active positions)
+  // UI-STD-001 Phase 6/10 layering: connectors stay on layer 2 and canvas
+  // elements on layer 3. In particular, transparent connector hit areas must
+  // not sit above card bodies and intercept dragging or text selection.
   const sortedElements = useMemo(
-    () => [...effectiveElements].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0)),
+    () => [...effectiveElements].sort((a, b) => {
+      const aConnector = a.type === "connector";
+      const bConnector = b.type === "connector";
+      if (aConnector !== bConnector) return aConnector ? -1 : 1;
+      return (a.zIndex || 0) - (b.zIndex || 0);
+    }),
     [effectiveElements]
   );
   const visibleElements = useMemo(() => getVisibleElements({
@@ -2362,8 +2703,6 @@ export const Canvas: React.FC<CanvasProps> = ({
       }`}
       style={{
         cursor: getCanvasCursor(),
-        perspective: is3D ? (isDeep3D ? "1000px" : "1400px") : undefined,
-        perspectiveOrigin: is3D ? "50% 35%" : undefined,
       }}
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
@@ -2396,17 +2735,8 @@ export const Canvas: React.FC<CanvasProps> = ({
         });
       }}
     >
-      {/* 3D Perspective World Container */}
-      <div
-        className="w-full h-full absolute inset-0 pointer-events-auto"
-        style={{
-          transformStyle: is3D ? "preserve-3d" : undefined,
-          transform: is3D
-            ? `rotateX(${cameraAngle.pitch}deg) rotateZ(${cameraAngle.yaw}deg)`
-            : undefined,
-          transition: dragMode === "orbit_3d" ? "none" : "transform 0.4s cubic-bezier(0.16, 1, 0.3, 1)",
-        }}
-      >
+      {/* Canvas World Container */}
+      <div className="w-full h-full absolute inset-0 pointer-events-auto">
         {/* SVG Canvas Workspace Layer */}
         <svg
         className="w-full h-full absolute inset-0 overflow-visible"
@@ -2452,33 +2782,101 @@ export const Canvas: React.FC<CanvasProps> = ({
                 key={el.id}
                 onMouseDown={(e) => handleElementMouseDown(e, el)}
               >
-                <ElementView
-                  element={el}
-                  isSelected={isSelected}
-                  isEditing={isEditing}
-                  allElements={effectiveElements}
-                  currentUser={currentUser}
-                  onStartEditing={(id) => setEditingId(id)}
-                  onUpdateContent={(id, content) => {
-                    const target = elements.find((e) => e.id === id);
-                    if (target?.type === "frame") {
-                      onUpdateElement(id, { title: content });
-                    } else {
-                      onUpdateElement(id, { content });
-                    }
-                    setEditingId(null);
-                  }}
-                  onAddReaction={onAddReaction}
-                  onUpdateElement={onUpdateElement}
-                  onDeleteElement={(id) => onDeleteElements([id])}
-                  onNotify={showToast}
-                  onOpenSourceModal={(targetEl) => setInspectingHtmlElement(targetEl)}
-                  zoom={viewport.zoom}
-                  isDarkMode={isDarkMode}
-                />
+                {el.type === "connector" ? (
+                  <ConnectorView
+                    element={el}
+                    boundStart={elementById.get(el.startBinding?.elementId || el.startElementId || "")}
+                    boundEnd={elementById.get(el.endBinding?.elementId || el.endElementId || "")}
+                    isSelected={isSelected}
+                    isDarkMode={isDarkMode}
+                    routePoints={connectorRoutes.get(el.id)}
+                  />
+                ) : (
+                  <ElementView
+                    element={el}
+                    isSelected={isSelected}
+                    isEditing={isEditing}
+                    currentUser={currentUser}
+                    onStartEditing={handleStartEditing}
+                    onUpdateContent={handleUpdateContent}
+                    onAddReaction={onAddReaction}
+                    onUpdateElement={onUpdateElement}
+                    onDeleteElement={handleDeleteElement}
+                    onDuplicateElement={handleDuplicateElement}
+                    onBeginWorkflowConnection={handleBeginWorkflowConnection}
+                    onNotify={showToast}
+                    onOpenSourceModal={handleOpenSourceModal}
+                    zoom={viewport.zoom}
+                    isDarkMode={isDarkMode}
+                  />
+                )}
               </g>
             );
           })}
+
+          {/* UI-STD-001 Phase 3: magnetic edge snap points during connector creation */}
+          {dragMode === "create_connector" && connectorDraft && (
+            <g>
+              {connectorDraft.startBinding &&
+                (() => {
+                  const el = elementById.get(connectorDraft.startBinding!.elementId);
+                  return el ? renderSnapDots(el, connectorDraft.startBinding!.anchor as AnchorPosition, viewport.zoom) : null;
+                })()}
+              {connectorDraft.endBinding &&
+                (() => {
+                  const el = elementById.get(connectorDraft.endBinding!.elementId);
+                  return el ? renderSnapDots(el, connectorDraft.endBinding!.anchor as AnchorPosition, viewport.zoom) : null;
+                })()}
+            </g>
+          )}
+
+          {/* UI-STD-001 Phase 3: snap points while dragging an existing endpoint */}
+          {dragMode === "move_connector_endpoint" &&
+            endpointDrag?.binding &&
+            (() => {
+              const el = elementById.get(endpointDrag.binding!.elementId);
+              return el ? renderSnapDots(el, endpointDrag.binding!.anchor as AnchorPosition, viewport.zoom) : null;
+            })()}
+
+          {/* UI-STD-001 Phase 3: endpoint handles on the selected connector (drag to detach/reconnect) */}
+          {dragMode === "none" &&
+            selectedIds.length === 1 &&
+            (() => {
+              const el = elementById.get(selectedIds[0]);
+              if (!el || el.type !== "connector") return null;
+              const { startPoint, endPoint } = resolveConnectorEndpoints(el, elementById);
+              const z = Math.max(0.1, viewport.zoom);
+              const r = 6 / z;
+              const renderHandle = (point: Point, end: "start" | "end") => (
+                <circle
+                  key={end}
+                  cx={point.x}
+                  cy={point.y}
+                  r={r}
+                  fill="#BCE5F8"
+                  stroke="#0B0D0F"
+                  strokeWidth={1.5 / z}
+                  style={{ cursor: "grab", pointerEvents: "auto" }}
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setEndpointDrag({
+                      connectorId: el.id,
+                      end,
+                      current: point,
+                      binding: end === "start" ? el.startBinding : el.endBinding,
+                    });
+                    setDragMode("move_connector_endpoint");
+                  }}
+                />
+              );
+              return (
+                <g>
+                  {renderHandle(startPoint, "start")}
+                  {renderHandle(endPoint, "end")}
+                </g>
+              );
+            })()}
 
           {/* Active Freehand Draw in progress */}
           {dragMode === "freehand_draw" && (drawingStrokePoints.length > 0 || drawingPoints.length > 0) && (
@@ -2984,21 +3382,8 @@ export const Canvas: React.FC<CanvasProps> = ({
         </div>
       )}
 
-      {/* Floating HUD Controls (3D Tilt, HTML Upload) */}
+      {/* Floating HUD Controls (HTML Upload) */}
       <div className="absolute top-18 right-5 z-30 flex items-center gap-2 pointer-events-auto select-none">
-        <button
-          onClick={toggleTilt}
-          className={`px-3 py-1.5 rounded-xl font-mono text-xs font-semibold tracking-wider flex items-center gap-1.5 transition-all shadow-md cursor-pointer border ${
-            currentTilted
-              ? "bg-[#5eead4] text-[#0a1420] border-[#5eead4] shadow-[0_0_15px_rgba(94,234,212,0.4)]"
-              : "bg-[#0e1c2b]/85 backdrop-blur-md text-[#5eead4] border-[#5eead4]/30 hover:bg-[#5eead4]/15"
-          }`}
-          title="Toggle CSS3D perspective tilt (matches Three.js CSS3DRenderer style)"
-        >
-          <Box size={14} className={currentTilted ? "animate-spin" : ""} />
-          <span>3D TILT: {currentTilted ? "ON" : "OFF"}</span>
-        </button>
-
         {onOpenUploadModal && (
           <button
             onClick={onOpenUploadModal}
@@ -3081,6 +3466,7 @@ export const Canvas: React.FC<CanvasProps> = ({
         onPaste={() => handlePasteClipboard()}
         onConvertToVector={onConvertToVector}
         onConvertToPath={onConvertToPath}
+        onOpenSlateLibrary={() => window.dispatchEvent(new CustomEvent("foundry:open-slate-library"))}
         onRasterize={onRasterize}
         onAskAI={(prompt) => {
           canvasIntelligenceService.getAdapter()?.askAIForSelection?.(prompt, "selection");
@@ -3092,7 +3478,9 @@ export const Canvas: React.FC<CanvasProps> = ({
               : contextMenu.targetElement
               ? [contextMenu.targetElement.id]
               : [];
-          const plan = layoutEngine.previewLayout({ type: "grid" }, targetIds, "layout.preview");
+          // Phase 4 Section 7 — equal spacing for workflow-stage organization;
+          // applies immediately (reuses LayoutEngine, no new canvas engine).
+          const plan = layoutEngine.applyLayoutNow({ type: "grid" }, targetIds, "layout.apply");
           showToast(plan.summary);
         }}
         onSuggestConnections={async () => {
@@ -3137,6 +3525,32 @@ export const Canvas: React.FC<CanvasProps> = ({
         selectedIds={selectedIds}
         onNotify={showToast}
       />
+
+      {/* Phase 4: Create Connection menu (Workflow-handle drag drop) */}
+      {connectionTypeMenu && (
+        <WorkflowConnectionMenu
+          x={connectionTypeMenu.x}
+          y={connectionTypeMenu.y}
+          fromLabel={elements.find((e) => e.id === connectionTypeMenu.fromId)?.title || "Document"}
+          toLabel={elements.find((e) => e.id === connectionTypeMenu.toId)?.title || "Document"}
+          isDarkMode={isDarkMode}
+          onClose={() => setConnectionTypeMenu(null)}
+          onPick={async (type) => {
+            const { fromId, toId } = connectionTypeMenu;
+            setConnectionTypeMenu(null);
+            await relationshipEngine.createRelationship({
+              boardId,
+              fromId,
+              toId,
+              type,
+              status: "approved",
+              createdBy: "user",
+              createVisualConnector: true,
+            });
+            showToast(`Connected (${type.replace(/_/g, " ")})`);
+          }}
+        />
+      )}
 
       {/* Stage 5: Floating Operation Preview Bar */}
       <CanvasPreviewHudBar onNotify={showToast} />

@@ -379,12 +379,6 @@ export const HtmlCardView: React.FC<HtmlCardViewProps> = ({
           <span>{element.width}×{element.height}</span>
           <span>·</span>
           <span>Z:{element.zIndex}</span>
-          {element.depth ? (
-            <>
-              <span>·</span>
-              <span>D:{element.depth}</span>
-            </>
-          ) : null}
         </div>
       </div>
     </div>

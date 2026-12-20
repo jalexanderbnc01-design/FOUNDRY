@@ -1,5 +1,4 @@
 import React, { useState, useCallback } from "react";
-import { setGlobalTiltWindowsEnabled, getGlobalTiltWindowsEnabled } from "../hooks/useWindowTilt";
 import { BoardElement, Viewport, ToolType, ViewMode } from "../types";
 import {
   Grid,
@@ -8,17 +7,8 @@ import {
   ZoomIn,
   ZoomOut,
   Map,
-  Layers,
-  Box,
-  MonitorPlay,
   RotateCcw,
-  Wifi,
   Sparkles,
-  MousePointer,
-  Paintbrush,
-  Compass,
-  Sliders,
-  ChevronUp,
   ChevronDown,
   RotateCw,
   HelpCircle,
@@ -37,6 +27,7 @@ import {
   FitMode,
 } from "../services/workspace/SmartFitCalculator";
 import { workspaceLayoutTransaction } from "../services/workspace/WorkspaceLayoutTransaction";
+import type { SaveStatus } from "../services/SaveStateManager";
 
 interface StatusBarProps {
   viewport: Viewport;
@@ -55,13 +46,14 @@ interface StatusBarProps {
   setShowMinimap: React.Dispatch<React.SetStateAction<boolean>>;
   viewMode: ViewMode;
   setViewMode: (mode: ViewMode) => void;
-  cameraPitch?: number;
-  setCameraPitch?: (pitch: number) => void;
   connectionStatus: "connected" | "connecting" | "offline";
   activeUsersCount: number;
   onFitToScreen: () => void;
   onResetZoom: () => void;
   onToggleShortcuts?: () => void;
+  saveStatus?: SaveStatus;
+  lastSavedAt?: number | null;
+  onOpenSaveRecovery?: () => void;
   isDarkMode?: boolean;
 }
 
@@ -82,29 +74,20 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   setShowMinimap,
   viewMode,
   setViewMode,
-  cameraPitch = 32,
-  setCameraPitch,
   connectionStatus,
   activeUsersCount,
   onFitToScreen,
   onResetZoom,
   onToggleShortcuts,
+  saveStatus,
+  lastSavedAt,
+  onOpenSaveRecovery,
   isDarkMode = false,
 }) => {
-  const [showPerspectiveSettings, setShowPerspectiveSettings] = useState(false);
-  const [tiltWindowsEnabled, setTiltWindowsEnabled] = useState(() => getGlobalTiltWindowsEnabled());
   const [showArrangeMenu, setShowArrangeMenu] = useState(false);
   const [showFitMenu, setShowFitMenu] = useState(false);
   const [arrangeScope, setArrangeScope] = useState<ArrangementScope>("workspace");
   const [isArranging, setIsArranging] = useState(false);
-
-  const handleTiltWindowsToggle = useCallback(() => {
-    setTiltWindowsEnabled((prev) => {
-      const next = !prev;
-      setGlobalTiltWindowsEnabled(next);
-      return next;
-    });
-  }, []);
 
   const handleArrange = useCallback(async (mode: ArrangementMode) => {
     setIsArranging(true);
@@ -202,16 +185,16 @@ export const StatusBar: React.FC<StatusBarProps> = ({
     >
       {/* Left Bar: Status & Coordinates Bar */}
       <div
-        className={`pointer-events-auto flex items-center gap-3 px-3.5 py-1.5 rounded-lg border backdrop-blur-md shadow-lg text-xs transition-colors ${
+        className={`foundry-panel pointer-events-auto flex items-center gap-3 px-3 py-1.5 rounded-lg border backdrop-blur-md shadow-lg text-xs transition-colors ${
           isDarkMode
-            ? "bg-[#101214]/95 border-[#292C30] text-[#8B929C] shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
-            : "bg-[#F2EFE7]/90 border-[#C7AE82]/60 text-[#121A1F] shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
+            ? "bg-[#17191C]/95 border-[#35383C] text-[#9CA3AF] shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
+            : "bg-[#F2EFE7]/90 border-[#C7AE82]/60 text-[#17191C] shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
         }`}
       >
         {/* Active Tool Badge */}
         <div className="flex items-center gap-1.5 font-medium">
           <span className="w-2 h-2 rounded-full bg-[#39E58C]" />
-          <span className={`font-semibold ${isDarkMode ? "text-[#F5F5F5]" : "text-[#121A1F]"}`}>
+          <span className={`font-semibold ${isDarkMode ? "text-[#E8EAED]" : "text-[#17191C]"}`}>
             {getToolDisplayName(activeTool)}
           </span>
         </div>
@@ -219,7 +202,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         <span className="opacity-30">|</span>
 
         {/* Selected Objects Info */}
-        <div className="text-[11px] text-[#8B929C] tabular-nums">
+        <div className="text-[11px] text-[#9CA3AF] tabular-nums">
           {selectedElements.length === 0
             ? "No selection"
             : selectedElements.length === 1
@@ -230,7 +213,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         <span className="opacity-30">|</span>
 
         {/* Canvas World Coordinates */}
-        <div className="font-mono text-[11px] text-[#8B929C] tabular-nums hidden sm:block">
+        <div className="font-mono text-[11px] text-[#9CA3AF] tabular-nums hidden sm:block">
           X: {Math.round(cursorWorldPos.x)} Y: {Math.round(cursorWorldPos.y)}
         </div>
 
@@ -240,14 +223,36 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         <div className="flex items-center gap-1.5 text-[11px] font-medium hidden md:flex">
           <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: syncColor }} />
           <span style={{ color: syncColor }}>{syncLabel}</span>
-          <span className="text-[#8B929C] tabular-nums">({activeUsersCount} on board)</span>
+          <span className="text-[#9CA3AF] tabular-nums">({activeUsersCount} on board)</span>
         </div>
+
+        {/* UI-STD-001 Phase 8 — compact, acknowledgment-backed save state. */}
+        {onOpenSaveRecovery && (
+          <button
+            onClick={onOpenSaveRecovery}
+            className="flex items-center gap-1.5 text-[11px] font-medium px-1.5 py-0.5 rounded-md hover:bg-[#292C30] cursor-pointer"
+            title={`Save state: ${saveStatus || "saved"}${lastSavedAt ? ` · confirmed ${new Date(lastSavedAt).toLocaleTimeString()}` : ""}`}
+          >
+            <span
+              className="w-1.5 h-1.5 rounded-full"
+              style={{
+                backgroundColor:
+                  saveStatus === "saved" ? "#39E58C" :
+                  saveStatus === "failed" || saveStatus === "conflict" ? "#F87171" :
+                  saveStatus === "offline" ? "#9CA3AF" : "#FBBF24",
+              }}
+            />
+            <span style={{ color: saveStatus === "saved" ? "#39E58C" : saveStatus === "failed" || saveStatus === "conflict" ? "#F87171" : "#FBBF24" }}>
+              {(saveStatus || "saved").toUpperCase()}
+            </span>
+          </button>
+        )}
 
         {/* Quick Shortcut Hint */}
         {onToggleShortcuts && (
           <button
             onClick={onToggleShortcuts}
-            className="p-1 rounded-md hover:bg-[#202327] text-[#8B929C] hover:text-[#F5F5F5] transition-colors cursor-pointer"
+            className="foundry-icon-button rounded-md hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] transition-colors cursor-pointer"
             title="Keyboard Shortcuts & Hints (?)"
           >
             <HelpCircle size={13} />
@@ -257,83 +262,28 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
       {/* CENTER: View Mode Switcher — absolutely centered to avoid Minimap zoom bar overlap */}
       <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2 flex flex-col items-center gap-1">
-        {/* Perspective Tilt Controls Popover (opens above, centered over the pill) */}
-        {(viewMode === "soft-3d" || viewMode === "deep-3d") && showPerspectiveSettings && setCameraPitch && (
-          <div
-            className={`p-3 rounded-lg border backdrop-blur-md shadow-xl text-xs w-64 space-y-2 animate-in fade-in slide-in-from-bottom-2 ${
-              isDarkMode ? "bg-[#17191C] border-[#292C30] text-[#F5F5F5]" : "bg-[#F2EFE7] border-[#C7AE82] text-[#121A1F]"
-            }`}
-          >
-            <div className="flex items-center justify-between font-semibold">
-              <span>3D Perspective Tilt</span>
-              <span className="font-mono text-[#BCE5F8] tabular-nums">{cameraPitch}°</span>
-            </div>
-            <input
-              type="range"
-              min={10}
-              max={65}
-              value={cameraPitch}
-              onChange={(e) => setCameraPitch(parseInt(e.target.value, 10))}
-              className="w-full accent-[#BCE5F8] h-1.5 bg-[#202327] rounded-lg cursor-pointer"
-            />
-            <p className="text-[10px] text-[#8B929C]">
-              Tip: Hold <kbd className="font-mono bg-[#202327] px-1 py-0.5 rounded">Shift + Middle Mouse</kbd> to orbit freely!
-            </p>
-            <div className="border-t border-[#292C30] pt-2 flex items-center justify-between">
-              <span className="text-[#8B929C]">Tilt app windows</span>
-              <button
-                onClick={handleTiltWindowsToggle}
-                className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-all cursor-pointer ${
-                  tiltWindowsEnabled
-                    ? "bg-[#39E58C]/15 text-[#39E58C] border border-[#39E58C]/30"
-                    : "bg-[#202327] text-[#8B929C] border border-[#292C30]"
-                }`}
-              >
-                {tiltWindowsEnabled ? "ON" : "OFF"}
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* View Mode Pill */}
         <div
-          className="flex items-center gap-0.5 p-0.5 rounded-lg border border-[#292C30] text-[11px] font-semibold backdrop-blur-md shadow-lg"
-          style={{ background: "rgba(16,18,20,0.95)" }}
+          className="foundry-panel flex items-center gap-0.5 p-0.5 rounded-lg border border-[#35383C] text-[11px] font-semibold backdrop-blur-md shadow-lg"
+          style={{ background: "rgba(23,25,28,0.95)" }}
         >
           <button
             onClick={() => setViewMode("flat")}
-            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+            className={`foundry-control px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
               viewMode === "flat"
-                ? "bg-[#202327] text-[#F5F5F5] shadow-xs"
-                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#1a1d20]"
+                ? "bg-[#292C30] text-[#E8EAED] shadow-xs"
+                : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#1a1d20]"
             }`}
             title="2D Canvas Flat Mode"
           >
             FLAT
           </button>
           <button
-            onClick={() => {
-              if (viewMode === "flat") setViewMode("soft-3d");
-              setShowPerspectiveSettings(!showPerspectiveSettings);
-            }}
-            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
-              viewMode === "soft-3d" || viewMode === "deep-3d"
-                ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs font-bold"
-                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#1a1d20]"
-            }`}
-            title="3D Perspective Mode (Click for tilt angle)"
-          >
-            <span>3D</span>
-            {(viewMode === "soft-3d" || viewMode === "deep-3d") && (
-              <ChevronUp size={11} className={showPerspectiveSettings ? "rotate-180 transition-transform" : ""} />
-            )}
-          </button>
-          <button
             onClick={() => setViewMode("presentation")}
-            className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+            className={`foundry-control px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
               viewMode === "presentation"
                 ? "bg-[#39E58C] text-[#0B0D0F] shadow-xs font-bold"
-                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#1a1d20]"
+                : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#1a1d20]"
             }`}
             title="Slide Deck Presentation Mode"
           >
@@ -345,19 +295,19 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       {/* Right Control Bar: GRID | SNAP | GUIDES | ZOOM | MINIMAP */}
       <div className="pointer-events-auto flex items-center gap-2">
         <div
-          className={`flex items-center gap-1 p-1 rounded-lg border backdrop-blur-md shadow-lg text-xs transition-colors ${
+          className={`foundry-panel flex items-center gap-1 p-1 rounded-lg border backdrop-blur-md shadow-lg text-xs transition-colors ${
             isDarkMode
-              ? "bg-[#101214]/95 border-[#292C30] text-[#8B929C] shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
-              : "bg-[#F2EFE7]/90 border-[#C7AE82]/60 text-[#121A1F] shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
+              ? "bg-[#17191C]/95 border-[#35383C] text-[#9CA3AF] shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
+              : "bg-[#F2EFE7]/90 border-[#C7AE82]/60 text-[#17191C] shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
           }`}
         >
           {/* GRID toggle button */}
           <button
             onClick={() => setGridEnabled((prev) => !prev)}
-            className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+            className={`foundry-control px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
               gridEnabled
                 ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
-                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#202327]"
+                : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
             }`}
             title="Toggle Canvas Grid Dots"
           >
@@ -368,10 +318,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* SNAP toggle button */}
           <button
             onClick={() => setSnapEnabled((prev) => !prev)}
-            className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+            className={`foundry-control px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
               snapEnabled
                 ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
-                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#202327]"
+                : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
             }`}
             title="Toggle Snapping to Elements & Grid"
           >
@@ -382,10 +332,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* GUIDES toggle button */}
           <button
             onClick={() => setGuidesEnabled((prev) => !prev)}
-            className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+            className={`foundry-control px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
               guidesEnabled
                 ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
-                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#202327]"
+                : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
             }`}
             title="Toggle Smart Alignment Guides"
           >
@@ -397,7 +347,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* Zoom Out [-] */}
           <button
             onClick={() => handleZoom(0.8)}
-            className="p-1.5 rounded-md hover:bg-[#202327] text-[#8B929C] hover:text-[#F5F5F5] transition-colors cursor-pointer"
+            className="foundry-icon-button rounded-md hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] transition-colors cursor-pointer"
             title="Zoom Out"
           >
             <ZoomOut size={13} />
@@ -406,8 +356,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* 100% / Reset Zoom Clickable Label */}
           <button
             onClick={onResetZoom}
-            className={`px-2 py-0.5 text-xs font-mono font-bold hover:bg-[#202327] rounded-md transition-colors cursor-pointer tabular-nums ${
-              isDarkMode ? "text-[#F5F5F5]" : "text-[#121A1F]"
+            className={`px-2 py-0.5 text-xs font-mono font-bold hover:bg-[#292C30] rounded-md transition-colors cursor-pointer tabular-nums ${
+              isDarkMode ? "text-[#E8EAED]" : "text-[#17191C]"
             }`}
             title="Reset Zoom to 100% (0)"
           >
@@ -417,7 +367,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* Zoom In [+] */}
           <button
             onClick={() => handleZoom(1.25)}
-            className="p-1.5 rounded-md hover:bg-[#202327] text-[#8B929C] hover:text-[#F5F5F5] transition-colors cursor-pointer"
+            className="foundry-icon-button rounded-md hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] transition-colors cursor-pointer"
             title="Zoom In"
           >
             <ZoomIn size={13} />
@@ -426,7 +376,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* Fit Screen */}
           <button
             onClick={onFitToScreen}
-            className="p-1.5 rounded-md hover:bg-[#202327] text-[#8B929C] hover:text-[#F5F5F5] transition-colors cursor-pointer"
+            className="foundry-icon-button rounded-md hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] transition-colors cursor-pointer"
             title="Fit to Content (Shift+1)"
           >
             <Maximize2 size={13} />
@@ -437,10 +387,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* MINIMAP Toggle */}
           <button
             onClick={() => setShowMinimap((prev) => !prev)}
-            className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+            className={`foundry-control px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
               showMinimap
                 ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
-                : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#202327]"
+                : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
             }`}
             title="Toggle Minimap View"
           >
@@ -453,9 +403,9 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* AI ARRANGE dropdown */}
           <div className="relative">
             {showArrangeMenu && (
-              <div className="absolute bottom-full right-0 mb-2 w-72 rounded-lg border border-[#292C30] bg-[#101214]/98 backdrop-blur-md shadow-xl text-xs animate-in fade-in slide-in-from-bottom-2 z-50">
-                <div className="flex items-center justify-between px-3 py-2 border-b border-[#292C30]">
-                  <span className="font-semibold text-[#F5F5F5] flex items-center gap-1.5">
+              <div className="foundry-menu absolute bottom-full right-0 mb-2 w-72 rounded-lg border border-[#35383C] bg-[#17191C]/98 backdrop-blur-md shadow-xl text-xs animate-in fade-in slide-in-from-bottom-2 z-50">
+                <div className="flex items-center justify-between px-3 py-2 border-b border-[#35383C]">
+                  <span className="font-semibold text-[#E8EAED] flex items-center gap-1.5">
                     <Sparkles size={12} className="text-[#BCE5F8]" />
                     AI Arrange
                   </span>
@@ -463,7 +413,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                     <button
                       onClick={handleWorkspaceUndo}
                       disabled={!workspaceLayoutTransaction.canUndo()}
-                      className="p-1 rounded hover:bg-[#202327] text-[#8B929C] hover:text-[#F5F5F5] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      className="p-1 rounded hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
                       title="Undo last arrangement"
                     >
                       <RotateCcw size={11} />
@@ -471,7 +421,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                     <button
                       onClick={handleWorkspaceRedo}
                       disabled={!workspaceLayoutTransaction.canRedo()}
-                      className="p-1 rounded hover:bg-[#202327] text-[#8B929C] hover:text-[#F5F5F5] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      className="p-1 rounded hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
                       title="Redo arrangement"
                     >
                       <RotateCw size={11} />
@@ -484,10 +434,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                     <button
                       key={s}
                       onClick={() => setArrangeScope(s)}
-                      className={`flex-1 py-1 rounded text-[10px] font-semibold transition-all cursor-pointer ${
+                      className={`flex-1 py-1 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
                         arrangeScope === s
-                          ? "bg-[#202327] text-[#F5F5F5]"
-                          : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#1a1d20]"
+                          ? "bg-[#292C30] text-[#E8EAED]"
+                          : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#1a1d20]"
                       }`}
                     >
                       {ARRANGEMENT_SCOPE_LABELS[s]}
@@ -501,10 +451,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                       key={mode}
                       onClick={() => handleArrange(mode)}
                       disabled={isArranging}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[#202327] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[#292C30] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <div className="font-semibold text-[#F5F5F5] text-[11px]">{ARRANGEMENT_MODE_LABELS[mode]}</div>
-                      <div className="text-[10px] text-[#8B929C] mt-0.5">{ARRANGEMENT_MODE_DESCRIPTIONS[mode]}</div>
+                      <div className="font-semibold text-[#E8EAED] text-[11px]">{ARRANGEMENT_MODE_LABELS[mode]}</div>
+                      <div className="text-[10px] text-[#9CA3AF] mt-0.5">{ARRANGEMENT_MODE_DESCRIPTIONS[mode]}</div>
                     </button>
                   ))}
                 </div>
@@ -512,12 +462,12 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             )}
             <button
               onClick={() => { setShowArrangeMenu((p) => !p); setShowFitMenu(false); }}
-              className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+              className={`foundry-control px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
                 showArrangeMenu
                   ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
                   : isArranging
                   ? "text-[#BCE5F8] animate-pulse"
-                  : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#202327]"
+                  : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
               }`}
               title="AI Arrange workspace (Windows, Canvas, or Both)"
             >
@@ -530,9 +480,9 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* SMART FIT dropdown */}
           <div className="relative">
             {showFitMenu && (
-              <div className="absolute bottom-full right-0 mb-2 w-52 rounded-lg border border-[#292C30] bg-[#101214]/98 backdrop-blur-md shadow-xl text-xs animate-in fade-in slide-in-from-bottom-2 z-50">
-                <div className="px-3 py-2 border-b border-[#292C30]">
-                  <span className="font-semibold text-[#F5F5F5] flex items-center gap-1.5">
+              <div className="foundry-menu absolute bottom-full right-0 mb-2 w-52 rounded-lg border border-[#35383C] bg-[#17191C]/98 backdrop-blur-md shadow-xl text-xs animate-in fade-in slide-in-from-bottom-2 z-50">
+                <div className="px-3 py-2 border-b border-[#35383C]">
+                  <span className="font-semibold text-[#E8EAED] flex items-center gap-1.5">
                     <Maximize2 size={12} className="text-[#BCE5F8]" />
                     Smart Fit
                   </span>
@@ -542,7 +492,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                     <button
                       key={mode}
                       onClick={() => handleFit(mode)}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[#202327] text-[#8B929C] hover:text-[#F5F5F5] transition-colors cursor-pointer font-medium text-[11px]"
+                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] transition-colors cursor-pointer font-medium text-[11px]"
                     >
                       {FIT_MODE_LABELS[mode]}
                     </button>
@@ -552,10 +502,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             )}
             <button
               onClick={() => { setShowFitMenu((p) => !p); setShowArrangeMenu(false); }}
-              className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+              className={`foundry-control px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
                 showFitMenu
                   ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
-                  : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#202327]"
+                  : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
               }`}
               title="Smart Fit canvas viewport"
             >

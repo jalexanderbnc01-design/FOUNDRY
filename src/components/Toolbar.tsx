@@ -43,6 +43,7 @@ import {
   X,
   Zap,
   Smile,
+  Terminal,
 } from "lucide-react";
 
 import {
@@ -104,6 +105,10 @@ interface ToolbarProps {
   onToggleVectorToolbar?: () => void;
   showDrawingToolbar?: boolean;
   showVectorToolbar?: boolean;
+
+  /** UI-STD-001: System Console toolbar toggle (opens/collapses the existing console) */
+  onToggleSystemConsole?: () => void;
+  isSystemConsoleOpen?: boolean;
 
   isDarkMode?: boolean;
 }
@@ -170,6 +175,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   canPerformBoolean = false,
   isDarkMode = false,
   onSendReactionBurst,
+  onToggleSystemConsole,
+  isSystemConsoleOpen = false,
 }) => {
   const [internalRailMode, setInternalRailMode] = useState<EditorRailMode>(() => {
     if (activeTool === "draw" || activeTool === "eraser") return "draw";
@@ -212,7 +219,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   const getToolBtnClass = (tool: ToolType) => {
     if (activeTool === tool) {
       if (railMode === "draw") {
-        return "bg-[#B87557] text-[#F5F5F5] shadow-xs";
+        return "bg-[#B87557] text-[#E8EAED] shadow-xs";
       }
       if (railMode === "vector") {
         return "bg-[#39E58C] text-[#0B0D0F] font-bold shadow-xs";
@@ -220,7 +227,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       return "bg-[#BCE5F8] text-[#0B0D0F] font-bold shadow-xs";
     }
     return isDarkMode
-      ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]"
+      ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]"
       : "text-[#39433F] hover:bg-stone-100 hover:text-[#0B0D0F]";
   };
 
@@ -229,14 +236,32 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       {/* 1. Primary Left Rail with Top Mode Switcher (SELECT | DRAW | VECTOR) */}
       <div
         id="main-canvas-toolbar"
-        className={`pointer-events-auto flex flex-col items-center gap-1.5 p-2 backdrop-blur-md rounded-xl border shadow-xl transition-all duration-200 ${
+        className={`foundry-panel foundry-scroll-area pointer-events-auto flex max-h-[calc(100vh-12.5rem)] flex-col items-center gap-2 overflow-y-auto p-2 backdrop-blur-md rounded-lg border shadow-xl transition-colors duration-150 ${
           isDarkMode
-            ? "bg-[#101214]/95 border-[#292C30] shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
+            ? "bg-[#17191C]/95 border-[#35383C] shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
             : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 shadow-[0_12px_32px_rgba(0,0,0,0.1)]"
         }`}
       >
+        {/* UI-STD-001: System Console toggle — very top of the main toolbar, above SELECT | DRAW | VECTOR */}
+        {onToggleSystemConsole && (
+          <button
+            id="system-console-toolbar-button"
+            onClick={onToggleSystemConsole}
+            aria-pressed={isSystemConsoleOpen}
+            title={isSystemConsoleOpen ? "System Console — collapse" : "System Console — open"}
+            className={`foundry-control w-full h-8 py-1.5 px-1.5 rounded-md flex items-center justify-center transition-colors cursor-pointer border mb-1 ${
+              isSystemConsoleOpen
+                ? "bg-[#BCE5F8] text-[#0B0D0F] border-[#BCE5F8] shadow-xs"
+                : isDarkMode
+                  ? "bg-[#222427] text-[#9CA3AF] border-[#35383C] hover:text-[#E8EAED] hover:bg-[#292C30]"
+                  : "bg-white text-[#39433F] border-stone-200 hover:text-[#0B0D0F] hover:bg-stone-100"
+            }`}
+          >
+            <Terminal size={14} />
+          </button>
+        )}
         {/* Top 3-Way Mode Switcher: SELECT | DRAW | VECTOR */}
-        <div className="flex flex-col items-center gap-1 p-1 mb-1 rounded-lg bg-[#17191C] w-full border border-[#292C30]">
+        <div className="flex flex-col items-center gap-1 p-1 mb-1 rounded-lg bg-[#222427] w-full border border-[#35383C]">
           <button
             onClick={() => {
               setRailMode("select");
@@ -244,10 +269,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 setActiveTool("select");
               }
             }}
-            className={`w-full py-1 px-1.5 rounded-md text-[10px] font-bold tracking-wider uppercase transition-all cursor-pointer ${
+            className={`foundry-control w-full h-8 py-1 px-1.5 rounded-md text-[10px] font-bold tracking-wider uppercase transition-colors cursor-pointer ${
               railMode === "select"
                 ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
-                : "text-[#8B929C] hover:text-[#F5F5F5]"
+                : "text-[#9CA3AF] hover:text-[#E8EAED]"
             }`}
             title="Whiteboard Selection & Organization Mode"
           >
@@ -258,10 +283,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               setRailMode("draw");
               setActiveTool("draw");
             }}
-            className={`w-full py-1 px-1.5 rounded-md text-[10px] font-bold tracking-wider uppercase transition-all cursor-pointer ${
+            className={`foundry-control w-full h-8 py-1 px-1.5 rounded-md text-[10px] font-bold tracking-wider uppercase transition-colors cursor-pointer ${
               railMode === "draw"
-                ? "bg-[#B87557] text-[#F5F5F5] shadow-xs"
-                : "text-[#8B929C] hover:text-[#F5F5F5]"
+                ? "bg-[#B87557] text-[#E8EAED] shadow-xs"
+                : "text-[#9CA3AF] hover:text-[#E8EAED]"
             }`}
             title="Whiteboard Freehand Drawing Mode (B)"
           >
@@ -272,10 +297,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               setRailMode("vector");
               setActiveTool("vector-node");
             }}
-            className={`w-full py-1 px-1.5 rounded-md text-[10px] font-bold tracking-wider uppercase transition-all cursor-pointer ${
+            className={`foundry-control w-full h-8 py-1 px-1.5 rounded-md text-[10px] font-bold tracking-wider uppercase transition-colors cursor-pointer ${
               railMode === "vector"
                 ? "bg-[#39E58C] text-[#0B0D0F] font-bold shadow-xs"
-                : "text-[#8B929C] hover:text-[#F5F5F5]"
+                : "text-[#9CA3AF] hover:text-[#E8EAED]"
             }`}
             title="Precision Vector Mode (P / A)"
           >
@@ -283,7 +308,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           </button>
         </div>
 
-        <div className={`w-8 h-px mb-0.5 ${isDarkMode ? "bg-slate-800" : "bg-slate-200"}`} />
+        <div className={`w-8 h-px mb-0.5 ${isDarkMode ? "bg-[#222427]" : "bg-slate-200"}`} />
 
         {/* MODE 1: SELECT (Whiteboard Layout & Notes) */}
         {railMode === "select" && (
@@ -291,7 +316,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Select Tool */}
             <button
               onClick={() => handleToolSelect("select")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${getToolBtnClass("select")}`}
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${getToolBtnClass("select")}`}
               title="Select & Move (V)"
             >
               <MousePointer size={18} />
@@ -300,7 +325,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Hand Tool (Pan) */}
             <button
               onClick={() => handleToolSelect("hand")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${getToolBtnClass("hand")}`}
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${getToolBtnClass("hand")}`}
               title="Pan Canvas (H or Space + Drag)"
             >
               <Hand size={18} />
@@ -313,7 +338,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   handleToolSelect("sticky");
                   setShowStickyMenu(!showStickyMenu);
                 }}
-                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer relative ${getToolBtnClass("sticky")}`}
+                className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer relative ${getToolBtnClass("sticky")}`}
                 title="Sticky Note (S)"
               >
                 <StickyNote size={18} />
@@ -325,8 +350,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
               {/* Sticky Color Flyout Submenu */}
               {showStickyMenu && (
-                <div className={`absolute left-12 top-0 backdrop-blur-md rounded-xl shadow-xl border p-2 flex gap-1.5 z-50 animate-in fade-in slide-in-from-left-2 ${
-                  isDarkMode ? "bg-[#101214]/95 border-[#292C30] shadow-[0_8px_30px_rgba(0,0,0,0.6)]" : "bg-[#F2EFE7]/95 border-[#C7AE82]/60"
+                <div className={`absolute left-12 top-0 foundry-menu backdrop-blur-md rounded-lg shadow-xl border p-2 flex gap-1.5 z-50 animate-in fade-in slide-in-from-left-2 ${
+                  isDarkMode ? "bg-[#17191C]/95 border-[#35383C] shadow-[0_8px_30px_rgba(0,0,0,0.6)]" : "bg-[#F2EFE7]/95 border-[#C7AE82]/60"
                 }`}>
                   {STICKY_COLORS.map(({ color, label }) => (
                     <button
@@ -354,15 +379,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   handleToolSelect("shape");
                   setShowShapeMenu(!showShapeMenu);
                 }}
-                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${getToolBtnClass("shape")}`}
+                className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${getToolBtnClass("shape")}`}
                 title="Shapes (R)"
               >
                 <Square size={18} />
               </button>
 
               {showShapeMenu && (
-                <div className={`absolute left-12 top-0 backdrop-blur-md rounded-xl shadow-xl border p-2 grid grid-cols-2 gap-1.5 w-48 z-50 animate-in fade-in slide-in-from-left-2 ${
-                  isDarkMode ? "bg-[#101214]/95 border-[#292C30] text-[#F5F5F5] shadow-[0_8px_30px_rgba(0,0,0,0.6)]" : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 text-[#101214]"
+                <div className={`absolute left-12 top-0 foundry-menu backdrop-blur-md rounded-lg shadow-xl border p-2 grid grid-cols-2 gap-1.5 w-48 z-50 animate-in fade-in slide-in-from-left-2 ${
+                  isDarkMode ? "bg-[#17191C]/95 border-[#35383C] text-[#E8EAED] shadow-[0_8px_30px_rgba(0,0,0,0.6)]" : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 text-[#17191C]"
                 }`}>
                   {SHAPES.map(({ type, label, icon }) => (
                     <button
@@ -378,8 +403,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                             ? "bg-[#557C7B]/30 text-[#557C7B] font-semibold border border-[#557C7B]/60"
                             : "bg-[#557C7B]/20 text-[#557C7B] font-semibold"
                           : isDarkMode
-                          ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]"
-                          : "text-[#292C30] hover:bg-stone-200/50"
+                          ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]"
+                          : "text-[#35383C] hover:bg-stone-200/50"
                       }`}
                     >
                       {icon}
@@ -393,7 +418,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Connector Line / Arrow */}
             <button
               onClick={() => handleToolSelect("connector")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${getToolBtnClass("connector")}`}
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${getToolBtnClass("connector")}`}
               title="Connector Line / Arrow (L)"
             >
               <ArrowUpRight size={18} />
@@ -402,7 +427,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Text Box */}
             <button
               onClick={() => handleToolSelect("text")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${getToolBtnClass("text")}`}
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${getToolBtnClass("text")}`}
               title="Text Box (T)"
             >
               <Type size={18} />
@@ -411,7 +436,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Frame Tool */}
             <button
               onClick={() => handleToolSelect("frame")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${getToolBtnClass("frame")}`}
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${getToolBtnClass("frame")}`}
               title="Frame Container (F)"
             >
               <Layout size={18} />
@@ -427,7 +452,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                     onOpenComments();
                   }
                 }}
-                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${getToolBtnClass("comment")}`}
+                className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${getToolBtnClass("comment")}`}
                 title="Add Collaborative Comment Pin (C) · Right-click to open Comments Panel"
               >
                 <MessageSquare size={18} />
@@ -449,7 +474,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Laser Pointer Tool */}
             <button
               onClick={() => handleToolSelect(activeTool === "laser" ? "select" : "laser")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 activeTool === "laser"
                   ? "bg-red-500/20 text-red-500 ring-1 ring-red-500/40"
                   : getToolBtnClass("laser")
@@ -464,19 +489,19 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <div className="relative">
                 <button
                   onClick={() => setShowReactionsPopover((p) => !p)}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+                  className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                     showReactionsPopover
                       ? "bg-amber-500/20 text-amber-500"
                       : isDarkMode
-                      ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]"
-                      : "text-[#292C30] hover:bg-stone-100"
+                      ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]"
+                      : "text-[#35383C] hover:bg-stone-100"
                   }`}
                   title="Send Live Emoji Reaction"
                 >
                   <Smile size={18} />
                 </button>
                 {showReactionsPopover && (
-                  <div className="absolute left-14 top-0 flex items-center gap-1.5 p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-50 animate-in fade-in zoom-in-95 duration-100">
+                  <div className="foundry-menu absolute left-14 top-0 flex items-center gap-2 p-2 bg-white dark:bg-[#17191C] border border-slate-200 dark:border-[#35383C] rounded-lg shadow-xl z-50 animate-in fade-in zoom-in-95 duration-150">
                     {["🎉", "❤️", "🔥", "👏", "🚀", "💡", "💯"].map((emoji) => (
                       <button
                         key={emoji}
@@ -498,8 +523,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {onOpenHtmlUpload && (
               <button
                 onClick={onOpenHtmlUpload}
-                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-                  isDarkMode ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]" : "text-[#292C30] hover:bg-stone-100"
+                className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                  isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
                 }`}
                 title="Embed HTML Card"
               >
@@ -511,8 +536,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {onOpenAiAssistant && (
               <button
                 onClick={onOpenAiAssistant}
-                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-                  isDarkMode ? "text-[#BCE5F8] hover:bg-[#202327]" : "text-[#0B0D0F] hover:bg-stone-100"
+                className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                  isDarkMode ? "text-[#BCE5F8] hover:bg-[#292C30]" : "text-[#0B0D0F] hover:bg-stone-100"
                 }`}
                 title="Open Foundry AI Chat"
               >
@@ -523,8 +548,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Workspace Templates */}
             <button
               onClick={onOpenTemplates}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-                isDarkMode ? "text-[#C4934B] hover:bg-[#202327]" : "text-[#C4934B] hover:bg-amber-50"
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                isDarkMode ? "text-[#C4934B] hover:bg-[#292C30]" : "text-[#C4934B] hover:bg-amber-50"
               }`}
               title="Explore Workspace Templates"
             >
@@ -542,10 +567,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 setBrush("pen");
                 setActiveTool("draw");
               }}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 activeTool === "draw" && brush === "pen"
-                  ? "bg-[#B87557] text-[#F5F5F5] shadow-xs"
-                  : isDarkMode ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]" : "text-[#292C30] hover:bg-stone-100"
+                  ? "bg-[#B87557] text-[#E8EAED] shadow-xs"
+                  : isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
               }`}
               title="Whiteboard Pen (B)"
             >
@@ -558,10 +583,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 setBrush("pencil");
                 setActiveTool("draw");
               }}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 activeTool === "draw" && brush === "pencil"
-                  ? "bg-[#B87557] text-[#F5F5F5] shadow-xs"
-                  : isDarkMode ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]" : "text-[#292C30] hover:bg-stone-100"
+                  ? "bg-[#B87557] text-[#E8EAED] shadow-xs"
+                  : isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
               }`}
               title="Textured Pencil"
             >
@@ -574,10 +599,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 setBrush("marker");
                 setActiveTool("draw");
               }}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 activeTool === "draw" && brush === "marker"
-                  ? "bg-[#B87557] text-[#F5F5F5] shadow-xs"
-                  : isDarkMode ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]" : "text-[#292C30] hover:bg-stone-100"
+                  ? "bg-[#B87557] text-[#E8EAED] shadow-xs"
+                  : isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
               }`}
               title="Bold Marker"
             >
@@ -590,10 +615,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 setBrush("highlighter");
                 setActiveTool("draw");
               }}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 activeTool === "draw" && brush === "highlighter"
-                  ? "bg-[#B87557] text-[#F5F5F5] shadow-xs"
-                  : isDarkMode ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]" : "text-[#292C30] hover:bg-stone-100"
+                  ? "bg-[#B87557] text-[#E8EAED] shadow-xs"
+                  : isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
               }`}
               title="Semi-transparent Highlighter"
             >
@@ -606,10 +631,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 setBrush("eraser");
                 setActiveTool("eraser");
               }}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 activeTool === "eraser"
-                  ? "bg-[#B87557] text-[#F5F5F5] shadow-xs"
-                  : isDarkMode ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]" : "text-[#292C30] hover:bg-stone-100"
+                  ? "bg-[#B87557] text-[#E8EAED] shadow-xs"
+                  : isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
               }`}
               title="Eraser (E)"
             >
@@ -619,7 +644,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Eyedropper Color Sampler */}
             <button
               onClick={() => handleToolSelect("eyedropper")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${getToolBtnClass("eyedropper")}`}
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${getToolBtnClass("eyedropper")}`}
               title="Sample Color from Element (I)"
             >
               <Pipette size={18} />
@@ -633,7 +658,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Select in Vector */}
             <button
               onClick={() => handleToolSelect("select")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${getToolBtnClass("select")}`}
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${getToolBtnClass("select")}`}
               title="Select Objects (V)"
             >
               <MousePointer size={18} />
@@ -642,10 +667,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Node Edit Tool (A) */}
             <button
               onClick={() => handleToolSelect("vector-node")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 activeTool === "vector-node"
                   ? "bg-[#39E58C] text-[#0B0D0F] font-bold shadow-xs"
-                  : isDarkMode ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]" : "text-[#292C30] hover:bg-stone-100"
+                  : isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
               }`}
               title="Node Edit / Direct Selection (A)"
             >
@@ -655,10 +680,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Bézier Pen (P) */}
             <button
               onClick={() => handleToolSelect("vector-pen")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 activeTool === "vector-pen"
                   ? "bg-[#39E58C] text-[#0B0D0F] font-bold shadow-xs"
-                  : isDarkMode ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]" : "text-[#292C30] hover:bg-stone-100"
+                  : isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
               }`}
               title="Bézier Pen Tool (P)"
             >
@@ -668,10 +693,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Vector Line (L) */}
             <button
               onClick={() => handleToolSelect("vector-line")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 activeTool === "vector-line"
                   ? "bg-[#39E58C] text-[#0B0D0F] font-bold shadow-xs"
-                  : isDarkMode ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]" : "text-[#292C30] hover:bg-stone-100"
+                  : isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
               }`}
               title="Vector Line (L)"
             >
@@ -681,10 +706,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Vector Rectangle */}
             <button
               onClick={() => handleToolSelect("vector-rect")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 activeTool === "vector-rect"
                   ? "bg-[#39E58C] text-[#0B0D0F] font-bold shadow-xs"
-                  : isDarkMode ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]" : "text-[#292C30] hover:bg-stone-100"
+                  : isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
               }`}
               title="Vector Rectangle (R)"
             >
@@ -694,10 +719,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Vector Ellipse */}
             <button
               onClick={() => handleToolSelect("vector-ellipse")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 activeTool === "vector-ellipse"
                   ? "bg-[#39E58C] text-[#0B0D0F] font-bold shadow-xs"
-                  : isDarkMode ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]" : "text-[#292C30] hover:bg-stone-100"
+                  : isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
               }`}
               title="Vector Ellipse (O)"
             >
@@ -707,10 +732,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Vector Polygon */}
             <button
               onClick={() => handleToolSelect("vector-polygon")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 activeTool === "vector-polygon"
                   ? "bg-[#39E58C] text-[#0B0D0F] font-bold shadow-xs"
-                  : isDarkMode ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]" : "text-[#292C30] hover:bg-stone-100"
+                  : isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
               }`}
               title="Vector Regular Polygon"
             >
@@ -720,10 +745,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Vector Star */}
             <button
               onClick={() => handleToolSelect("vector-star")}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 activeTool === "vector-star"
                   ? "bg-[#39E58C] text-[#0B0D0F] font-bold shadow-xs"
-                  : isDarkMode ? "text-[#8B929C] hover:bg-[#202327] hover:text-[#F5F5F5]" : "text-[#292C30] hover:bg-stone-100"
+                  : isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
               }`}
               title="Vector Star"
             >
@@ -737,20 +762,20 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       {railMode === "draw" && (
         <div
           id="contextual-draw-bar"
-          className={`pointer-events-auto w-64 p-3 rounded-2xl border backdrop-blur-md shadow-2xl transition-all duration-200 animate-in fade-in slide-in-from-left-2 space-y-2.5 text-xs ${
+          className={`foundry-panel pointer-events-auto w-64 p-3 rounded-lg border backdrop-blur-md shadow-2xl transition-colors duration-150 animate-in fade-in slide-in-from-left-2 space-y-3 text-xs ${
             isDarkMode
-              ? "bg-[#101214]/95 border-[#292C30] text-[#F5F5F5] shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
-              : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 text-[#101214] shadow-[0_12px_36px_rgba(0,0,0,0.12)]"
+              ? "bg-[#17191C]/95 border-[#35383C] text-[#E8EAED] shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
+              : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 text-[#17191C] shadow-[0_12px_36px_rgba(0,0,0,0.12)]"
           }`}
         >
           {/* Active Brush Label */}
-          <div className="flex items-center justify-between font-bold text-[11px] uppercase tracking-wider pb-1.5 border-b border-[#292C30]/40 dark:border-[#292C30]">
+          <div className="flex items-center justify-between font-bold text-[11px] uppercase tracking-wider pb-1.5 border-b border-[#35383C]/40 dark:border-[#35383C]">
             <span className="flex items-center gap-1.5 text-[#B87557]">
               <Paintbrush size={14} />
               <span>Drawing: {brush}</span>
             </span>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[#8B929C]">{brushSize}px</span>
+              <span className="font-mono text-[#9CA3AF]">{brushSize}px</span>
               <button
                 onClick={() => {
                   setRailMode("select");
@@ -758,7 +783,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                     setActiveTool("select");
                   }
                 }}
-                className="p-0.5 rounded text-[#8B929C] hover:text-[#F5F5F5] transition-colors cursor-pointer"
+                className="p-0.5 rounded text-[#9CA3AF] hover:text-[#E8EAED] transition-colors cursor-pointer"
                 title="Exit Drawing Mode"
               >
                 <X size={13} />
@@ -768,7 +793,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
           {/* Size presets & slider */}
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[10px] text-[#8B929C] uppercase font-bold">
+            <div className="flex items-center justify-between text-[10px] text-[#9CA3AF] uppercase font-bold">
               <span>Size</span>
               <div className="flex items-center gap-1">
                 {[2, 4, 8, 16, 24].map((s) => (
@@ -776,7 +801,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                     key={s}
                     onClick={() => setBrushSize(s)}
                     className={`px-1.5 py-0.2 rounded text-[9px] font-mono cursor-pointer ${
-                      brushSize === s ? "bg-[#B87557] text-[#F5F5F5] font-bold" : "bg-[#202327] text-[#8B929C]"
+                      brushSize === s ? "bg-[#B87557] text-[#E8EAED] font-bold" : "bg-[#292C30] text-[#9CA3AF]"
                     }`}
                   >
                     {s}
@@ -790,13 +815,13 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               max={50}
               value={brushSize}
               onChange={(e) => setBrushSize(parseInt(e.target.value, 10))}
-              className="w-full accent-[#B87557] h-1.5 bg-[#202327] rounded-lg cursor-pointer"
+              className="w-full accent-[#B87557] h-1.5 bg-[#292C30] rounded-lg cursor-pointer"
             />
           </div>
 
           {/* Opacity slider */}
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[10px] text-[#8B929C] uppercase font-bold">
+            <div className="flex items-center justify-between text-[10px] text-[#9CA3AF] uppercase font-bold">
               <span>Opacity</span>
               <span className="font-mono">{Math.round(brushOpacity * 100)}%</span>
             </div>
@@ -807,13 +832,13 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               step={0.05}
               value={brushOpacity}
               onChange={(e) => setBrushOpacity(parseFloat(e.target.value))}
-              className="w-full accent-[#B87557] h-1.5 bg-[#202327] rounded-lg cursor-pointer"
+              className="w-full accent-[#B87557] h-1.5 bg-[#292C30] rounded-lg cursor-pointer"
             />
           </div>
 
           {/* Smooth / Stabilizer */}
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[10px] text-[#8B929C] uppercase font-bold">
+            <div className="flex items-center justify-between text-[10px] text-[#9CA3AF] uppercase font-bold">
               <span>Stabilizer / Smooth</span>
               <span className="font-mono">{Math.round(brushSmooth * 100)}%</span>
             </div>
@@ -824,17 +849,17 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               step={0.05}
               value={brushSmooth}
               onChange={(e) => setBrushSmooth(parseFloat(e.target.value))}
-              className="w-full accent-[#B87557] h-1.5 bg-[#202327] rounded-lg cursor-pointer"
+              className="w-full accent-[#B87557] h-1.5 bg-[#292C30] rounded-lg cursor-pointer"
             />
           </div>
 
           {/* Pressure Dynamic Toggle */}
           <div className="flex items-center justify-between pt-1">
-            <span className="font-bold text-[10px] uppercase text-[#8B929C]">Simulate Pressure</span>
+            <span className="font-bold text-[10px] uppercase text-[#9CA3AF]">Simulate Pressure</span>
             <button
               onClick={() => setBrushPressure((p) => !p)}
               className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
-                brushPressure ? "bg-[#B87557] text-[#F5F5F5]" : "bg-[#202327] text-[#8B929C]"
+                brushPressure ? "bg-[#B87557] text-[#E8EAED]" : "bg-[#292C30] text-[#9CA3AF]"
               }`}
             >
               {brushPressure ? "ON" : "OFF"}
@@ -842,8 +867,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           </div>
 
           {/* Color swatches */}
-          <div className="space-y-1 pt-1 border-t border-[#292C30]/40 dark:border-[#292C30]">
-            <span className="font-bold text-[10px] uppercase text-[#8B929C]">Ink Color</span>
+          <div className="space-y-1 pt-1 border-t border-[#35383C]/40 dark:border-[#35383C]">
+            <span className="font-bold text-[10px] uppercase text-[#9CA3AF]">Ink Color</span>
             <div className="flex flex-wrap gap-1">
               {BRUSH_COLORS.map((c) => (
                 <button
@@ -854,7 +879,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   }`}
                   style={{ backgroundColor: c }}
                 >
-                  {brushColor === c && <Check size={12} className={c === "#F5F5F5" ? "text-[#0B0D0F]" : "text-[#F5F5F5]"} />}
+                  {brushColor === c && <Check size={12} className={c === "#F5F5F5" ? "text-[#0B0D0F]" : "text-[#E8EAED]"} />}
                 </button>
               ))}
             </div>
@@ -866,20 +891,20 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       {railMode === "vector" && (
         <div
           id="contextual-vector-bar"
-          className={`pointer-events-auto w-68 p-3 rounded-2xl border backdrop-blur-md shadow-2xl transition-all duration-200 animate-in fade-in slide-in-from-left-2 space-y-2.5 text-xs ${
+          className={`foundry-panel pointer-events-auto w-68 p-3 rounded-lg border backdrop-blur-md shadow-2xl transition-colors duration-150 animate-in fade-in slide-in-from-left-2 space-y-3 text-xs ${
             isDarkMode
-              ? "bg-[#101214]/95 border-[#292C30] text-[#F5F5F5] shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
-              : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 text-[#101214] shadow-[0_12px_36px_rgba(0,0,0,0.12)]"
+              ? "bg-[#17191C]/95 border-[#35383C] text-[#E8EAED] shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
+              : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 text-[#17191C] shadow-[0_12px_36px_rgba(0,0,0,0.12)]"
           }`}
         >
           {/* Header */}
-          <div className="flex items-center justify-between font-bold text-[11px] uppercase tracking-wider pb-1.5 border-b border-[#292C30]/40 dark:border-[#292C30]">
+          <div className="flex items-center justify-between font-bold text-[11px] uppercase tracking-wider pb-1.5 border-b border-[#35383C]/40 dark:border-[#35383C]">
             <span className="flex items-center gap-1.5 text-[#7E9B78]">
               <Compass size={14} />
               <span>Vector: {activeTool.replace("vector-", "")}</span>
             </span>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[#8B929C]">{vectorStrokeWidth}px</span>
+              <span className="font-mono text-[#9CA3AF]">{vectorStrokeWidth}px</span>
               <button
                 onClick={() => {
                   setRailMode("select");
@@ -887,7 +912,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                     setActiveTool("select");
                   }
                 }}
-                className="p-0.5 rounded text-[#8B929C] hover:text-[#F5F5F5] transition-colors cursor-pointer"
+                className="p-0.5 rounded text-[#9CA3AF] hover:text-[#E8EAED] transition-colors cursor-pointer"
                 title="Exit Vector Mode"
               >
                 <X size={13} />
@@ -897,7 +922,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
           {/* Fill Color */}
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[10px] text-[#8B929C] uppercase font-bold">
+            <div className="flex items-center justify-between text-[10px] text-[#9CA3AF] uppercase font-bold">
               <span>Fill</span>
               <button
                 onClick={() => setVectorFillColor(vectorFillColor ? null : "#7E9B78")}
@@ -910,7 +935,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <button
                 onClick={() => setVectorFillColor(null)}
                 className={`w-6 h-6 rounded-md border flex items-center justify-center text-[9px] font-bold cursor-pointer ${
-                  vectorFillColor === null ? "border-[#7E9B78] bg-[#7E9B78]/20 text-[#7E9B78]" : "border-[#292C30]"
+                  vectorFillColor === null ? "border-[#7E9B78] bg-[#7E9B78]/20 text-[#7E9B78]" : "border-[#35383C]"
                 }`}
                 title="None (Transparent)"
               >
@@ -925,7 +950,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   }`}
                   style={{ backgroundColor: c }}
                 >
-                  {vectorFillColor === c && <Check size={12} className={c === "#F5F5F5" ? "text-[#0B0D0F]" : "text-[#F5F5F5]"} />}
+                  {vectorFillColor === c && <Check size={12} className={c === "#F5F5F5" ? "text-[#0B0D0F]" : "text-[#E8EAED]"} />}
                 </button>
               ))}
             </div>
@@ -933,7 +958,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
           {/* Stroke Color & Width */}
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[10px] text-[#8B929C] uppercase font-bold">
+            <div className="flex items-center justify-between text-[10px] text-[#9CA3AF] uppercase font-bold">
               <span>Stroke Color & Width</span>
               <span className="font-mono">{vectorStrokeWidth}px</span>
             </div>
@@ -947,7 +972,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   }`}
                   style={{ backgroundColor: c }}
                 >
-                  {vectorStrokeColor === c && <Check size={12} className={c === "#F5F5F5" ? "text-[#0B0D0F]" : "text-[#F5F5F5]"} />}
+                  {vectorStrokeColor === c && <Check size={12} className={c === "#F5F5F5" ? "text-[#0B0D0F]" : "text-[#E8EAED]"} />}
                 </button>
               ))}
             </div>
@@ -957,7 +982,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   key={w}
                   onClick={() => setVectorStrokeWidth(w)}
                   className={`flex-1 py-0.5 rounded text-[10px] font-mono cursor-pointer transition-colors ${
-                    vectorStrokeWidth === w ? "bg-[#39E58C] text-[#0B0D0F] font-bold" : "bg-[#202327] text-[#8B929C]"
+                    vectorStrokeWidth === w ? "bg-[#39E58C] text-[#0B0D0F] font-bold" : "bg-[#292C30] text-[#9CA3AF]"
                   }`}
                 >
                   {w}px
@@ -967,13 +992,13 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           </div>
 
           {/* Boolean Operations (Union, Subtract, Intersect, Exclude) */}
-          <div className="space-y-1 pt-1 border-t border-[#292C30]/40 dark:border-[#292C30]">
-            <span className="font-bold text-[10px] uppercase text-[#8B929C]">Boolean Tools</span>
+          <div className="space-y-1 pt-1 border-t border-[#35383C]/40 dark:border-[#35383C]">
+            <span className="font-bold text-[10px] uppercase text-[#9CA3AF]">Boolean Tools</span>
             <div className="grid grid-cols-4 gap-1">
               <button
                 onClick={() => onBooleanOp?.("union")}
                 disabled={!canPerformBoolean}
-                className="p-1.5 rounded-lg bg-[#202327] hover:bg-[#292C30] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[#F5F5F5]"
+                className="foundry-control p-1.5 rounded-lg bg-[#292C30] hover:bg-[#35383C] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[#E8EAED]"
                 title="Union (Combine paths)"
               >
                 <Combine size={13} />
@@ -982,7 +1007,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <button
                 onClick={() => onBooleanOp?.("subtract")}
                 disabled={!canPerformBoolean}
-                className="p-1.5 rounded-lg bg-[#202327] hover:bg-[#292C30] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[#F5F5F5]"
+                className="foundry-control p-1.5 rounded-lg bg-[#292C30] hover:bg-[#35383C] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[#E8EAED]"
                 title="Subtract (Cut top from bottom)"
               >
                 <Scissors size={13} />
@@ -991,7 +1016,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <button
                 onClick={() => onBooleanOp?.("intersect")}
                 disabled={!canPerformBoolean}
-                className="p-1.5 rounded-lg bg-[#202327] hover:bg-[#292C30] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[#F5F5F5]"
+                className="foundry-control p-1.5 rounded-lg bg-[#292C30] hover:bg-[#35383C] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[#E8EAED]"
                 title="Intersect (Keep overlap)"
               >
                 <Layers size={13} />
@@ -1000,7 +1025,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <button
                 onClick={() => onBooleanOp?.("exclude")}
                 disabled={!canPerformBoolean}
-                className="p-1.5 rounded-lg bg-[#202327] hover:bg-[#292C30] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[#F5F5F5]"
+                className="foundry-control p-1.5 rounded-lg bg-[#292C30] hover:bg-[#35383C] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[#E8EAED]"
                 title="Exclude (Remove overlap)"
               >
                 <Split size={13} />

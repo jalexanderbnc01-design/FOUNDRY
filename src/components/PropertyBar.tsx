@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BoardElement, Viewport, LineStyle, HtmlCardState } from "../types";
-import { worldToScreen } from "../utils/canvasMath";
-import { THEME } from "../theme";
+import { worldToScreen, computeSelectionBounds } from "../utils/canvasMath";
+import { THEME, FOUNDRY_Z_LAYERS } from "../theme";
+import { getFloatingPanelObstacles, getInterfaceInsets, getWorkspaceRect, placeContextualControls, CONTEXTUAL_GAP } from "../utils/layout";
 import {
   Copy,
   Trash2,
@@ -29,6 +30,8 @@ import {
 
 interface PropertyBarProps {
   selectedElements: BoardElement[];
+  /** All canvas elements, used only to avoid covering neighboring controls. */
+  elements?: BoardElement[];
   viewport: Viewport;
   onUpdate: (id: string, partial: Partial<BoardElement>) => void;
   onBatchUpdate: (updated: BoardElement[]) => void;
@@ -75,6 +78,7 @@ const STROKE_COLORS = [
 
 export const PropertyBar: React.FC<PropertyBarProps> = ({
   selectedElements,
+  elements,
   viewport,
   onUpdate,
   onBatchUpdate,
@@ -91,11 +95,90 @@ export const PropertyBar: React.FC<PropertyBarProps> = ({
   onTogglePropertiesPanel,
   isDarkMode = false,
 }) => {
+  // Hooks must run unconditionally (before any early return).
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barSize, setBarSize] = useState({ width: 460, height: 40 });
+  const [, setLayoutRevision] = useState(0);
+  useEffect(() => {
+    const update = () => setLayoutRevision((revision) => revision + 1);
+    window.addEventListener("foundry:interface-layout-changed", update);
+    return () => window.removeEventListener("foundry:interface-layout-changed", update);
+  }, []);
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && (Math.abs(r.width - barSize.width) > 1 || Math.abs(r.height - barSize.height) > 1)) {
+      setBarSize({ width: r.width, height: r.height });
+    }
+  });
+  useEffect(() => {
+    const relevant = (record: MutationRecord) => {
+      const target = record.target as Element;
+      if (target.id === "ai-selection-toolbar") return true;
+      return Array.from(record.addedNodes).some((node) => node instanceof Element && node.id === "ai-selection-toolbar");
+    };
+    const observer = new MutationObserver((records) => {
+      if (records.some(relevant)) {
+        window.dispatchEvent(new CustomEvent("foundry:interface-layout-changed"));
+      }
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["style"] });
+    return () => observer.disconnect();
+  }, []);
+
   if (selectedElements.length === 0) return null;
 
-  // Position above the first selected element
   const primary = selectedElements[0];
-  const screenPos = worldToScreen(primary.x, primary.y, viewport);
+
+  // UI-STD-001 Phase 6: position relative to the full selection bounds
+  // (not just the first element), flip below when there is no room above,
+  // and clamp inside the workspace (viewport minus interface chrome).
+  const worldBounds = computeSelectionBounds(selectedElements) || {
+    x: primary.x,
+    y: primary.y,
+    width: primary.width,
+    height: primary.height,
+  };
+  const screenTL = worldToScreen(worldBounds.x, worldBounds.y, viewport);
+  const screenBR = worldToScreen(worldBounds.x + worldBounds.width, worldBounds.y + worldBounds.height, viewport);
+  const screenBounds = {
+    x: screenTL.x,
+    y: screenTL.y,
+    width: Math.max(1, screenBR.x - screenTL.x),
+    height: Math.max(1, screenBR.y - screenTL.y),
+  };
+
+  const selectedIdSet = new Set(selectedElements.map((element) => element.id));
+  const obstacleBounds = (elements || [])
+    .filter((element) => !selectedIdSet.has(element.id))
+    .map((element) => {
+      const topLeft = worldToScreen(element.x, element.y, viewport);
+      const bottomRight = worldToScreen(element.x + element.width, element.y + element.height, viewport);
+      return {
+        x: topLeft.x,
+        y: topLeft.y,
+        width: Math.max(1, bottomRight.x - topLeft.x),
+        height: Math.max(1, bottomRight.y - topLeft.y),
+      };
+    });
+  const insets = getInterfaceInsets();
+  const workspace = getWorkspaceRect(insets);
+  const aiToolbarRect = typeof document !== "undefined"
+    ? document.getElementById("ai-selection-toolbar")?.getBoundingClientRect()
+    : null;
+  const contextualObstacles = aiToolbarRect && aiToolbarRect.width > 0 && aiToolbarRect.height > 0
+    ? [{ x: aiToolbarRect.left, y: aiToolbarRect.top, width: aiToolbarRect.width, height: aiToolbarRect.height }]
+    : [];
+  const placement = placeContextualControls(
+    screenBounds,
+    barSize,
+    insets,
+    [...obstacleBounds, ...contextualObstacles, ...getFloatingPanelObstacles(["canvas-property-bar"])],
+    CONTEXTUAL_GAP,
+  );
+  const barX = placement.x;
+  const barY = placement.y;
 
   // Group status
   const isEntireGroup =
@@ -105,10 +188,6 @@ export const PropertyBar: React.FC<PropertyBarProps> = ({
     );
   const hasGroupedElements = selectedElements.some((el) => !!el.groupId);
   const canGroup = selectedElements.length >= 2;
-
-  // Keep bar on screen bounds
-  const barX = Math.max(80, Math.min(window.innerWidth - 450, screenPos.x));
-  const barY = Math.max(60, screenPos.y - 54);
 
   const isHtmlCard = primary.type === "html";
   const isVector = primary.type === "vectorPath";
@@ -171,10 +250,14 @@ export const PropertyBar: React.FC<PropertyBarProps> = ({
   return (
     <div
       id="canvas-property-bar"
-      className="fixed z-[250] flex items-center gap-1.5 px-2.5 py-1.5 backdrop-blur-md rounded-xl border shadow-2xl animate-in fade-in zoom-in-95 duration-100 select-none text-xs"
+      ref={barRef}
+      className="fixed flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 backdrop-blur-md rounded-xl border shadow-2xl animate-in fade-in zoom-in-95 duration-100 select-none text-xs foundry-scroll-area overflow-y-auto"
       style={{
         left: `${barX}px`,
         top: `${barY}px`,
+        maxWidth: `${Math.max(240, workspace.width - 16)}px`,
+        maxHeight: `${Math.max(120, workspace.height - 16)}px`,
+        zIndex: FOUNDRY_Z_LAYERS.contextualTools,
         backgroundColor: THEME.menuPanel,
         borderColor: THEME.borderMain,
         color: THEME.mainText,

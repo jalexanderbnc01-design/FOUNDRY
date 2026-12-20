@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { BoardElement } from "../../types";
 import { BoardRecord, BoardStore } from "./BoardStore";
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 // Slate Edition (Wave 1 transfer from MORPH): application version recorded on
 // every backup so restores can report provenance.
@@ -32,6 +32,54 @@ export interface StorageHealth {
   currentSchemaVersion: number | null;
 }
 
+// UI-STD-001 Phase 8 — durable save/recovery records. These are metadata and
+// snapshots owned by the same SQLite store as boards and elements.
+export interface BoardSaveState {
+  boardId: string;
+  revision: number;
+  updatedAt: number;
+}
+
+export interface SaveOperationReceipt {
+  operationId: string;
+  boardId: string;
+  kind: string;
+  clientToken?: string | null;
+  status: "processing" | "confirmed" | "failed" | "conflict";
+  revision: number;
+  baseRevision?: number | null;
+  error?: string | null;
+  createdAt: number;
+  updatedAt: number;
+  acknowledgedAt?: number | null;
+}
+
+export interface RecoveryDraftRecord {
+  draftId: string;
+  boardId: string;
+  sessionId: string;
+  status: "pending" | "recovered" | "discarded";
+  baseRevision: number;
+  revision: number;
+  elements: BoardElement[];
+  pendingOperations: unknown[];
+  snapshotValid?: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface BoardCheckpointRecord {
+  checkpointId: string;
+  boardId: string;
+  name: string;
+  reason: string;
+  revision: number;
+  elementCount: number;
+  relationshipCount: number;
+  elements: BoardElement[];
+  createdAt: number;
+}
+
 // Stepwise migrations: key N upgrades schema version N -> N+1. Each must be
 // idempotent-safe because it runs inside a transaction with a version bump.
 const SCHEMA_MIGRATIONS: Record<number, (db: DatabaseSync) => void> = {
@@ -49,6 +97,60 @@ const SCHEMA_MIGRATIONS: Record<number, (db: DatabaseSync) => void> = {
         backup_path TEXT NOT NULL,
         included_assets INTEGER NOT NULL DEFAULT 0
       );
+    `);
+  },
+  // v2 -> v3: board-scoped save state, idempotent operation receipts,
+  // durable recovery drafts, and restorable board checkpoints. All data stays
+  // in the existing whiteboard SQLite database; no second save authority.
+  2: (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS board_save_state (
+        board_id TEXT PRIMARY KEY,
+        revision INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS save_operation_receipts (
+        operation_id TEXT PRIMARY KEY,
+        board_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        client_token TEXT,
+        status TEXT NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 0,
+        base_revision INTEGER,
+        error TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        acknowledged_at INTEGER
+      );
+
+      CREATE TABLE IF NOT EXISTS recovery_drafts (
+        draft_id TEXT PRIMARY KEY,
+        board_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        base_revision INTEGER NOT NULL,
+        revision INTEGER NOT NULL,
+        elements_json TEXT NOT NULL,
+        pending_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS board_checkpoints (
+        checkpoint_id TEXT PRIMARY KEY,
+        board_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        element_count INTEGER NOT NULL,
+        relationship_count INTEGER NOT NULL,
+        elements_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_recovery_drafts_board ON recovery_drafts(board_id);
+      CREATE INDEX IF NOT EXISTS idx_checkpoints_board ON board_checkpoints(board_id, created_at);
     `);
   },
 };
@@ -123,6 +225,9 @@ export class SqliteBoardStore implements BoardStore {
 
     // Check schema version
     this.verifyAndApplySchemaVersion();
+    // Receipts left processing by a terminated process are retryable, never
+    // treated as confirmed after a restart.
+    await this.recoverInterruptedOperations();
 
     // Prepare statement caches
     this.stmtGetBoard = this.db.prepare(
@@ -263,6 +368,13 @@ export class SqliteBoardStore implements BoardStore {
   public async deleteBoard(boardId: string): Promise<void> {
     if (!this.stmtDeleteBoard) throw new Error("Store not initialized");
     this.stmtDeleteBoard.run(boardId);
+    // Phase 8: board-scoped recovery/history data must not leak across boards
+    // or remain as orphaned storage after a board is deleted.
+    if (this.db) {
+      for (const table of ["board_save_state", "save_operation_receipts", "recovery_drafts", "board_checkpoints"]) {
+        this.db.prepare(`DELETE FROM ${table} WHERE board_id = ?`).run(boardId);
+      }
+    }
   }
 
   public async getElements(boardId: string): Promise<BoardElement[]> {
@@ -722,6 +834,323 @@ export class SqliteBoardStore implements BoardStore {
         .finally(() => this.scheduleAutomaticBackups());
     }, delay);
     this.backupTimer.unref?.();
+  }
+
+  // ------------------------------------------------------------------
+  // UI-STD-001 Phase 8 — save state, recovery drafts and checkpoints.
+  // All methods use this store's existing SQLite connection. Board content
+  // remains canonical in `elements`; snapshots are only version/recovery data.
+  // ------------------------------------------------------------------
+  private requireDb(): DatabaseSync {
+    if (!this.db) throw new Error("Store not initialized");
+    return this.db;
+  }
+
+  public async getBoardSaveState(boardId: string): Promise<BoardSaveState> {
+    const db = this.requireDb();
+    const row = db.prepare("SELECT revision, updated_at FROM board_save_state WHERE board_id = ?").get(boardId) as any;
+    return {
+      boardId,
+      revision: Number(row?.revision || 0),
+      updatedAt: Number(row?.updated_at || 0),
+    };
+  }
+
+  /** Called inside the server's per-board write lock. */
+  public async advanceBoardRevision(boardId: string): Promise<number> {
+    const db = this.requireDb();
+    const current = await this.getBoardSaveState(boardId);
+    const revision = current.revision + 1;
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO board_save_state (board_id, revision, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(board_id) DO UPDATE SET revision = excluded.revision, updated_at = excluded.updated_at
+    `).run(boardId, revision, now);
+    return revision;
+  }
+
+  public async beginSaveOperation(input: {
+    operationId: string;
+    boardId: string;
+    kind: string;
+    clientToken?: string | null;
+    baseRevision?: number | null;
+  }): Promise<{ disposition: "created" | "confirmed" | "processing" | "conflict"; receipt: SaveOperationReceipt | null }> {
+    const db = this.requireDb();
+    const row = db.prepare("SELECT * FROM save_operation_receipts WHERE operation_id = ?").get(input.operationId) as any;
+    const mapReceipt = (r: any): SaveOperationReceipt => ({
+      operationId: r.operation_id,
+      boardId: r.board_id,
+      kind: r.kind,
+      clientToken: r.client_token,
+      status: r.status,
+      revision: Number(r.revision || 0),
+      baseRevision: r.base_revision === null || r.base_revision === undefined ? null : Number(r.base_revision),
+      error: r.error || null,
+      createdAt: Number(r.created_at),
+      updatedAt: Number(r.updated_at),
+      acknowledgedAt: r.acknowledged_at ? Number(r.acknowledged_at) : null,
+    });
+    if (row) {
+      const receipt = mapReceipt(row);
+      if (receipt.boardId !== input.boardId) return { disposition: "conflict", receipt };
+      if (receipt.status === "confirmed") return { disposition: "confirmed", receipt };
+      if (receipt.status === "processing") return { disposition: "processing", receipt };
+      const now = Date.now();
+      db.prepare(`
+        UPDATE save_operation_receipts
+        SET status = 'processing', kind = ?, client_token = ?, base_revision = ?, error = NULL,
+            revision = 0, updated_at = ?, acknowledged_at = NULL
+        WHERE operation_id = ?
+      `).run(input.kind, input.clientToken || null, input.baseRevision ?? null, now, input.operationId);
+      return { disposition: "created", receipt: { ...receipt, status: "processing", error: null } };
+    }
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO save_operation_receipts
+      (operation_id, board_id, kind, client_token, status, revision, base_revision, error, created_at, updated_at, acknowledged_at)
+      VALUES (?, ?, ?, ?, 'processing', 0, ?, NULL, ?, ?, NULL)
+    `).run(input.operationId, input.boardId, input.kind, input.clientToken || null, input.baseRevision ?? null, now, now);
+    return { disposition: "created", receipt: null };
+  }
+
+  public async completeSaveOperation(
+    operationId: string,
+    status: "confirmed" | "failed" | "conflict",
+    revision: number,
+    error?: string | null,
+  ): Promise<void> {
+    const db = this.requireDb();
+    const now = Date.now();
+    db.prepare(`
+      UPDATE save_operation_receipts
+      SET status = ?, revision = ?, error = ?, updated_at = ?,
+          acknowledged_at = CASE WHEN ? = 'confirmed' THEN ? ELSE acknowledged_at END
+      WHERE operation_id = ?
+    `).run(status, revision, error || null, now, status, status === "confirmed" ? now : null, operationId);
+  }
+
+  public async getSaveOperation(operationId: string): Promise<SaveOperationReceipt | null> {
+    const row = this.requireDb().prepare("SELECT * FROM save_operation_receipts WHERE operation_id = ?").get(operationId) as any;
+    if (!row) return null;
+    return {
+      operationId: row.operation_id,
+      boardId: row.board_id,
+      kind: row.kind,
+      clientToken: row.client_token,
+      status: row.status,
+      revision: Number(row.revision || 0),
+      baseRevision: row.base_revision === null || row.base_revision === undefined ? null : Number(row.base_revision),
+      error: row.error || null,
+      createdAt: Number(row.created_at),
+      updatedAt: Number(row.updated_at),
+      acknowledgedAt: row.acknowledged_at ? Number(row.acknowledged_at) : null,
+    };
+  }
+
+  public async getSaveOperationStats(boardId: string): Promise<{
+    pendingOperations: number;
+    failedOperations: number;
+    lastAcknowledgment: number | null;
+    lastSaveError: string | null;
+  }> {
+    const rows = this.requireDb().prepare(`
+      SELECT status, error, acknowledged_at, updated_at FROM save_operation_receipts WHERE board_id = ?
+    `).all(boardId) as any[];
+    const pendingOperations = rows.filter((row) => row.status !== "confirmed").length;
+    const failedOperations = rows.filter((row) => row.status === "failed" || row.status === "conflict").length;
+    const acknowledged = rows.filter((row) => row.acknowledged_at).map((row) => Number(row.acknowledged_at));
+    const errors = rows.filter((row) => row.error).sort((a, b) => Number(b.updated_at) - Number(a.updated_at));
+    return {
+      pendingOperations,
+      failedOperations,
+      lastAcknowledgment: acknowledged.length ? Math.max(...acknowledged) : null,
+      lastSaveError: errors.length ? String(errors[0].error) : null,
+    };
+  }
+
+  /** A processing receipt left by a terminated process is retryable, never confirmed. */
+  public async recoverInterruptedOperations(): Promise<number> {
+    const result = this.requireDb().prepare("UPDATE save_operation_receipts SET status = 'failed', error = 'Interrupted before acknowledgment', updated_at = ? WHERE status = 'processing'").run(Date.now());
+    return Number(result.changes || 0);
+  }
+
+  public async createCheckpoint(input: {
+    boardId: string;
+    name: string;
+    reason: string;
+    revision: number;
+    elements: BoardElement[];
+    retention?: number;
+  }): Promise<BoardCheckpointRecord> {
+    const db = this.requireDb();
+    const now = Date.now();
+    const checkpoint: BoardCheckpointRecord = {
+      checkpointId: `cp_${now}_${crypto.randomBytes(5).toString("hex")}`,
+      boardId: input.boardId,
+      name: input.name.trim() || `Checkpoint ${new Date(now).toLocaleString()}`,
+      reason: input.reason || "manual",
+      revision: input.revision,
+      elementCount: input.elements.length,
+      relationshipCount: input.elements.filter((el) => el.type === "connector" && (el.startBinding || el.endBinding)).length,
+      elements: input.elements.map((el) => structuredClone(el)),
+      createdAt: now,
+    };
+    db.prepare(`
+      INSERT INTO board_checkpoints
+      (checkpoint_id, board_id, name, reason, revision, element_count, relationship_count, elements_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      checkpoint.checkpointId, checkpoint.boardId, checkpoint.name, checkpoint.reason,
+      checkpoint.revision, checkpoint.elementCount, checkpoint.relationshipCount,
+      JSON.stringify(checkpoint.elements), checkpoint.createdAt,
+    );
+    await this.pruneCheckpoints(input.boardId, input.retention || 20);
+    return checkpoint;
+  }
+
+  public async listCheckpoints(boardId: string, limit = 50): Promise<BoardCheckpointRecord[]> {
+    const rows = this.requireDb().prepare(`
+      SELECT checkpoint_id, board_id, name, reason, revision, element_count, relationship_count, created_at
+      FROM board_checkpoints WHERE board_id = ? ORDER BY created_at DESC LIMIT ?
+    `).all(boardId, limit) as any[];
+    return rows.map((row) => ({
+      checkpointId: row.checkpoint_id,
+      boardId: row.board_id,
+      name: row.name,
+      reason: row.reason,
+      revision: Number(row.revision),
+      elementCount: Number(row.element_count),
+      relationshipCount: Number(row.relationship_count),
+      elements: [],
+      createdAt: Number(row.created_at),
+    }));
+  }
+
+  public async getCheckpoint(checkpointId: string): Promise<BoardCheckpointRecord | null> {
+    const row = this.requireDb().prepare("SELECT * FROM board_checkpoints WHERE checkpoint_id = ?").get(checkpointId) as any;
+    if (!row) return null;
+    let elements: BoardElement[] = [];
+    try { elements = JSON.parse(row.elements_json); } catch {
+      const error = new Error("CHECKPOINT_CORRUPT") as Error & { code: string };
+      error.code = "CHECKPOINT_CORRUPT";
+      throw error;
+    }
+    return {
+      checkpointId: row.checkpoint_id,
+      boardId: row.board_id,
+      name: row.name,
+      reason: row.reason,
+      revision: Number(row.revision),
+      elementCount: Number(row.element_count),
+      relationshipCount: Number(row.relationship_count),
+      elements,
+      createdAt: Number(row.created_at),
+    };
+  }
+
+  public async pruneCheckpoints(boardId: string, retention = 20): Promise<void> {
+    const keep = Math.max(1, Math.min(100, Math.floor(retention)));
+    const rows = this.requireDb().prepare(`
+      SELECT checkpoint_id FROM board_checkpoints WHERE board_id = ? ORDER BY created_at DESC
+    `).all(boardId) as any[];
+    if (rows.length <= keep) return;
+    const remove = rows.slice(keep).map((row) => row.checkpoint_id);
+    const stmt = this.requireDb().prepare("DELETE FROM board_checkpoints WHERE checkpoint_id = ?");
+    remove.forEach((id) => stmt.run(id));
+  }
+
+  public async saveRecoveryDraft(input: {
+    draftId?: string;
+    boardId: string;
+    sessionId: string;
+    baseRevision: number;
+    revision: number;
+    elements: BoardElement[];
+    pendingOperations: unknown[];
+  }): Promise<RecoveryDraftRecord> {
+    const db = this.requireDb();
+    if (input.draftId) {
+      const owner = db.prepare("SELECT board_id FROM recovery_drafts WHERE draft_id = ?").get(input.draftId) as any;
+      if (owner && owner.board_id !== input.boardId) {
+        const error = new Error("RECOVERY_DRAFT_BOARD_MISMATCH") as Error & { code: string };
+        error.code = "RECOVERY_DRAFT_BOARD_MISMATCH";
+        throw error;
+      }
+    }
+    const now = Date.now();
+    const existing = input.draftId
+      ? db.prepare("SELECT draft_id, created_at FROM recovery_drafts WHERE draft_id = ? AND board_id = ?").get(input.draftId, input.boardId) as any
+      : null;
+    const draft: RecoveryDraftRecord = {
+      draftId: existing?.draft_id || `draft_${now}_${crypto.randomBytes(5).toString("hex")}`,
+      boardId: input.boardId,
+      sessionId: input.sessionId,
+      status: "pending",
+      baseRevision: input.baseRevision,
+      revision: input.revision,
+      elements: input.elements.map((el) => structuredClone(el)),
+      pendingOperations: input.pendingOperations,
+      createdAt: existing ? Number(existing.created_at) : now,
+      updatedAt: now,
+    };
+    db.prepare(`
+      INSERT INTO recovery_drafts
+      (draft_id, board_id, session_id, status, base_revision, revision, elements_json, pending_json, created_at, updated_at)
+      VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(draft_id) DO UPDATE SET
+        session_id = excluded.session_id, status = 'pending', base_revision = excluded.base_revision,
+        revision = excluded.revision, elements_json = excluded.elements_json,
+        pending_json = excluded.pending_json, updated_at = excluded.updated_at
+    `).run(
+      draft.draftId, draft.boardId, draft.sessionId, draft.baseRevision, draft.revision,
+      JSON.stringify(draft.elements), JSON.stringify(draft.pendingOperations), draft.createdAt, draft.updatedAt,
+    );
+    return draft;
+  }
+
+  private mapRecoveryDraft(row: any): RecoveryDraftRecord {
+    let elements: BoardElement[] = [];
+    let pendingOperations: unknown[] = [];
+    let snapshotValid = true;
+    try { elements = JSON.parse(row.elements_json); } catch { snapshotValid = false; }
+    try { pendingOperations = JSON.parse(row.pending_json); } catch { /* pending metadata is not needed for a full-snapshot recovery */ }
+    return {
+      draftId: row.draft_id,
+      boardId: row.board_id,
+      sessionId: row.session_id,
+      status: row.status,
+      baseRevision: Number(row.base_revision),
+      revision: Number(row.revision),
+      elements,
+      pendingOperations,
+      snapshotValid,
+      createdAt: Number(row.created_at),
+      updatedAt: Number(row.updated_at),
+    };
+  }
+
+  public async getRecoveryDraft(draftId: string): Promise<RecoveryDraftRecord | null> {
+    const row = this.requireDb().prepare("SELECT * FROM recovery_drafts WHERE draft_id = ?").get(draftId) as any;
+    return row ? this.mapRecoveryDraft(row) : null;
+  }
+
+  public async listRecoveryDrafts(boardId?: string, sessionId?: string): Promise<RecoveryDraftRecord[]> {
+    const clauses: string[] = [];
+    const params: string[] = [];
+    if (boardId) { clauses.push("board_id = ?"); params.push(boardId); }
+    if (sessionId) { clauses.push("session_id = ?"); params.push(sessionId); }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const rows = this.requireDb().prepare(`SELECT * FROM recovery_drafts ${where} ORDER BY updated_at DESC LIMIT 100`).all(...params) as any[];
+    return rows.map((row) => this.mapRecoveryDraft(row));
+  }
+
+  public async setRecoveryDraftStatus(draftId: string, status: "pending" | "recovered" | "discarded"): Promise<void> {
+    this.requireDb().prepare("UPDATE recovery_drafts SET status = ?, updated_at = ? WHERE draft_id = ?").run(status, Date.now(), draftId);
+  }
+
+  public async deleteRecoveryDraft(draftId: string): Promise<void> {
+    this.requireDb().prepare("DELETE FROM recovery_drafts WHERE draft_id = ?").run(draftId);
   }
 
   public async close(): Promise<void> {

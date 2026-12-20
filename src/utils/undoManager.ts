@@ -195,24 +195,26 @@ export function reconcileUpdateWithConflict(
   }
 
   const conflictingFields: string[] = [];
-  const safeFieldsToRevert: (keyof BoardElement)[] = [];
+  const safeFieldsToApply: (keyof BoardElement)[] = [];
 
   changedKeys.forEach((key) => {
     const curVal = (current as any)[key];
+    const beforeVal = (before as any)[key];
     const afterVal = (after as any)[key];
+    const currentMatchesBefore = JSON.stringify(curVal) === JSON.stringify(beforeVal);
+    const currentMatchesAfter = JSON.stringify(curVal) === JSON.stringify(afterVal);
 
-    // If current value equals after value, User B did NOT modify this field!
-    // It is safe to revert to before value.
-    if (JSON.stringify(curVal) === JSON.stringify(afterVal)) {
-      safeFieldsToRevert.push(key);
+    // Standard three-way merge: if nobody changed the field since `before`,
+    // apply `after`; if it already equals `after`, it is also safe. Only a
+    // third concurrent value is a conflict and must be preserved.
+    if (currentMatchesBefore || currentMatchesAfter) {
+      safeFieldsToApply.push(key);
     } else {
-      // User B modified this field after User A. Conflict detected!
       conflictingFields.push(String(key));
     }
   });
 
-  // Case 2: All modified fields were also modified by someone else -> Full conflict
-  if (safeFieldsToRevert.length === 0) {
+  if (safeFieldsToApply.length === 0) {
     return {
       hasConflict: true,
       canApplyPartial: false,
@@ -221,14 +223,13 @@ export function reconcileUpdateWithConflict(
     };
   }
 
-  // Case 3: Some or all fields are safe to revert
   const reconciledElement: BoardElement = { ...current };
-  safeFieldsToRevert.forEach((key) => {
-    const bVal = (before as any)[key];
-    if (bVal === undefined) {
+  safeFieldsToApply.forEach((key) => {
+    const afterVal = (after as any)[key];
+    if (afterVal === undefined) {
       delete (reconciledElement as any)[key];
     } else {
-      (reconciledElement as any)[key] = JSON.parse(JSON.stringify(bVal));
+      (reconciledElement as any)[key] = JSON.parse(JSON.stringify(afterVal));
     }
   });
 
@@ -238,7 +239,7 @@ export function reconcileUpdateWithConflict(
     conflictingFields,
     reason:
       conflictingFields.length > 0
-        ? `Reverted non-conflicting fields, preserved newer collaborator edits on (${conflictingFields.join(", ")})`
+        ? `Applied non-conflicting fields, preserved newer collaborator edits on (${conflictingFields.join(", ")})`
         : undefined,
     reconciledElement,
   };

@@ -53,6 +53,7 @@ import {
   Edit2,
   CheckCircle2,
   X,
+  BookOpen,
 } from "lucide-react";
 
 export interface HeaderProps {
@@ -82,8 +83,6 @@ export interface HeaderProps {
   onResetBoard: () => void;
   onOpenShortcuts: () => void;
   onOpenTemplates: () => void;
-  isTilted3D?: boolean;
-  onToggleTilt3D?: () => void;
   viewMode?: ViewMode;
   onSelectViewMode?: (mode: ViewMode) => void;
   onOpenHistory?: () => void;
@@ -91,6 +90,8 @@ export interface HeaderProps {
   unresolvedCommentsCount?: number;
   onOpenAiAssistant?: () => void;
   onOpenHtmlUpload?: () => void;
+  onOpenSlateLibrary?: () => void;
+  onInsertApplicationCard?: (appId: string) => void;
   isDarkMode?: boolean;
   onToggleDarkMode?: () => void;
   onOpenSearch?: () => void;
@@ -101,6 +102,13 @@ export interface HeaderProps {
   showPeerCursors?: boolean;
   onToggleShowPeerCursors?: () => void;
   onOpenSettings?: () => void;
+  // UI-STD-001 Phase 8 — File menu save/recovery commands.
+  onSave?: () => void;
+  onSaveAs?: () => void;
+  onCreateCheckpoint?: () => void;
+  onOpenVersionHistory?: () => void;
+  onOpenRecoveryCenter?: () => void;
+  onOpenSaveSettings?: () => void;
 
   // Rich Menu commands
   selectedElements?: BoardElement[];
@@ -161,8 +169,6 @@ export const Header: React.FC<HeaderProps> = ({
   onResetBoard,
   onOpenShortcuts,
   onOpenTemplates,
-  isTilted3D,
-  onToggleTilt3D,
   viewMode = "flat",
   onSelectViewMode,
   onOpenHistory,
@@ -170,6 +176,8 @@ export const Header: React.FC<HeaderProps> = ({
   unresolvedCommentsCount = 0,
   onOpenAiAssistant,
   onOpenHtmlUpload,
+  onOpenSlateLibrary,
+  onInsertApplicationCard,
   isDarkMode = false,
   onToggleDarkMode,
   onOpenSearch,
@@ -180,6 +188,12 @@ export const Header: React.FC<HeaderProps> = ({
   showPeerCursors = true,
   onToggleShowPeerCursors,
   onOpenSettings,
+  onSave,
+  onSaveAs,
+  onCreateCheckpoint,
+  onOpenVersionHistory,
+  onOpenRecoveryCenter,
+  onOpenSaveSettings,
 
   selectedElements = [],
   onSelectAll,
@@ -286,8 +300,8 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const menuButtonClass = (menuName: string) => `
-    px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer select-none
-    ${activeMenu === menuName ? "bg-[#202327] text-[#F5F5F5]" : "text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#202327]"}
+    px-2 py-1 xl:px-2.5 text-xs font-medium rounded-md transition-colors cursor-pointer select-none
+    ${activeMenu === menuName ? "bg-[#292C30] text-[#E8EAED]" : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"}
   `;
 
   const dropdownContainerClass = `
@@ -296,16 +310,16 @@ export const Header: React.FC<HeaderProps> = ({
 
   const menuItemClass = `
     w-full px-3 py-1.5 flex items-center justify-between text-xs text-left cursor-pointer transition-colors
-    text-[#F5F5F5] hover:bg-[#202327]
+    text-[#E8EAED] hover:bg-[#292C30]
   `;
 
-  const kbdClass = "font-mono text-[10px] px-1.5 py-0.5 rounded bg-black/20 text-[#8B929C] ml-4";
+  const kbdClass = "font-mono text-[10px] px-1.5 py-0.5 rounded bg-black/20 text-[#9CA3AF] ml-4";
 
   return (
     <>
       <header
         id="canvas-main-header"
-        className="fixed top-0 left-0 right-0 z-[180] h-12 px-3 border-b flex items-center justify-between select-none transition-colors duration-150"
+        className="foundry-header fixed top-0 left-0 right-0 z-[180] h-12 px-3 border-b flex items-center justify-between select-none transition-colors duration-150"
         style={{
           backgroundColor: THEME.mainBar,
           borderColor: THEME.borderMain,
@@ -324,7 +338,7 @@ export const Header: React.FC<HeaderProps> = ({
             title="Open Foundry Workspace Menu"
           >
             <Logo className="w-5 h-5 transition-transform group-hover:scale-105" showText={false} />
-            <span className="font-bold text-xs tracking-wide uppercase hidden sm:inline" style={{ color: THEME.mainText }}>
+            <span className="font-bold text-xs tracking-wide uppercase hidden xl:inline" style={{ color: THEME.mainText }}>
               Foundry
             </span>
           </button>
@@ -338,7 +352,7 @@ export const Header: React.FC<HeaderProps> = ({
                 setIsBoardMenuOpen(!isBoardMenuOpen);
                 setActiveMenu(null);
               }}
-              className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer max-w-[160px] sm:max-w-[220px] md:max-w-[280px]"
+              className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer max-w-[160px] sm:max-w-[220px] md:max-w-[160px] 2xl:max-w-[280px]"
               style={{
                 backgroundColor: isBoardMenuOpen ? THEME.menuHover : "transparent",
                 color: THEME.mainText,
@@ -353,7 +367,7 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <span className="truncate">{boardTitle}</span>
               {isFavorite && <Star size={11} className="fill-[#B58C5B] text-[#B58C5B] shrink-0" />}
-              <ChevronDown size={13} className="text-[#8B929C] shrink-0" />
+              <ChevronDown size={13} className="text-[#9CA3AF] shrink-0" />
             </button>
 
             {/* Board Name Actions Dropdown */}
@@ -380,7 +394,7 @@ export const Header: React.FC<HeaderProps> = ({
                           if (e.key === "Enter") setIsEditingTitle(false);
                         }}
                         autoFocus
-                        className="w-full bg-black/30 border border-[#292C30] px-2 py-1 rounded text-xs text-[#F5F5F5] outline-hidden"
+                        className="w-full bg-black/30 border border-[#35383C] px-2 py-1 rounded text-xs text-[#E8EAED] outline-hidden"
                       />
                       <button
                         onClick={() => setIsEditingTitle(false)}
@@ -391,10 +405,10 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
                   ) : (
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold truncate text-[#F5F5F5]">{boardTitle}</span>
+                      <span className="font-semibold truncate text-[#E8EAED]">{boardTitle}</span>
                       <button
                         onClick={() => setIsEditingTitle(true)}
-                        className="p-1 rounded hover:bg-[#202327] text-[#8B929C] hover:text-[#F5F5F5] cursor-pointer"
+                        className="p-1 rounded hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] cursor-pointer"
                         title="Rename"
                       >
                         <Edit2 size={12} />
@@ -437,7 +451,7 @@ export const Header: React.FC<HeaderProps> = ({
                     className={menuItemClass}
                   >
                     <span>{isFavorite ? "Remove from Favorites" : "Add to Favorites"}</span>
-                    <Star size={13} className={isFavorite ? "fill-[#B58C5B] text-[#B58C5B]" : "text-[#8B929C]"} />
+                    <Star size={13} className={isFavorite ? "fill-[#B58C5B] text-[#B58C5B]" : "text-[#9CA3AF]"} />
                   </button>
                 </div>
 
@@ -453,7 +467,7 @@ export const Header: React.FC<HeaderProps> = ({
                       className={menuItemClass}
                     >
                       <div className="flex items-center gap-2">
-                        <History size={13} className="text-[#8B929C]" />
+                        <History size={13} className="text-[#9CA3AF]" />
                         <span>Board History</span>
                       </div>
                     </button>
@@ -486,7 +500,7 @@ export const Header: React.FC<HeaderProps> = ({
                     className={menuItemClass}
                   >
                     <div className="flex items-center gap-2">
-                      <FileDown size={13} className="text-[#8B929C]" />
+                      <FileDown size={13} className="text-[#9CA3AF]" />
                       <span>Quick Export PNG</span>
                     </div>
                   </button>
@@ -500,7 +514,7 @@ export const Header: React.FC<HeaderProps> = ({
                       className={menuItemClass}
                     >
                       <div className="flex items-center gap-2">
-                        <FileDown size={13} className="text-[#8B929C]" />
+                        <FileDown size={13} className="text-[#9CA3AF]" />
                         <span>Export SVG Vector</span>
                       </div>
                     </button>
@@ -514,13 +528,22 @@ export const Header: React.FC<HeaderProps> = ({
                     className={menuItemClass}
                   >
                     <div className="flex items-center gap-2">
-                      <FileDown size={13} className="text-[#8B929C]" />
+                      <FileDown size={13} className="text-[#9CA3AF]" />
                       <span>Export Board File (JSON)</span>
                     </div>
                   </button>
                 </div>
 
                 <div className="my-1 border-t" style={{ borderColor: THEME.borderMain }} />
+
+                <div className="py-1">
+                  {onSave && <button onClick={() => { closeAllMenus(); onSave(); }} className={menuItemClass}><span>Save</span></button>}
+                  {onSaveAs && <button onClick={() => { closeAllMenus(); onSaveAs(); }} className={menuItemClass}><span>Save As...</span></button>}
+                  {onCreateCheckpoint && <button onClick={() => { closeAllMenus(); onCreateCheckpoint(); }} className={menuItemClass}><span>Create Checkpoint</span></button>}
+                  {onOpenVersionHistory && <button onClick={() => { closeAllMenus(); onOpenVersionHistory(); }} className={menuItemClass}><span>Version History</span></button>}
+                  {onOpenRecoveryCenter && <button onClick={() => { closeAllMenus(); onOpenRecoveryCenter(); }} className={menuItemClass}><span>Recovery Center</span></button>}
+                  {onOpenSaveSettings && <button onClick={() => { closeAllMenus(); onOpenSaveSettings(); }} className={menuItemClass}><span>Save & Recovery Settings</span></button>}
+                </div>
 
                 <div className="py-1">
                   <button
@@ -540,10 +563,10 @@ export const Header: React.FC<HeaderProps> = ({
                 {boardsList && boardsList.length > 0 && (
                   <>
                     <div className="my-1 border-t" style={{ borderColor: THEME.borderMain }} />
-                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8B929C]">
+                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF]">
                       Switch Board
                     </div>
-                    <div className="py-1 max-h-40 overflow-y-auto">
+                    <div className="py-1 max-h-40 foundry-scroll-area overflow-y-auto">
                       {boardsList.map((b) => {
                         const isCurrent = boardId ? b.id === boardId : b.title === boardTitle;
                         return (
@@ -553,7 +576,7 @@ export const Header: React.FC<HeaderProps> = ({
                               closeAllMenus();
                               if (onSelectBoard) onSelectBoard(b.id);
                             }}
-                            className={`${menuItemClass} ${isCurrent ? "font-semibold text-white bg-[#202327]" : ""}`}
+                            className={`${menuItemClass} ${isCurrent ? "font-semibold text-white bg-[#292C30]" : ""}`}
                           >
                             <span className="truncate">{b.title}</span>
                             {isCurrent && <Check size={12} className="text-[#3b82f6] shrink-0" />}
@@ -627,10 +650,42 @@ export const Header: React.FC<HeaderProps> = ({
                     <span>Duplicate Board</span>
                   </button>
 
+                  {/* UI-STD-001 Phase 8 — save and recovery commands. */}
+                  {onSave && (
+                    <button onClick={() => { closeAllMenus(); onSave(); }} className={menuItemClass}>
+                      <span>Save</span><kbd className={kbdClass}>⌘S</kbd>
+                    </button>
+                  )}
+                  {onSaveAs && (
+                    <button onClick={() => { closeAllMenus(); onSaveAs(); }} className={menuItemClass}>
+                      <span>Save As...</span>
+                    </button>
+                  )}
+                  {onCreateCheckpoint && (
+                    <button onClick={() => { closeAllMenus(); onCreateCheckpoint(); }} className={menuItemClass}>
+                      <span>Create Checkpoint</span>
+                    </button>
+                  )}
+                  {onOpenVersionHistory && (
+                    <button onClick={() => { closeAllMenus(); onOpenVersionHistory(); }} className={menuItemClass}>
+                      <span>Version History</span>
+                    </button>
+                  )}
+                  {onOpenRecoveryCenter && (
+                    <button onClick={() => { closeAllMenus(); onOpenRecoveryCenter(); }} className={menuItemClass}>
+                      <span>Recovery Center</span>
+                    </button>
+                  )}
+                  {onOpenSaveSettings && (
+                    <button onClick={() => { closeAllMenus(); onOpenSaveSettings(); }} className={menuItemClass}>
+                      <span>Save & Recovery Settings</span>
+                    </button>
+                  )}
+
                   <div className="my-1 border-t" style={{ borderColor: THEME.borderMain }} />
 
                   {/* Imports */}
-                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8B929C]">Import</div>
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF]">Import</div>
                   {onOpenHtmlUpload && (
                     <button
                       onClick={() => {
@@ -655,7 +710,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <div className="my-1 border-t" style={{ borderColor: THEME.borderMain }} />
 
                   {/* Exports */}
-                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8B929C]">Export</div>
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF]">Export</div>
                   {onOpenExportModal && (
                     <button
                       onClick={() => {
@@ -821,7 +876,7 @@ export const Header: React.FC<HeaderProps> = ({
                   className={dropdownContainerClass}
                   style={{ backgroundColor: THEME.menuPanel, borderColor: THEME.borderMain, width: 230 }}
                 >
-                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8B929C]">Canvas Mode</div>
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF]">Canvas Mode</div>
                   <button
                     onClick={() => {
                       if (onSelectViewMode) onSelectViewMode("flat");
@@ -832,19 +887,6 @@ export const Header: React.FC<HeaderProps> = ({
                     <div className="flex items-center gap-2">
                       <span className="w-3 text-xs">{viewMode === "flat" ? "✓" : ""}</span>
                       <span>Flat (2D Canvas)</span>
-                    </div>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      if (onSelectViewMode) onSelectViewMode("soft-3d");
-                      closeAllMenus();
-                    }}
-                    className={menuItemClass}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="w-3 text-xs">{viewMode === "soft-3d" || viewMode === "deep-3d" ? "✓" : ""}</span>
-                      <span>Perspective (3D)</span>
                     </div>
                   </button>
 
@@ -1042,7 +1084,7 @@ export const Header: React.FC<HeaderProps> = ({
 
                   <div className="my-1 border-t" style={{ borderColor: THEME.borderMain }} />
 
-                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8B929C]">Shapes</div>
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF]">Shapes</div>
                   <button
                     onClick={() => {
                       if (onInsertTool) onInsertTool("shape", "rectangle");
@@ -1172,6 +1214,66 @@ export const Header: React.FC<HeaderProps> = ({
                       </div>
                     </button>
                   )}
+
+                  {onInsertApplicationCard && (
+                    <button
+                      onClick={() => {
+                        closeAllMenus();
+                        onInsertApplicationCard("essay-to-slides");
+                      }}
+                      className={menuItemClass}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Layers size={13} style={{ color: "#67e8f9" }} />
+                        <span>Essay to Slides</span>
+                      </div>
+                    </button>
+                  )}
+
+                  {onInsertApplicationCard && (
+                    <button
+                      onClick={() => {
+                        closeAllMenus();
+                        onInsertApplicationCard("finals-study-guide");
+                      }}
+                      className={menuItemClass}
+                    >
+                      <div className="flex items-center gap-2">
+                        <BookOpen size={13} style={{ color: "#9ecbff" }} />
+                        <span>Finals Study Guide</span>
+                      </div>
+                    </button>
+                  )}
+
+                  {onInsertApplicationCard && (
+                    <button
+                      onClick={() => {
+                        closeAllMenus();
+                        onInsertApplicationCard("digital-flashcards");
+                      }}
+                      className={menuItemClass}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Layers size={13} style={{ color: "#a7f3d0" }} />
+                        <span>Digital Flashcards</span>
+                      </div>
+                    </button>
+                  )}
+
+                  {onOpenSlateLibrary && (
+                    <button
+                      onClick={() => {
+                        closeAllMenus();
+                        onOpenSlateLibrary();
+                      }}
+                      className={menuItemClass}
+                    >
+                      <div className="flex items-center gap-2">
+                        <BookOpen size={13} style={{ color: "#9ecbff" }} />
+                        <span>Slate Notes Library</span>
+                      </div>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1241,14 +1343,14 @@ export const Header: React.FC<HeaderProps> = ({
                   <div className="my-1 border-t" style={{ borderColor: THEME.borderMain }} />
 
                   {/* Alignment */}
-                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8B929C]">Align</div>
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF]">Align</div>
                   <div className="grid grid-cols-3 gap-1 px-3 py-1">
                     <button
                       onClick={() => {
                         if (onAlign) onAlign("left");
                         closeAllMenus();
                       }}
-                      className="p-1 rounded text-center hover:bg-[#202327] text-[11px]"
+                      className="p-1 rounded text-center hover:bg-[#292C30] text-[11px]"
                     >
                       Left
                     </button>
@@ -1257,7 +1359,7 @@ export const Header: React.FC<HeaderProps> = ({
                         if (onAlign) onAlign("center");
                         closeAllMenus();
                       }}
-                      className="p-1 rounded text-center hover:bg-[#202327] text-[11px]"
+                      className="p-1 rounded text-center hover:bg-[#292C30] text-[11px]"
                     >
                       Center
                     </button>
@@ -1266,7 +1368,7 @@ export const Header: React.FC<HeaderProps> = ({
                         if (onAlign) onAlign("right");
                         closeAllMenus();
                       }}
-                      className="p-1 rounded text-center hover:bg-[#202327] text-[11px]"
+                      className="p-1 rounded text-center hover:bg-[#292C30] text-[11px]"
                     >
                       Right
                     </button>
@@ -1275,7 +1377,7 @@ export const Header: React.FC<HeaderProps> = ({
                         if (onAlign) onAlign("top");
                         closeAllMenus();
                       }}
-                      className="p-1 rounded text-center hover:bg-[#202327] text-[11px]"
+                      className="p-1 rounded text-center hover:bg-[#292C30] text-[11px]"
                     >
                       Top
                     </button>
@@ -1284,7 +1386,7 @@ export const Header: React.FC<HeaderProps> = ({
                         if (onAlign) onAlign("middle");
                         closeAllMenus();
                       }}
-                      className="p-1 rounded text-center hover:bg-[#202327] text-[11px]"
+                      className="p-1 rounded text-center hover:bg-[#292C30] text-[11px]"
                     >
                       Middle
                     </button>
@@ -1293,7 +1395,7 @@ export const Header: React.FC<HeaderProps> = ({
                         if (onAlign) onAlign("bottom");
                         closeAllMenus();
                       }}
-                      className="p-1 rounded text-center hover:bg-[#202327] text-[11px]"
+                      className="p-1 rounded text-center hover:bg-[#292C30] text-[11px]"
                     >
                       Bottom
                     </button>
@@ -1482,8 +1584,8 @@ export const Header: React.FC<HeaderProps> = ({
 
                   <div className="my-1 border-t" style={{ borderColor: THEME.borderMain }} />
 
-                  <div className="px-3 py-1.5 text-[11px] text-[#8B929C]">
-                    <div className="font-semibold text-[#F5F5F5]">Foundry Workspace</div>
+                  <div className="px-3 py-1.5 text-[11px] text-[#9CA3AF]">
+                    <div className="font-semibold text-[#E8EAED]">Foundry Workspace</div>
                     <div>Version 3.0 (Modular AI-Ready)</div>
                   </div>
                 </div>
@@ -1498,7 +1600,7 @@ export const Header: React.FC<HeaderProps> = ({
           {onOpenSearch && (
             <button
               onClick={onOpenSearch}
-              className="p-1.5 rounded-md transition-colors cursor-pointer text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#202327]"
+              className="p-1.5 rounded-md transition-colors cursor-pointer text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
               title="Search board objects (⌘K)"
             >
               <Search size={15} />
@@ -1532,7 +1634,7 @@ export const Header: React.FC<HeaderProps> = ({
                   backgroundColor: connectionStatus === "connected" ? THEME.selected : THEME.warmHighlight,
                 }}
               />
-              <span className="hidden sm:inline font-medium">{totalUsers} online</span>
+              <span className="hidden xl:inline font-medium">{totalUsers} online</span>
             </button>
 
             {/* Collaborators Popover */}
@@ -1541,13 +1643,13 @@ export const Header: React.FC<HeaderProps> = ({
                 className="absolute top-full right-0 mt-1 w-64 p-2 rounded-xl border shadow-2xl backdrop-blur-md z-50 text-xs animate-in fade-in zoom-in-95"
                 style={{ backgroundColor: THEME.menuPanel, borderColor: THEME.borderMain, color: THEME.mainText }}
               >
-                <div className="pb-1.5 px-1 border-b text-[11px] font-bold uppercase tracking-wider text-[#8B929C]">
+                <div className="pb-1.5 px-1 border-b text-[11px] font-bold uppercase tracking-wider text-[#9CA3AF]">
                   People on Board
                 </div>
 
                 <div className="py-1 space-y-1">
                   {/* Host User */}
-                  <div className="flex items-center justify-between p-1.5 rounded-lg bg-[#202327]">
+                  <div className="flex items-center justify-between p-1.5 rounded-lg bg-[#292C30]">
                     <div className="flex items-center gap-2">
                       <span
                         className="w-5 h-5 rounded-full text-white text-[10px] font-bold flex items-center justify-center"
@@ -1555,14 +1657,14 @@ export const Header: React.FC<HeaderProps> = ({
                       >
                         {currentUser.name.charAt(0)}
                       </span>
-                      <span className="font-semibold text-xs text-[#F5F5F5]">{currentUser.name} (You)</span>
+                      <span className="font-semibold text-xs text-[#E8EAED]">{currentUser.name} (You)</span>
                     </div>
                     <span className="text-[10px] text-[#39E58C] font-semibold uppercase">Host</span>
                   </div>
 
                   {/* Connected Peers */}
                   {usersList.map((user) => (
-                    <div key={user.id} className="flex items-center justify-between p-1.5 rounded-lg hover:bg-[#202327]">
+                    <div key={user.id} className="flex items-center justify-between p-1.5 rounded-lg hover:bg-[#292C30]">
                       <div
                         onClick={() => {
                           onJumpToUser(user.id);
@@ -1577,9 +1679,9 @@ export const Header: React.FC<HeaderProps> = ({
                           {user.name.charAt(0)}
                         </span>
                         <div className="truncate">
-                          <span className="font-medium text-xs block text-[#F5F5F5] truncate">{user.name}</span>
+                          <span className="font-medium text-xs block text-[#E8EAED] truncate">{user.name}</span>
                           {user.activeTool && (
-                            <span className="text-[10px] text-[#8B929C] capitalize block">
+                            <span className="text-[10px] text-[#9CA3AF] capitalize block">
                               Tool: {user.activeTool}
                             </span>
                           )}
@@ -1622,8 +1724,6 @@ export const Header: React.FC<HeaderProps> = ({
                 }}
               >
                 <option value="flat">View: Flat</option>
-                <option value="soft-3d">View: 3D Tilt</option>
-                <option value="deep-3d">View: Deep 3D</option>
                 <option value="presentation">View: Slides</option>
               </select>
             </div>
@@ -1642,7 +1742,7 @@ export const Header: React.FC<HeaderProps> = ({
               title="Comments & Discussion Threads (C)"
             >
               <MessageSquare size={13} style={{ color: THEME.selected }} />
-              <span className="hidden sm:inline font-semibold">Comments</span>
+              <span className="hidden xl:inline font-semibold">Comments</span>
               {unresolvedCommentsCount > 0 && (
                 <span className="px-1.5 py-0.2 min-w-4 text-center rounded-full bg-blue-500 text-white text-[9px] font-bold shadow-2xs">
                   {unresolvedCommentsCount}
@@ -1684,14 +1784,14 @@ export const Header: React.FC<HeaderProps> = ({
             title="Share & Invite"
           >
             <Share2 size={13} />
-            <span className="hidden sm:inline font-bold">SHARE</span>
+            <span className="hidden xl:inline font-bold">SHARE</span>
           </button>
 
           {/* ••• MORE ACTIONS MENU */}
           <div id="more-quick-trigger" className="relative">
             <button
               onClick={() => setIsMoreMenuOpen(!isMoreMenuOpen)}
-              className="p-1.5 rounded-md transition-colors cursor-pointer text-[#8B929C] hover:text-[#F5F5F5] hover:bg-[#202327]"
+              className="p-1.5 rounded-md transition-colors cursor-pointer text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
               title="More settings and tools"
             >
               <MoreHorizontal size={16} />

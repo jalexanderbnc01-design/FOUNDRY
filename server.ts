@@ -4,18 +4,24 @@ import express from "express";
 import http from "http";
 import path from "path";
 import fs from "fs";
+import os from "os";
 import { WebSocketServer, WebSocket } from "ws";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { SqliteBoardStore } from "./src/server/persistence/SqliteBoardStore";
+import { buildFoundryKnowledgeSnapshot } from "./src/server/foundryKnowledgeSnapshot";
 import { exportPortableBoard, importPortableBoard } from "./src/server/persistence/PortableBoardPackage";
+import { validateBoardSnapshot, cloneElementsForIndependentBoard, countBoardRelationships } from "./src/server/persistence/SaveRecoveryUtils";
 import { BoardRecord, BoardStore } from "./src/server/persistence/BoardStore";
 import { reconcileUpdateWithConflict } from "./src/utils/undoManager";
 import { ollamaAdapter, validateOllamaBaseUrl } from "./src/server/ai/OllamaAdapter";
+import { foundryAnalysisService } from "./src/server/ai/FoundryAnalysisService";
 import { aiStore } from "./src/server/ai/AIConversationStore";
 import { sharedDatabase } from "./src/server/database/SharedDatabase";
 import { youtubeService, extractYouTubeVideoId } from "./src/server/youtube/YouTubeService";
 import { teacherSessionController } from "./src/services/TeacherSessionController";
+import { classifyPresentationCaller, requirePresentationPermission } from "./src/server/security/presentationAuthorization";
+import { paletteForTheme } from "../Slate/apps/slate-ai-intelligence-toolkit/src/design-engine/export/exportPalettes";
 
 const app = express();
 const server = http.createServer(app);
@@ -58,6 +64,7 @@ export interface BoardElement {
   height: number;
   rotation?: number;
   zIndex: number;
+  revision?: number;
   content?: string;
   shapeType?:
     | "rect"
@@ -72,25 +79,31 @@ export interface BoardElement {
   fillColor?: string;
   strokeColor?: string;
   strokeWidth?: number;
-  strokeStyle?: "solid" | "dashed";
+  strokeStyle?: "solid" | "dashed" | "dotted"; // UI-STD-001 Phase 5: dotted dash pattern
   fontSize?: number;
   textAlign?: "left" | "center" | "right";
   points?: { x: number; y: number }[];
   startBinding?: {
     elementId: string;
-    anchor: "top" | "bottom" | "left" | "right" | "center";
+    anchor: "top" | "bottom" | "left" | "right" | "center" | "auto"; // UI-STD-001 Phase 3: "auto" = automatic attachment
   };
   endBinding?: {
     elementId: string;
-    anchor: "top" | "bottom" | "left" | "right" | "center";
+    anchor: "top" | "bottom" | "left" | "right" | "center" | "auto"; // UI-STD-001 Phase 3: "auto" = automatic attachment
   };
   startPoint?: { x: number; y: number };
   endPoint?: { x: number; y: number };
   arrowStart?: boolean;
   arrowEnd?: boolean;
   lineStyle?: "straight" | "curved" | "orthogonal";
+  routing?: "direct" | "avoid"; // UI-STD-001 Phase 4: obstacle-aware routing mode
   title?: string;
   locked?: boolean;
+  // UI-STD-001 Phase 7 — per-display-mode dimensions and layout locks.
+  displaySizes?: Record<string, { width: number; height: number }>;
+  lockPosition?: boolean;
+  lockDimensions?: boolean;
+  lockAspectRatio?: boolean;
   groupId?: string;
   createdBy?: string;
   depth?: number;
@@ -684,6 +697,274 @@ app.post("/api/education/artifacts/:artifactId/transfer", async (req, res) => {
   } catch (e) { slateContextUnavailable(res, e instanceof Error ? e.message : undefined); }
 });
 
+// ---------------------------------------------------------------------------
+// Phase 2 — Slate Notes Library proxy.
+// FOUNDRY's Slate Notes Library panel reads provider document lists through
+// these same-origin routes; the Slate host remains the authority for Notion,
+// Obsidian, Google Docs and Slate Notes connectivity. Local Slate Notes
+// documents are browser-owned and are requested over the SlateAppBridge
+// packet channel instead (see SlateLibraryService.listLocalDocuments).
+// Standalone Mode: SLATE_HOST_URL unset/unreachable -> honest empty/error
+// payloads, never mock documents.
+// ---------------------------------------------------------------------------
+
+const slateLibraryFetch = async (path: string, init?: RequestInit) => {
+  const base = (process.env.SLATE_HOST_URL || "").replace(/\/+$/, "");
+  if (!base) throw new Error("SLATE_HOST_URL not set — standalone mode");
+  return fetch(`${base}${path}`, { signal: AbortSignal.timeout(8000), ...init });
+};
+
+const slateLibraryJson = async (r: Response) => r.json().catch(() => null);
+
+// Aggregate provider availability for the library panel.
+app.get("/api/education/slate-library/providers", async (_req, res) => {
+  const base = (process.env.SLATE_HOST_URL || "").replace(/\/+$/, "");
+  if (!base) {
+    return res.json({
+      ok: true,
+      mode: "standalone",
+      providers: {
+        "slate-notes": { id: "slate-notes", label: "Slate Notes", status: "local", detail: "Local documents are served by the Slate Notes window." },
+        notion: { id: "notion", label: "Notion", status: "unavailable", detail: "Slate host not configured." },
+        obsidian: { id: "obsidian", label: "Obsidian", status: "unavailable", detail: "Slate host not configured." },
+        "google-docs": { id: "google-docs", label: "Google Docs", status: "url-only", detail: "Paste a Google Docs URL to place a reference card." },
+      },
+    });
+  }
+  const [notionHealth, obsidianStatus, notesHealth] = await Promise.allSettled([
+    slateLibraryFetch("/api/notion/health").then(slateLibraryJson),
+    slateLibraryFetch("/api/obsidian/status").then(slateLibraryJson),
+    slateLibraryFetch("/api/slate-notes/health").then(slateLibraryJson),
+  ]);
+  const notion = notionHealth.status === "fulfilled" ? notionHealth.value : null;
+  const obsidian = obsidianStatus.status === "fulfilled" ? obsidianStatus.value : null;
+  const notionStatus = String(notion?.status || notion?.ok === false ? "" : "");
+  const notionConnected = !!(notion && (notion.status === "LIVE" || notion.status === "DEGRADED" || notion.ok === true));
+  const obsidianConnected = !!(obsidian && (obsidian.available === true || obsidian.status === "READY" || obsidian.status === "CONNECTED" || obsidian.ok === true));
+  res.json({
+    ok: true,
+    mode: "slate",
+    providers: {
+      "slate-notes": {
+        id: "slate-notes",
+        label: "Slate Notes",
+        status: "local",
+        detail: notesHealth.status === "fulfilled" && notesHealth.value?.status ? `Slate Notes ${notesHealth.value.status}` : "Local documents via SlateAppBridge.",
+      },
+      notion: {
+        id: "notion",
+        label: "Notion",
+        status: notionConnected ? (notionStatus || "connected") : "disconnected",
+        detail: notion?.message || (notionConnected ? "Notion workspace reachable." : "Notion is not connected on the Slate host."),
+      },
+      obsidian: {
+        id: "obsidian",
+        label: "Obsidian",
+        status: obsidianConnected ? "connected" : "disconnected",
+        detail: obsidian?.error || (obsidianConnected ? "Obsidian vault reachable." : "No Obsidian vault connected."),
+      },
+      "google-docs": {
+        id: "google-docs",
+        label: "Google Docs",
+        status: "url-only",
+        detail: "Paste a Google Docs URL to place a reference card.",
+      },
+    },
+  });
+});
+
+app.get("/api/education/slate-library/notion/tree", async (req, res) => {
+  try {
+    const force = req.query.force === "1" || req.query.force === "true" ? "1" : "";
+    const r = await slateLibraryFetch(`/api/notion/tree${force ? "?force=1" : ""}`);
+    res.status(r.status).json(await slateLibraryJson(r));
+  } catch (err: any) {
+    res.status(503).json({ ok: false, status: "OFFLINE", message: err?.message || "Slate host unavailable", items: [] });
+  }
+});
+
+app.get("/api/education/slate-library/notion/search", async (req, res) => {
+  try {
+    const q = String(req.query.q || "").slice(0, 200);
+    const r = await slateLibraryFetch(`/api/notion/search?q=${encodeURIComponent(q)}&page_size=25`);
+    res.status(r.status).json(await slateLibraryJson(r));
+  } catch (err: any) {
+    res.status(503).json({ ok: false, status: "OFFLINE", message: err?.message || "Slate host unavailable", results: [] });
+  }
+});
+
+app.get("/api/education/slate-library/notion/page/:id", async (req, res) => {
+  try {
+    // Phase 5 — forward force=1 so an explicit document refresh bypasses the
+    // Slate host's own Notion cache (notion-cache.js) and reads live metadata.
+    const force = req.query.force === "1" || req.query.force === "true" ? "?force=1" : "";
+    const r = await slateLibraryFetch(`/api/notion/page/${encodeURIComponent(req.params.id)}${force}`);
+    res.status(r.status).json(await slateLibraryJson(r));
+  } catch (err: any) {
+    res.status(503).json({ ok: false, status: "OFFLINE", message: err?.message || "Slate host unavailable", page: null });
+  }
+});
+
+// Phase 3 — document content: Notion block children for preview/expanded
+// document-card rendering. Mirrors the existing notion/page proxy pattern;
+// the Slate host already caches block reads (notionCache), so this adds no
+// new caching responsibility here.
+app.get("/api/education/slate-library/notion/blocks/:id", async (req, res) => {
+  try {
+    const force = req.query.force === "1" || req.query.force === "true" ? "force=1&" : "";
+    const r = await slateLibraryFetch(`/api/notion/blocks/${encodeURIComponent(req.params.id)}?${force}page_size=100`);
+    res.status(r.status).json(await slateLibraryJson(r));
+  } catch (err: any) {
+    res.status(503).json({ ok: false, status: "OFFLINE", message: err?.message || "Slate host unavailable", blocks: [] });
+  }
+});
+
+app.get("/api/education/slate-library/obsidian/roots", async (_req, res) => {
+  try {
+    const r = await slateLibraryFetch("/api/obsidian/roots");
+    res.status(r.status).json(await slateLibraryJson(r));
+  } catch (err: any) {
+    res.status(503).json({ ok: false, roots: [], error: err?.message || "Slate host unavailable" });
+  }
+});
+
+app.post("/api/education/slate-library/obsidian/list", async (req, res) => {
+  try {
+    const r = await slateLibraryFetch("/api/obsidian/list", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: String(req.body?.path || "") }),
+    });
+    res.status(r.status).json(await slateLibraryJson(r));
+  } catch (err: any) {
+    res.status(503).json({ ok: false, error: err?.message || "Slate host unavailable", entries: [] });
+  }
+});
+
+// Resolve a pasted document URL into a SlateDocumentReference. Supports
+// Notion page URLs and Google Docs URLs; other providers return ok:false.
+app.post("/api/education/slate-library/resolve", async (req, res) => {
+  const raw = String(req.body?.url || "").trim();
+  if (!raw || !/^https?:\/\//i.test(raw)) {
+    return res.status(400).json({ ok: false, error: "A valid http(s) URL is required." });
+  }
+  let parsed: URL;
+  try { parsed = new URL(raw); } catch { return res.status(400).json({ ok: false, error: "Invalid URL." }); }
+  const host = parsed.hostname.toLowerCase();
+
+  // Notion: https://www.notion.so/<workspace>/<Title>-<32hex> or ?p=<id>
+  if (/(^|\.)notion\.(so|site|com)$/.test(host)) {
+    const pParam = parsed.searchParams.get("p");
+    let pageId = pParam || "";
+    if (!pageId) {
+      const segs = parsed.pathname.split("/").filter(Boolean);
+      const last = segs[segs.length - 1] || "";
+      const m = last.match(/([0-9a-fA-F]{32})$/);
+      pageId = m ? m[1] : last;
+    }
+    pageId = pageId.replace(/-/g, "");
+    if (!/^[0-9a-fA-F]{32}$/.test(pageId)) {
+      return res.status(422).json({ ok: false, error: "Could not extract a Notion page id from this URL." });
+    }
+    const dashed = `${pageId.slice(0, 8)}-${pageId.slice(8, 12)}-${pageId.slice(12, 16)}-${pageId.slice(16, 20)}-${pageId.slice(20)}`;
+    try {
+      const r = await slateLibraryFetch(`/api/notion/page/${dashed}`);
+      const body = await slateLibraryJson(r);
+      const page = body?.page;
+      if (page?.id) {
+        return res.json({
+          ok: true,
+          reference: {
+            documentId: page.id,
+            provider: "notion",
+            title: page.title || "Untitled Notion page",
+            sourceUrl: page.url || raw,
+            icon: page.icon?.type === "emoji" ? page.icon.value : undefined,
+            lastModified: page.lastEditedTime || undefined,
+          },
+        });
+      }
+      // Page lookup failed but the id is valid — still place a reference card.
+      return res.json({
+        ok: true,
+        degraded: true,
+        reference: { documentId: dashed, provider: "notion", title: "Notion page", sourceUrl: raw },
+      });
+    } catch (err: any) {
+      return res.status(503).json({ ok: false, error: err?.message || "Slate host unavailable" });
+    }
+  }
+
+  // Google Docs: https://docs.google.com/document/d/<id>/...
+  const gdoc = parsed.pathname.match(/\/document\/d\/([a-zA-Z0-9_-]+)/);
+  if (host === "docs.google.com" && gdoc) {
+    return res.json({
+      ok: true,
+      reference: {
+        documentId: gdoc[1],
+        provider: "google-docs",
+        title: decodeURIComponent((parsed.pathname.split("/").pop() || "Google Doc").replace(/_/g, " ")),
+        sourceUrl: raw,
+      },
+    });
+  }
+
+  return res.status(422).json({ ok: false, error: "Unsupported document URL. Supported: Notion pages and Google Docs." });
+});
+
+// ---------------------------------------------------------------------------
+// FOUNDRY Phase 6 — Foundry Knowledge index bridge.
+// Builds a cross-board snapshot of document references + workflow relationships
+// from the authoritative FOUNDRY stores and pushes it to the Slate host, which
+// indexes it into the EXISTING Slate Notes Knowledge Graph (no second graph).
+// Query routes proxy reads back from that derived index. FOUNDRY remains the
+// authoritative owner of boards, cards and relationships.
+// ---------------------------------------------------------------------------
+app.get("/api/education/foundry-knowledge/snapshot", async (_req, res) => {
+  try {
+    const snapshot = await buildFoundryKnowledgeSnapshot(boardStore, () => sharedDatabase.getCanvasRelationships());
+    res.json({ ok: true, snapshot });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to build snapshot" });
+  }
+});
+
+app.post("/api/education/foundry-knowledge/push", async (_req, res) => {
+  try {
+    const snapshot = await buildFoundryKnowledgeSnapshot(boardStore, () => sharedDatabase.getCanvasRelationships());
+    const base = (process.env.SLATE_HOST_URL || "").replace(/\/+$/, "");
+    if (!base) return res.status(503).json({ ok: false, error: "SLATE_HOST_URL not set — standalone mode" });
+    const r = await fetch(`${base}/api/foundry-knowledge/sync`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(snapshot),
+      signal: AbortSignal.timeout(8000),
+    });
+    const body = await r.json().catch(() => null);
+    res.status(r.status).json(body || { ok: false, error: `Slate host returned HTTP ${r.status}` });
+  } catch (err: any) {
+    res.status(503).json({ ok: false, error: err?.message || "Slate host unavailable" });
+  }
+});
+
+// Query proxies -> Slate host derived knowledge index.
+const foundryKnowledgeProxy = async (req: express.Request, res: express.Response, path: string) => {
+  const base = (process.env.SLATE_HOST_URL || "").replace(/\/+$/, "");
+  if (!base) return res.status(503).json({ ok: false, error: "SLATE_HOST_URL not set — standalone mode" });
+  try {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(req.query)) if (typeof v === "string") qs.set(k, v);
+    const r = await fetch(`${base}${path}${qs.toString() ? `?${qs}` : ""}`, { signal: AbortSignal.timeout(8000) });
+    res.status(r.status).json(await r.json().catch(() => null));
+  } catch (err: any) {
+    res.status(503).json({ ok: false, error: err?.message || "Slate host unavailable" });
+  }
+};
+app.get("/api/education/foundry-knowledge/context", (req, res) => foundryKnowledgeProxy(req, res, "/api/foundry-knowledge/context"));
+app.get("/api/education/foundry-knowledge/boards", (req, res) => foundryKnowledgeProxy(req, res, "/api/foundry-knowledge/boards"));
+app.get("/api/education/foundry-knowledge/neighbors", (req, res) => foundryKnowledgeProxy(req, res, "/api/foundry-knowledge/neighbors"));
+app.get("/api/education/foundry-knowledge/graph", (req, res) => foundryKnowledgeProxy(req, res, "/api/foundry-knowledge/graph"));
+
 app.get("/api/boards", async (req, res) => {
   try {
     const allBoards = await boardStore.getAllBoards();
@@ -874,6 +1155,304 @@ app.post("/api/boards/backups/:backupId/restore", async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------
+// UI-STD-001 Phase 8 — save queue, checkpoints, recovery and diagnostics.
+// These routes reuse the same BoardStore/SQLite authority as normal edits.
+// ---------------------------------------------------------------------
+function syncBoardRuntimeState(boardId: string, elements: BoardElement[]): void {
+  const map = new Map<string, BoardElement>();
+  const revisions = new Map<string, number>();
+  elements.forEach((element) => {
+    map.set(element.id, element);
+    revisions.set(element.id, Number(element.revision) || 1);
+  });
+  boardsCache.set(boardId, map);
+  revisionsCache.set(boardId, revisions);
+}
+
+function checkpointResponse(checkpoint: any) {
+  const { elements: _elements, ...metadata } = checkpoint;
+  return metadata;
+}
+
+app.get("/api/boards/:id/save-state", async (req, res) => {
+  try {
+    const boardId = req.params.id;
+    const board = await boardStore.getBoard(boardId);
+    if (!board) return res.status(404).json({ error: "BOARD_NOT_FOUND" });
+    const [state, checkpoints, drafts, operationStats] = await Promise.all([
+      sqliteBoardStore.getBoardSaveState(boardId),
+      sqliteBoardStore.listCheckpoints(boardId, 100),
+      sqliteBoardStore.listRecoveryDrafts(boardId),
+      sqliteBoardStore.getSaveOperationStats(boardId),
+    ]);
+    res.json({
+      boardId,
+      revision: state.revision,
+      lastSavedAt: operationStats.lastAcknowledgment || state.updatedAt || null,
+      pendingOperations: operationStats.pendingOperations,
+      failedOperations: operationStats.failedOperations,
+      lastSaveError: operationStats.lastSaveError,
+      recoveryDrafts: drafts.filter((draft) => draft.status === "pending").length,
+      checkpoints: checkpoints.length,
+      checkpointStorage: checkpoints,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Save state unavailable" });
+  }
+});
+
+// Confirmed full-snapshot save used by manual Save Now, autosave flush and
+// recovery replay. The expected board revision makes stale writes fail closed.
+app.post("/api/boards/:id/save", async (req, res) => {
+  const boardId = req.params.id;
+  const operationId = String(req.body?.operationId || "");
+  const baseRevision = Number(req.body?.baseRevision);
+  if (!operationId || !Number.isFinite(baseRevision)) {
+    return res.status(400).json({ error: "operationId and numeric baseRevision are required", code: "SAVE_REQUEST_INVALID" });
+  }
+  try {
+    const elements = validateBoardSnapshot(req.body?.elements);
+    const result = await withBoardWriteLock(boardId, async () => {
+      const state = await sqliteBoardStore.getBoardSaveState(boardId);
+      const gate = await sqliteBoardStore.beginSaveOperation({
+        operationId,
+        boardId,
+        kind: req.body?.reason || "snapshot-save",
+        clientToken: req.body?.clientToken ? String(req.body.clientToken) : null,
+        baseRevision,
+      });
+      if (gate.disposition === "confirmed") {
+        return { status: 200, body: { success: true, duplicate: true, operationId, revision: gate.receipt?.revision || state.revision, boardRevision: gate.receipt?.revision || state.revision } };
+      }
+      if (gate.disposition === "processing") {
+        return { status: 409, body: { error: "Save operation already in progress", code: "SAVE_IN_PROGRESS", operationId, currentRevision: state.revision } };
+      }
+      if (gate.disposition === "conflict") {
+        return { status: 409, body: { error: "Operation belongs to another board", code: "SAVE_CONFLICT", operationId, currentRevision: state.revision } };
+      }
+      if (baseRevision !== state.revision) {
+        await sqliteBoardStore.completeSaveOperation(operationId, "conflict", state.revision, "STALE_BOARD_REVISION");
+        return { status: 409, body: { error: `Expected board revision ${baseRevision}, found ${state.revision}`, code: "SAVE_CONFLICT", operationId, currentRevision: state.revision } };
+      }
+      try {
+        await boardStore.replaceBoardElements(boardId, elements);
+        const revision = await sqliteBoardStore.advanceBoardRevision(boardId);
+        await sqliteBoardStore.completeSaveOperation(operationId, "confirmed", revision);
+        syncBoardRuntimeState(boardId, elements);
+        return { status: 200, body: { success: true, operationId, revision, boardRevision: revision } };
+      } catch (err: any) {
+        await sqliteBoardStore.completeSaveOperation(operationId, "failed", state.revision, String(err));
+        throw err;
+      }
+    });
+    res.status(result.status).json(result.body);
+  } catch (err: any) {
+    const code = err?.code || "SAVE_FAILED";
+    res.status(code === "SNAPSHOT_INVALID" || code === "SNAPSHOT_INVALID_ELEMENT" ? 400 : 500).json({ error: err?.message || "Save failed", code, operationId });
+  }
+});
+
+app.get("/api/boards/:id/checkpoints", async (req, res) => {
+  try {
+    const checkpoints = await sqliteBoardStore.listCheckpoints(req.params.id, 100);
+    res.json({ checkpoints: checkpoints.map(checkpointResponse) });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Could not list checkpoints" });
+  }
+});
+
+app.post("/api/boards/:id/checkpoints", async (req, res) => {
+  try {
+    const boardId = req.params.id;
+    const board = await boardStore.getBoard(boardId);
+    if (!board) return res.status(404).json({ error: "BOARD_NOT_FOUND" });
+    const [elements, state] = await Promise.all([boardStore.getElements(boardId), sqliteBoardStore.getBoardSaveState(boardId)]);
+    const checkpoint = await sqliteBoardStore.createCheckpoint({
+      boardId,
+      name: String(req.body?.name || ""),
+      reason: String(req.body?.reason || "manual"),
+      revision: state.revision,
+      elements: validateBoardSnapshot(elements),
+      retention: Number(req.body?.retention) || 20,
+    });
+    res.status(201).json({ success: true, checkpoint: checkpointResponse(checkpoint) });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Checkpoint failed", code: err?.code || null });
+  }
+});
+
+app.get("/api/boards/:id/checkpoints/:checkpointId", async (req, res) => {
+  try {
+    const checkpoint = await sqliteBoardStore.getCheckpoint(req.params.checkpointId);
+    if (!checkpoint || checkpoint.boardId !== req.params.id) return res.status(404).json({ error: "CHECKPOINT_NOT_FOUND" });
+    // Preview is read-only: it returns a snapshot and never mutates the board.
+    res.json({ checkpoint });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Checkpoint preview failed" });
+  }
+});
+
+app.post("/api/boards/:id/checkpoints/:checkpointId/restore", async (req, res) => {
+  const boardId = req.params.id;
+  try {
+    const result = await withBoardWriteLock(boardId, async () => {
+      const checkpoint = await sqliteBoardStore.getCheckpoint(req.params.checkpointId);
+      if (!checkpoint || checkpoint.boardId !== boardId) return { status: 404, body: { error: "CHECKPOINT_NOT_FOUND" } };
+      const elements = validateBoardSnapshot(checkpoint.elements);
+      const [currentElements, state] = await Promise.all([boardStore.getElements(boardId), sqliteBoardStore.getBoardSaveState(boardId)]);
+      // Preserve the current state before any restore, even if restore later fails.
+      const preRestore = await sqliteBoardStore.createCheckpoint({
+        boardId, name: `Before restore ${checkpoint.name}`, reason: "pre-restore",
+        revision: state.revision, elements: validateBoardSnapshot(currentElements), retention: 20,
+      });
+      const restored = elements.map((element) => ({
+        ...element,
+        revision: Math.max(1, Number(element.revision) || 1, state.revision + 1),
+      }));
+      await boardStore.replaceBoardElements(boardId, restored);
+      const revision = await sqliteBoardStore.advanceBoardRevision(boardId);
+      syncBoardRuntimeState(boardId, restored);
+      broadcast({ type: "board:sync", boardId, elements: restored, revision }, undefined, boardId);
+      return { status: 200, body: { success: true, restoredCheckpointId: checkpoint.checkpointId, preRestoreCheckpointId: preRestore.checkpointId, revision } };
+    });
+    res.status(result.status).json(result.body);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Restore failed", code: err?.code || "RESTORE_FAILED" });
+  }
+});
+
+app.post("/api/boards/:id/checkpoints/:checkpointId/save-as", async (req, res) => {
+  try {
+    const checkpoint = await sqliteBoardStore.getCheckpoint(req.params.checkpointId);
+    if (!checkpoint || checkpoint.boardId !== req.params.id) return res.status(404).json({ error: "CHECKPOINT_NOT_FOUND" });
+    const elements = cloneElementsForIndependentBoard(validateBoardSnapshot(checkpoint.elements));
+    const source = await boardStore.getBoard(req.params.id);
+    const now = Date.now();
+    const board: BoardRecord = {
+      id: `board_${now}_${Math.random().toString(36).slice(2, 8)}`,
+      title: `${source?.title || "Board"} — ${checkpoint.name}`,
+      created_at: now, updated_at: now, schema_version: source?.schema_version || 3,
+    };
+    await boardStore.createBoard(board);
+    try {
+      await boardStore.replaceBoardElements(board.id, elements);
+    } catch (err) {
+      await boardStore.deleteBoard(board.id);
+      throw err;
+    }
+    syncBoardRuntimeState(board.id, elements);
+    await sqliteBoardStore.advanceBoardRevision(board.id);
+    res.status(201).json({ success: true, board, elementCount: elements.length, sourceCheckpointId: checkpoint.checkpointId });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Save As failed", code: err?.code || null });
+  }
+});
+
+app.get("/api/boards/:id/recovery-drafts", async (req, res) => {
+  try {
+    const drafts = await sqliteBoardStore.listRecoveryDrafts(req.params.id, typeof req.query.sessionId === "string" ? req.query.sessionId : undefined);
+    res.json({
+      drafts: drafts.map((draft) => ({
+        draftId: draft.draftId,
+        boardId: draft.boardId,
+        sessionId: draft.sessionId,
+        status: draft.status,
+        baseRevision: draft.baseRevision,
+        revision: draft.revision,
+        createdAt: draft.createdAt,
+        updatedAt: draft.updatedAt,
+        elementCount: draft.elements.length,
+        relationshipCount: countBoardRelationships(draft.elements),
+        pendingCount: Array.isArray(draft.pendingOperations) ? draft.pendingOperations.length : 0,
+      })),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Could not list recovery drafts" });
+  }
+});
+
+app.get("/api/boards/:id/recovery-drafts/:draftId", async (req, res) => {
+  try {
+    const draft = await sqliteBoardStore.getRecoveryDraft(req.params.draftId);
+    if (!draft || draft.boardId !== req.params.id) return res.status(404).json({ error: "RECOVERY_DRAFT_NOT_FOUND" });
+    res.json({ draft });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Recovery preview failed" });
+  }
+});
+
+app.put("/api/boards/:id/recovery-drafts", async (req, res) => {
+  try {
+    const boardId = req.params.id;
+    const board = await boardStore.getBoard(boardId);
+    if (!board) return res.status(404).json({ error: "BOARD_NOT_FOUND" });
+    const sessionId = String(req.body?.sessionId || "");
+    if (!sessionId) return res.status(400).json({ error: "sessionId is required", code: "DRAFT_INVALID" });
+    const baseRevision = Number(req.body?.baseRevision);
+    const revision = Number(req.body?.revision);
+    if (!Number.isFinite(baseRevision) || !Number.isFinite(revision) || baseRevision < 0 || revision < 0) {
+      return res.status(400).json({ error: "Draft revisions must be non-negative finite numbers", code: "DRAFT_INVALID" });
+    }
+    const elements = validateBoardSnapshot(req.body?.elements);
+    const pendingOperations = Array.isArray(req.body?.pendingOperations) ? req.body.pendingOperations : [];
+    const draft = await sqliteBoardStore.saveRecoveryDraft({
+      draftId: req.body?.draftId ? String(req.body.draftId) : undefined,
+      boardId,
+      sessionId,
+      baseRevision,
+      revision,
+      elements,
+      pendingOperations,
+    });
+    res.json({ success: true, draft: { draftId: draft.draftId, boardId: draft.boardId, revision: draft.revision, updatedAt: draft.updatedAt } });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Recovery draft failed", code: err?.code || "DRAFT_INVALID" });
+  }
+});
+
+app.post("/api/boards/:id/recovery-drafts/:draftId/recover", async (req, res) => {
+  const boardId = req.params.id;
+  try {
+    const result = await withBoardWriteLock(boardId, async () => {
+      const draft = await sqliteBoardStore.getRecoveryDraft(req.params.draftId);
+      if (!draft || draft.boardId !== boardId) return { status: 404, body: { error: "RECOVERY_DRAFT_NOT_FOUND" } };
+      if (draft.snapshotValid === false) return { status: 409, body: { error: "Recovery snapshot is corrupt; refusing to restore", code: "RECOVERY_CORRUPT", draft } };
+      const state = await sqliteBoardStore.getBoardSaveState(boardId);
+      // Never silently overwrite a newer board revision.
+      if (state.revision !== draft.baseRevision) {
+        return { status: 409, body: { error: `Recovery base revision ${draft.baseRevision} does not match current revision ${state.revision}`, code: "RECOVERY_CONFLICT", currentRevision: state.revision, draft } };
+      }
+      const elements = validateBoardSnapshot(draft.elements);
+      const currentElements = await boardStore.getElements(boardId);
+      const preRecovery = await sqliteBoardStore.createCheckpoint({
+        boardId, name: `Before recovery ${draft.draftId}`, reason: "pre-recovery",
+        revision: state.revision, elements: validateBoardSnapshot(currentElements), retention: 20,
+      });
+      await boardStore.replaceBoardElements(boardId, elements);
+      const revision = await sqliteBoardStore.advanceBoardRevision(boardId);
+      syncBoardRuntimeState(boardId, elements);
+      await sqliteBoardStore.setRecoveryDraftStatus(draft.draftId, "recovered");
+      broadcast({ type: "board:sync", boardId, elements, revision }, undefined, boardId);
+      return { status: 200, body: { success: true, draftId: draft.draftId, preRecoveryCheckpointId: preRecovery.checkpointId, revision } };
+    });
+    res.status(result.status).json(result.body);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Recovery failed", code: err?.code || "RECOVERY_FAILED" });
+  }
+});
+
+app.delete("/api/boards/:id/recovery-drafts/:draftId", async (req, res) => {
+  try {
+    const draft = await sqliteBoardStore.getRecoveryDraft(req.params.draftId);
+    if (!draft || draft.boardId !== req.params.id) return res.status(404).json({ error: "RECOVERY_DRAFT_NOT_FOUND" });
+    await sqliteBoardStore.deleteRecoveryDraft(draft.draftId);
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Could not discard draft" });
+  }
+});
+
 app.get("/api/boards/:id/export", async (req, res) => {
   try {
     const portable = await exportPortableBoard(sqliteBoardStore, req.params.id);
@@ -919,10 +1498,12 @@ app.get("/api/board", async (req, res) => {
   }
   const elementsMap = await getBoardElementsMap(boardId);
   const usersMap = getBoardUsersMap(boardId);
+  const saveState = await sqliteBoardStore.getBoardSaveState(boardId);
   res.json({
     board,
     elements: Array.from(elementsMap.values()),
     userCount: usersMap.size,
+    revision: saveState.revision,
   });
 });
 
@@ -937,7 +1518,10 @@ app.get("/api/board/history", (req, res) => {
 app.post("/api/board/reset", async (req, res) => {
   const boardId = (req.query.boardId as string) || DEFAULT_BOARD_ID;
   const initial = getInitialElements() as any;
-  await boardStore.replaceBoardElements(boardId, initial);
+  const revision = await withBoardWriteLock(boardId, async () => {
+    await boardStore.replaceBoardElements(boardId, initial);
+    return sqliteBoardStore.advanceBoardRevision(boardId);
+  });
   const elementsMap = await getBoardElementsMap(boardId);
   elementsMap.clear();
   initial.forEach((el: any) => elementsMap.set(el.id, el));
@@ -946,6 +1530,7 @@ app.post("/api/board/reset", async (req, res) => {
       type: "board:sync",
       boardId,
       elements: Array.from(elementsMap.values()),
+      revision,
     },
     undefined,
     boardId
@@ -959,7 +1544,7 @@ app.post("/api/board/reset", async (req, res) => {
     undefined,
     boardId
   );
-  res.json({ success: true, count: elementsMap.size });
+  res.json({ success: true, count: elementsMap.size, revision });
 });
 
 // AI Whiteboard Assistant Endpoint (Gemini 2.5 Flash server-side integration)
@@ -1549,6 +2134,54 @@ app.post("/api/ai/chat/cancel", (req, res) => {
     return res.json({ ok: true, cancelled: true, requestId });
   }
   return res.json({ ok: true, cancelled: false, requestId, message: "No active stream with this requestId" });
+});
+
+// ---------------------------------------------------------------------------
+// FOUNDRY Phase 7 — AI document & workflow analysis.
+// Reuses the existing validated Ollama provider adapter and settings
+// (ollamaAdapter / aiStore). Analysis produces findings and suggestions only:
+// no document writes, no task creation, no approvals, no agent/workflow triggers.
+// Document content is treated as untrusted data, never instructions.
+// ---------------------------------------------------------------------------
+app.post("/api/ai/analysis", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const mode = typeof body.mode === "string" ? body.mode : "";
+    const documentRefs = Array.isArray(body.documentRefs) ? body.documentRefs : [];
+    if (!mode || documentRefs.length === 0) {
+      return res.status(400).json({ ok: false, errorCode: "VALIDATION_ERROR", error: "mode and documentRefs are required." });
+    }
+    const result = await foundryAnalysisService.runAnalysis({
+      analysisId: typeof body.analysisId === "string" ? body.analysisId : undefined,
+      mode: mode as any,
+      boardId: typeof body.boardId === "string" ? body.boardId : "default",
+      documentRefs: documentRefs.map((r: any) => ({
+        provider: String(r?.provider || ""),
+        documentId: String(r?.documentId || ""),
+        title: r?.title ? String(r.title) : undefined,
+        sourceUrl: r?.sourceUrl ? String(r.sourceUrl) : undefined,
+        lastModified: r?.lastModified ? String(r.lastModified) : undefined,
+      })).filter((r: any) => r.provider && r.documentId),
+      elementMap: Array.isArray(body.elementMap) ? body.elementMap : undefined,
+      relationships: Array.isArray(body.relationships) ? body.relationships : undefined,
+      options: body.options && typeof body.options === "object" ? body.options : undefined,
+      question: typeof body.question === "string" ? body.question : undefined,
+    });
+    res.json({ ok: true, result });
+  } catch (err: any) {
+    const code = err?.code || "HTTP_ERROR";
+    const status = code === "CANCELLED" ? 499 : code === "VALIDATION_ERROR" ? 400 : 502;
+    res.status(status).json({ ok: false, errorCode: code, error: err?.message || "Analysis failed." });
+  }
+});
+
+app.post("/api/ai/analysis/cancel", (req, res) => {
+  const analysisId = typeof req.body?.analysisId === "string" ? req.body.analysisId.trim() : "";
+  if (!analysisId) {
+    return res.status(400).json({ ok: false, error: "analysisId is required" });
+  }
+  const cancelled = foundryAnalysisService.cancelAnalysis(analysisId);
+  res.json({ ok: true, cancelled, analysisId });
 });
 
 app.get("/api/ai/conversations", (_req, res) => {
@@ -2549,7 +3182,7 @@ app.patch("/api/academic/flashcards/decks/:id", (req, res) => {
 });
 
 // --- MISSING: DELETE /api/academic/flashcards/decks/:id ---
-app.delete("/api/academic/flashcards/decks/:id", (req, res) => {
+app.delete("/api/academic/flashcards/decks/:id", requirePresentationPermission("delete"), (req, res) => {
   try {
     sharedDatabase.deleteFlashcardDeck(req.params.id);
     res.json({ ok: true, deleted: true });
@@ -2559,7 +3192,7 @@ app.delete("/api/academic/flashcards/decks/:id", (req, res) => {
 });
 
 // --- MISSING: DELETE /api/academic/flashcards/:id ---
-app.delete("/api/academic/flashcards/:id", (req, res) => {
+app.delete("/api/academic/flashcards/:id", requirePresentationPermission("delete"), (req, res) => {
   try {
     sharedDatabase.deleteFlashcard(req.params.id);
     res.json({ ok: true, deleted: true });
@@ -2740,7 +3373,7 @@ app.get("/api/data/diagnostics", async (_req, res) => {
 // --- STAGE 4: EDUCATIONAL APPLICATIONS API (Phases 26–35) ---
 
 // Presentations (Essay to Slides)
-app.get("/api/academic/presentations", (req, res) => {
+app.get("/api/academic/presentations", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, presentations: sharedDatabase.getPresentations(courseId) });
@@ -2749,7 +3382,7 @@ app.get("/api/academic/presentations", (req, res) => {
   }
 });
 
-app.post("/api/academic/presentations", (req, res) => {
+app.post("/api/academic/presentations", requirePresentationPermission("create"), (req, res) => {
   try {
     const body = req.body || {};
     const pres = {
@@ -2758,6 +3391,7 @@ app.post("/api/academic/presentations", (req, res) => {
       title: body.title || "Untitled Presentation",
       slides: Array.isArray(body.slides) ? body.slides : [],
       sourceDocumentId: body.sourceDocumentId || null,
+      revision: 1,
       createdAt: body.createdAt || Date.now(),
       updatedAt: Date.now(),
     };
@@ -2768,7 +3402,7 @@ app.post("/api/academic/presentations", (req, res) => {
   }
 });
 
-app.delete("/api/academic/presentations/:id", (req, res) => {
+app.delete("/api/academic/presentations/:id", requirePresentationPermission("delete"), (req, res) => {
   try {
     const ok = sharedDatabase.deletePresentation(req.params.id);
     res.json({ ok: true, deleted: ok });
@@ -2777,7 +3411,7 @@ app.delete("/api/academic/presentations/:id", (req, res) => {
   }
 });
 
-app.get("/api/academic/presentations/:id", (req, res) => {
+app.get("/api/academic/presentations/:id", requirePresentationPermission("read"), (req, res) => {
   try {
     const all = sharedDatabase.getPresentations();
     const pres = all.find((p: any) => p.id === req.params.id);
@@ -2788,12 +3422,35 @@ app.get("/api/academic/presentations/:id", (req, res) => {
   }
 });
 
-app.patch("/api/academic/presentations/:id", (req, res) => {
+app.patch("/api/academic/presentations/:id", requirePresentationPermission("modify"), (req, res) => {
   try {
     const all = sharedDatabase.getPresentations();
     const existing = all.find((p: any) => p.id === req.params.id);
     if (!existing) return res.status(404).json({ ok: false, error: "Presentation not found" });
-    const updated = { ...existing, ...req.body, id: existing.id, updatedAt: Date.now() };
+    const expectedRevision = req.body?.expectedRevision;
+    if (typeof expectedRevision !== "number") {
+      return res.status(400).json({ ok: false, error: "expectedRevision is required" });
+    }
+    const currentRevision = typeof existing.revision === "number" ? existing.revision : 0;
+    if (expectedRevision !== currentRevision) {
+      return res.status(409).json({ ok: false, conflict: true, error: "Presentation was changed by another edit", currentRevision, presentation: existing });
+    }
+    const { expectedRevision: _ignored, id: _ignoredId, revision: _ignoredRevision, ...changes } = req.body || {};
+    // A flat-only edit (slides without slideDocuments) would rebuild the slides from flat fields and
+    // discard custom node structure. Refuse it rather than lose content; the editor always sends both.
+    const hasTree = Array.isArray(existing.slideDocuments) ? existing.slideDocuments.length > 0 : Boolean(existing.slideDocuments && Object.keys(existing.slideDocuments).length);
+    if (hasTree && changes.slides !== undefined && changes.slideDocuments === undefined) {
+      return res.status(409).json({ ok: false, code: "FLAT_EDIT_BLOCKED", error: "This presentation has custom slide structures. Flat-only edits would discard them; edit in the presentation editor instead." });
+    }
+    const nextRevision = currentRevision + 1;
+    const updated = {
+      ...existing,
+      ...changes,
+      id: existing.id,
+      revision: nextRevision,
+      slideDocumentsRevision: changes.slideDocuments !== undefined ? nextRevision : existing.slideDocumentsRevision,
+      updatedAt: Date.now(),
+    };
     sharedDatabase.upsertPresentation(updated);
     res.json({ ok: true, presentation: updated });
   } catch (err: any) {
@@ -2819,7 +3476,7 @@ function extractJSON(text: string): any {
 }
 
 // Analyze essay text — returns outline + themes (non-destructive, no DB write)
-app.post("/api/education/presentations/analyze", async (req, res) => {
+app.post("/api/education/presentations/analyze", requirePresentationPermission("generate"), async (req, res) => {
   try {
     const { text, format = "essay-to-slides", subject } = req.body || {};
     if (!text || typeof text !== "string" || text.trim().length < 50) {
@@ -2838,7 +3495,17 @@ app.post("/api/education/presentations/analyze", async (req, res) => {
 });
 
 // Generate full presentation from essay or educational content
-app.post("/api/education/presentations/generate", async (req, res) => {
+// Slide titles must be distinct and must not repeat the deck title. The small local model sometimes
+// copies the deck title onto every slide, so the generator checks for that and retries once.
+const normTitle = (t: unknown) => String(t ?? "").trim().toLowerCase();
+function titlesRepeat(slides: any[], deckTitle: string): boolean {
+  const titles = slides.map((sl: any) => normTitle(sl?.title));
+  const deck = normTitle(deckTitle);
+  return titles.some((t, i) => t !== "" && (t === deck || titles.indexOf(t) !== i));
+}
+const RETITLE_NOTE = "\n\nIMPORTANT: give every slide its own specific title. No slide title may repeat another slide's title or the deck title.";
+
+app.post("/api/education/presentations/generate", requirePresentationPermission("generate"), async (req, res) => {
   try {
     const { text, title, courseId, slideCount = 8, template = "academic", format = "essay-to-slides", subject, level } = req.body || {};
     if (!text || typeof text !== "string" || text.trim().length < 50) {
@@ -2850,20 +3517,30 @@ app.post("/api/education/presentations/generate", async (req, res) => {
       ? `You are an educational content designer. Create a ${slideCount}-slide teaching deck about "${title || subject}" for ${level || "undergraduate"} students.\n\nReturn ONLY valid JSON — no markdown, no explanation:\n{"title":"...","slides":[{"index":0,"type":"title","title":"...","bullets":["..."],"speakerNotes":"...","teacherTip":"..."}]}\n\nTypes: title, objectives, section, content, activity, assessment, summary\n\nContent:\n${text.slice(0, 3000)}`
       : `You are a presentation designer. Convert this essay into ${slideCount} slides.\n\nReturn ONLY valid JSON — no markdown, no explanation:\n{"title":"...","slides":[{"index":0,"type":"title","title":"...","bullets":["..."],"speakerNotes":"..."}]}\n\nTypes: title, thesis, argument, evidence, analysis, conclusion\n\nEssay:\n${text.slice(0, 3000)}`;
 
-    const response = await generateWithOllama(prompt, 90000);
-    const generated = extractJSON(response) || { slides: [] };
+    let generated: any = extractJSON(await generateWithOllama(prompt, 90000)) || { slides: [] };
+    if (titlesRepeat(Array.isArray(generated.slides) ? generated.slides : [], String(title || generated.title || ""))) {
+      generated = extractJSON(await generateWithOllama(prompt + RETITLE_NOTE, 90000)) || generated;
+    }
+    const deckTitleForCheck = String(title || generated.title || "");
 
     const rawSlides = Array.isArray(generated.slides) ? generated.slides : [];
-    const slides = rawSlides.map((s: any, i: number) => ({
+    const repeated = titlesRepeat(rawSlides, deckTitleForCheck);
+    const slides = rawSlides.map((s: any, i: number) => {
+      const own = String(s.title ?? "").trim();
+      const clashes = repeated && (normTitle(own) === normTitle(deckTitleForCheck) || rawSlides.findIndex((o: any) => normTitle(o?.title) === normTitle(own)) !== i);
+      // Last resort when the retry still repeats: use the slide's first point, or its number.
+      const firstPoint = Array.isArray(s.bullets) && s.bullets[0] ? String(s.bullets[0]).slice(0, 60) : "";
+      return {
       id: `slide_${i}_${Date.now()}`,
       index: i,
       type: s.type || "content",
-      title: s.title || `Slide ${i + 1}`,
+      title: (clashes ? firstPoint : own) || `Slide ${i + 1}`,
       bullets: Array.isArray(s.bullets) ? s.bullets : [],
       speakerNotes: s.speakerNotes || "",
       teacherTip: s.teacherTip || "",
       content: s.content || "",
-    }));
+      };
+    });
 
     const pres = {
       id: `pres_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -2871,6 +3548,7 @@ app.post("/api/education/presentations/generate", async (req, res) => {
       title: title || generated.title || (isTeachingDeck ? `${subject} Teaching Deck` : "Untitled Presentation"),
       slides,
       sourceDocumentId: null,
+      revision: 1,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
@@ -2883,7 +3561,31 @@ app.post("/api/education/presentations/generate", async (req, res) => {
 });
 
 // PPTX export using pptxgenjs (EDU-06)
-app.post("/api/education/presentations/export/pptx", async (req, res) => {
+// Saves an export straight into a server-side folder (no browser download dialog).
+// Folder: FOUNDRY_EXPORT_DIR, or the user's Downloads folder. The client supplies only the
+// format and content; the path is fixed here and the filename is sanitised.
+app.post("/api/academic/presentations/:id/save-export", requirePresentationPermission("export"), (req, res) => {
+  try {
+    const { format, content } = req.body || {};
+    if (format !== "html" && format !== "pptx") return res.status(400).json({ ok: false, error: "format must be html or pptx" });
+    if (typeof content !== "string" || content.length === 0) return res.status(400).json({ ok: false, error: "content is required" });
+    const pres = sharedDatabase.getPresentations().find((p: any) => p.id === req.params.id);
+    if (!pres) return res.status(404).json({ ok: false, error: "Presentation not found" });
+    const base = String(pres.title || "presentation").replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g, "").slice(0, 80) || "presentation";
+    const dir = process.env.FOUNDRY_EXPORT_DIR || path.join(os.homedir(), "Downloads");
+    fs.mkdirSync(dir, { recursive: true });
+    let target = path.join(dir, `${base}.${format}`);
+    for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${base}-${n}.${format}`);
+    const data = format === "pptx" ? Buffer.from(content, "base64") : Buffer.from(content, "utf8");
+    fs.writeFileSync(target, data);
+    console.log(`[presentation-export] saved ${data.length} bytes to ${target}`);
+    res.json({ ok: true, path: target, bytes: data.length });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Save failed" });
+  }
+});
+
+app.post("/api/education/presentations/export/pptx", requirePresentationPermission("export"), async (req, res) => {
   try {
     const { presentationId, presentation: inlinePres } = req.body || {};
     let pres = inlinePres;
@@ -2900,20 +3602,21 @@ app.post("/api/education/presentations/export/pptx", async (req, res) => {
     pptx.title = pres.title || "Presentation";
     pptx.subject = pres.title || "Generated by FOUNDRY";
     pptx.author = "Slate FOUNDRY";
+    const palette = paletteForTheme(pres.deckTheme);
 
     const slides: any[] = Array.isArray(pres.slides) ? pres.slides : [];
     for (const s of slides) {
       const pptxSlide = pptx.addSlide();
       const isTitle = s.type === "title";
       // Background
-      pptxSlide.background = { color: isTitle ? "1a2d4a" : "0f1b2d" };
+      pptxSlide.background = { color: isTitle ? palette.surface : palette.bg };
       // Title text
       pptxSlide.addText(s.title || "Slide", {
         x: 0.4, y: isTitle ? 1.8 : 0.3,
         w: "92%", h: isTitle ? 1.5 : 1.0,
         fontSize: isTitle ? 36 : 26,
         bold: true,
-        color: isTitle ? "7dd3fc" : "e2e8f0",
+        color: isTitle ? palette.accent : palette.text,
         align: isTitle ? "center" : "left",
       });
       // Bullets
@@ -2921,12 +3624,12 @@ app.post("/api/education/presentations/export/pptx", async (req, res) => {
       if (bullets.length > 0) {
         const bulletObjs = bullets.map((b: string) => ({
           text: b,
-          options: { bullet: { type: "bullet" }, fontSize: 16, color: "cbd5e1", breakLine: true },
+          options: { bullet: { type: "bullet" }, fontSize: 16, color: palette.muted, breakLine: true },
         }));
         pptxSlide.addText(bulletObjs, {
           x: 0.4, y: isTitle ? 3.6 : 1.5,
           w: "92%", h: isTitle ? 2.4 : 4.2,
-          fontSize: 16, color: "cbd5e1",
+          fontSize: 16, color: palette.muted,
         });
       }
       // Speaker notes
@@ -2944,7 +3647,7 @@ app.post("/api/education/presentations/export/pptx", async (req, res) => {
 });
 
 // Google Slides export — requires OAuth; returns auth URL when not authorized
-app.post("/api/education/presentations/export/google-slides", async (req, res) => {
+app.post("/api/education/presentations/export/google-slides", requirePresentationPermission("export-external"), async (req, res) => {
   try {
     const { presentationId } = req.body || {};
     // Google Slides export requires OAuth 2.0 flow with slides.readonly scope
@@ -2974,7 +3677,7 @@ app.get("/api/academic/study-guides", (req, res) => {
   }
 });
 
-app.post("/api/academic/study-guides", (req, res) => {
+app.post("/api/academic/study-guides", requirePresentationPermission("create"), (req, res) => {
   try {
     const body = req.body || {};
     const guide = {
@@ -2994,7 +3697,25 @@ app.post("/api/academic/study-guides", (req, res) => {
   }
 });
 
-app.delete("/api/academic/study-guides/:id", (req, res) => {
+// Deletes an empty course. Only the FOUNDRY workspace (same-origin) may call it, and a course
+// with linked records is refused with 409 and the list of tables holding them.
+app.delete("/api/academic/courses/:id", (req, res) => {
+  try {
+    if (classifyPresentationCaller(req) !== "foundry-ui") {
+      return res.status(403).json({ ok: false, code: "PERMISSION_DENIED", error: "Only the FOUNDRY workspace can delete a course." });
+    }
+    const result = sharedDatabase.deleteEmptyCourse(req.params.id);
+    if (result.blockedBy.length > 0) {
+      return res.status(409).json({ ok: false, error: "Course has linked records; delete them first.", blockedBy: result.blockedBy });
+    }
+    if (!result.deleted) return res.status(404).json({ ok: false, error: "Course not found" });
+    res.json({ ok: true, deleted: true });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Failed to delete course" });
+  }
+});
+
+app.delete("/api/academic/study-guides/:id", requirePresentationPermission("delete"), (req, res) => {
   try {
     const ok = sharedDatabase.deleteStudyGuide(req.params.id);
     res.json({ ok: true, deleted: ok });
@@ -3014,13 +3735,17 @@ app.get("/api/academic/study-guides/:id", (req, res) => {
   }
 });
 
-app.patch("/api/academic/study-guides/:id", (req, res) => {
+app.patch("/api/academic/study-guides/:id", requirePresentationPermission("modify"), (req, res) => {
   try {
     const all = sharedDatabase.getStudyGuides();
     const existing = all.find((g: any) => g.id === req.params.id);
     if (!existing) return res.status(404).json({ ok: false, error: "Study guide not found" });
     const body = req.body || {};
-    const updated = { ...existing, ...body, id: req.params.id, updatedAt: Date.now() };
+    if (body.expectedUpdatedAt !== undefined && body.expectedUpdatedAt !== existing.updatedAt) {
+      return res.status(409).json({ ok: false, conflict: true, error: "This study guide was changed elsewhere. Reload the latest version before saving.", guide: existing });
+    }
+    const { expectedUpdatedAt: _expected, ...changes } = body;
+    const updated = { ...existing, ...changes, id: req.params.id, updatedAt: Date.now() };
     sharedDatabase.upsertStudyGuide(updated);
     res.json({ ok: true, guide: updated });
   } catch (err: any) {
@@ -3029,7 +3754,7 @@ app.patch("/api/academic/study-guides/:id", (req, res) => {
 });
 
 // EDU-07: AI-powered study guide generation
-app.post("/api/education/study-guide/generate", async (req, res) => {
+app.post("/api/education/study-guide/generate", requirePresentationPermission("generate"), async (req, res) => {
   try {
     const body = req.body || {};
     const courseId = body.courseId || "CS-304";
@@ -3079,8 +3804,11 @@ Produce a JSON object with this exact structure:
 
 Include 4-6 sections covering major topics. Each section should have 3-5 key concepts, a clear explanation, and 2-3 practice questions. Include 10-15 key terms with definitions. Output only valid JSON.`;
 
-    const rawText = await generateWithOllama(prompt, 90000);
-    const data = extractJSON(rawText);
+    // The local model sometimes returns prose instead of JSON. Retry once before reporting failure.
+    let data: any = null;
+    for (let attempt = 0; attempt < 2 && !data?.sections; attempt++) {
+      data = extractJSON(await generateWithOllama(prompt, 90000));
+    }
     if (!data || !data.sections) {
       return res.status(500).json({ ok: false, error: "AI did not return valid study guide JSON" });
     }
@@ -3106,6 +3834,166 @@ Include 4-6 sections covering major topics. Each section should have 3-5 key con
 });
 
 // EDU-07: Study guide export (plain text / markdown)
+// ---- Phase 2: study guide and flashcard workspaces -------------------------------------------
+// Every source here is an explicitly selected document or an explicitly chosen guide. No route in
+// this block retrieves course material on its own.
+function sourceTextFor(documentIds: unknown): { text: string; refs: Array<{ id: string; title: string }> } {
+  const ids = Array.isArray(documentIds) ? documentIds.map(String) : [];
+  if (ids.length === 0) return { text: "", refs: [] };
+  const docs = sharedDatabase.getDocuments().filter((d: any) => ids.includes(d.id));
+  const refs = docs.map((d: any) => ({ id: d.id, title: d.title || d.name || d.id }));
+  const text = docs.map((d: any) => d.extractedText || d.content || "").join("\n\n").slice(0, 12000);
+  return { text, refs };
+}
+
+function guideAsText(guide: any): string {
+  const parts: string[] = [];
+  if (guide.content) parts.push(String(guide.content));
+  for (const sec of guide.sections || []) {
+    parts.push(`## ${sec.heading || ""}`);
+    if (Array.isArray(sec.keyConcepts)) parts.push(sec.keyConcepts.join("; "));
+    if (sec.explanation) parts.push(String(sec.explanation));
+  }
+  return parts.join("\n").slice(0, 12000);
+}
+
+app.post("/api/education/study-guide/evaluate", requirePresentationPermission("generate"), async (req, res) => {
+  try {
+    const { guideId, sourceDocumentIds } = req.body || {};
+    const guide = sharedDatabase.getStudyGuides().find((g: any) => g.id === guideId);
+    if (!guide) return res.status(404).json({ ok: false, error: "Study guide not found" });
+    const src = sourceTextFor(sourceDocumentIds);
+    if (!src.text) return res.status(400).json({ ok: false, error: "Select at least one source document to evaluate against." });
+    const prompt = `You are checking a finals study guide against its source material.
+
+SOURCE MATERIAL:
+${src.text}
+
+STUDY GUIDE:
+${guideAsText(guide)}
+
+Return ONLY valid JSON, no markdown:
+{"accuracy":{"score":0-100,"issues":[{"statement":"...","problem":"contradicts|not in source"}]},"completeness":{"score":0-100,"missingTopics":["..."]},"summary":"one sentence"}`;
+    const evaluation = extractJSON(await generateWithOllama(prompt, 90000));
+    if (!evaluation) return res.status(502).json({ ok: false, error: "The model did not return a readable evaluation. Try again." });
+    res.json({ ok: true, evaluation, sources: src.refs });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Evaluation failed" });
+  }
+});
+
+app.post("/api/education/study-guide/assist", requirePresentationPermission("generate"), async (req, res) => {
+  try {
+    const { guideId, action, instruction, selection } = req.body || {};
+    const guide = sharedDatabase.getStudyGuides().find((g: any) => g.id === guideId);
+    if (!guide) return res.status(404).json({ ok: false, error: "Study guide not found" });
+    const verbs: Record<string, string> = {
+      explain: "Explain the following in plain language for a student preparing for finals.",
+      summarize: "Summarize the following in five short bullet points.",
+      research: "List what a student should research further about the following, and why.",
+      evaluate: "Assess the accuracy and clarity of the following and list specific fixes.",
+      revise: "Rewrite the following to be clearer and more accurate. Keep the same structure.",
+      question: "Answer the student's question using only the study guide below.",
+    };
+    const verb = verbs[String(action)];
+    if (!verb) return res.status(400).json({ ok: false, error: "Unknown action" });
+    const target = typeof selection === "string" && selection.trim() ? selection : guideAsText(guide);
+    const prompt = `${verb}${instruction ? "\nInstruction: " + String(instruction) : ""}
+
+STUDY GUIDE CONTEXT:
+${guideAsText(guide).slice(0, 4000)}
+
+TEXT:
+${target.slice(0, 6000)}`;
+    res.json({ ok: true, text: await generateWithOllama(prompt, 90000) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Assistant request failed" });
+  }
+});
+
+app.post("/api/education/study-guide/practice", requirePresentationPermission("generate"), async (req, res) => {
+  try {
+    const { guideId, sectionIndex, count } = req.body || {};
+    const guide = sharedDatabase.getStudyGuides().find((g: any) => g.id === guideId);
+    if (!guide) return res.status(404).json({ ok: false, error: "Study guide not found" });
+    const sec = Array.isArray(guide.sections) ? guide.sections[Number(sectionIndex)] : null;
+    if (!sec) return res.status(400).json({ ok: false, error: "Choose a section to build practice questions from." });
+    const n = Math.min(10, Math.max(1, Number(count) || 3));
+    const prompt = `Write ${n} practice questions with model answers for this study guide section. Use only the section text.
+
+Section: ${sec.heading || ""}
+Key concepts: ${(sec.keyConcepts || []).join("; ")}
+${sec.explanation || ""}
+
+Return ONLY valid JSON: {"questions":[{"question":"...","answer":"..."}]}`;
+    const parsed = extractJSON(await generateWithOllama(prompt, 90000));
+    const questions = Array.isArray(parsed?.questions) ? parsed.questions.filter((q: any) => q?.question && q?.answer) : [];
+    if (questions.length === 0) return res.status(502).json({ ok: false, error: "The model returned no usable questions. Try again." });
+    res.json({ ok: true, questions });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Practice generation failed" });
+  }
+});
+
+app.post("/api/education/flashcards/evaluate", requirePresentationPermission("generate"), async (req, res) => {
+  try {
+    const { deckId, guideId } = req.body || {};
+    const cards = sharedDatabase.getFlashcards(String(deckId || ""));
+    if (cards.length === 0) return res.status(404).json({ ok: false, error: "No cards in this deck" });
+    // Duplicate and empty-field checks need no model.
+    const norm = (t: unknown) => String(t ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+    const seen = new Map<string, string>();
+    const duplicates: Array<{ id: string; of: string }> = [];
+    const empty: string[] = [];
+    for (const c of cards) {
+      if (!norm(c.front) || !norm(c.back)) empty.push(c.id);
+      const key = norm(c.front);
+      if (key && seen.has(key)) duplicates.push({ id: c.id, of: seen.get(key) as string });
+      else if (key) seen.set(key, c.id);
+    }
+    const guide = guideId ? sharedDatabase.getStudyGuides().find((g: any) => g.id === guideId) : null;
+    let verdicts: any[] = [];
+    if (guide) {
+      const list = cards.map((c: any) => ({ id: c.id, front: c.front, back: c.back }));
+      const prompt = `Check each flashcard against the study guide. A card is "supported" if its answer is stated or directly implied by the guide, "unsupported" if not, and "unclear" if the wording is ambiguous. Rate answer quality 1-5.
+
+STUDY GUIDE:
+${guideAsText(guide)}
+
+CARDS:
+${JSON.stringify(list)}
+
+Return ONLY valid JSON: {"results":[{"id":"...","verdict":"supported|unsupported|unclear","quality":1-5,"note":"short reason"}]}`;
+      const parsed = extractJSON(await generateWithOllama(prompt, 120000));
+      verdicts = Array.isArray(parsed?.results) ? parsed.results : [];
+    }
+    res.json({ ok: true, duplicates, empty, verdicts, modelChecked: Boolean(guide) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Card evaluation failed" });
+  }
+});
+
+// Saves a text export into the export folder (no browser dialog). The client sends only the
+// filename stem, format and content; the folder is fixed on the server.
+app.post("/api/exports/save", requirePresentationPermission("export"), (req, res) => {
+  try {
+    const { filename, format, content } = req.body || {};
+    const exts: Record<string, string> = { md: "md", tsv: "tsv", txt: "txt" };
+    const ext = exts[String(format)];
+    if (!ext) return res.status(400).json({ ok: false, error: "format must be md, tsv or txt" });
+    if (typeof content !== "string" || content.length === 0) return res.status(400).json({ ok: false, error: "content is required" });
+    const base = String(filename || "export").replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g, "").slice(0, 80) || "export";
+    const dir = process.env.FOUNDRY_EXPORT_DIR || path.join(os.homedir(), "Downloads");
+    fs.mkdirSync(dir, { recursive: true });
+    let target = path.join(dir, `${base}.${ext}`);
+    for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${base}-${n}.${ext}`);
+    fs.writeFileSync(target, content, "utf8");
+    res.json({ ok: true, path: target, bytes: Buffer.byteLength(content, "utf8") });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Save failed" });
+  }
+});
+
 app.post("/api/education/study-guide/export", (req, res) => {
   try {
     const body = req.body || {};
@@ -3533,7 +4421,7 @@ app.get("/api/academic/flashcards/decks", (req, res) => {
   }
 });
 
-app.post("/api/academic/flashcards/decks", (req, res) => {
+app.post("/api/academic/flashcards/decks", requirePresentationPermission("create"), (req, res) => {
   try {
     const body = req.body || {};
     const now = Date.now();
@@ -3564,7 +4452,7 @@ app.get("/api/academic/flashcards", (req, res) => {
   }
 });
 
-app.post("/api/academic/flashcards", (req, res) => {
+app.post("/api/academic/flashcards", requirePresentationPermission("create"), (req, res) => {
   try {
     const body = req.body || {};
     const now = Date.now();
@@ -3590,7 +4478,7 @@ app.post("/api/academic/flashcards", (req, res) => {
 });
 
 // EDU-07: Edit a single flashcard
-app.patch("/api/academic/flashcards/:id", (req, res) => {
+app.patch("/api/academic/flashcards/:id", requirePresentationPermission("modify"), (req, res) => {
   try {
     const body = req.body || {};
     const decks = sharedDatabase.getFlashcardDecks();
@@ -3611,7 +4499,7 @@ app.patch("/api/academic/flashcards/:id", (req, res) => {
 
 // EDU-07: SM-2 spaced repetition review
 // quality: 0-5 (0=complete blackout, 3=correct with difficulty, 5=perfect)
-app.post("/api/academic/flashcards/:id/review", (req, res) => {
+app.post("/api/academic/flashcards/:id/review", requirePresentationPermission("modify"), (req, res) => {
   try {
     const body = req.body || {};
     const quality = Math.max(0, Math.min(5, Number(body.quality) ?? 3));
@@ -3648,7 +4536,7 @@ app.post("/api/academic/flashcards/:id/review", (req, res) => {
 });
 
 // EDU-07: AI flashcard generation from course materials or study guide
-app.post("/api/education/flashcards/generate", async (req, res) => {
+app.post("/api/education/flashcards/generate", requirePresentationPermission("generate"), async (req, res) => {
   try {
     const body = req.body || {};
     const courseId = body.courseId || "CS-304";
@@ -3723,6 +4611,7 @@ Rules:
       title: data.deckTitle || deckTitle,
       description: body.description || "",
       sourceDocumentId: docIds[0] || null,
+      studyGuideId: guideId || null,
       tags: Array.isArray(body.tags) ? body.tags : [],
       createdAt: now,
       updatedAt: now,
@@ -3904,6 +4793,7 @@ app.post("/api/canvas/relationships", (req, res) => {
       sourceDocumentIds: Array.isArray(body.sourceDocumentIds) ? body.sourceDocumentIds : [],
       status: body.status || "approved",
       createdBy: body.createdBy || "user",
+      connectorId: body.connectorId ? String(body.connectorId) : undefined,
       createdAt: body.createdAt || now,
       updatedAt: now,
     };
@@ -4524,12 +5414,169 @@ function broadcast(msg: any, senderWs?: WebSocket, targetBoardId?: string) {
   }
 }
 
+// UI-STD-001 Phase 8 — per-board commit serialization. Normal editing still
+// uses the existing operation messages; this lock only orders durable writes
+// and makes retry/stale-revision checks atomic within the managed runtime.
+const boardWriteQueues = new Map<string, Promise<unknown>>();
+const savePreflightInFlight = new Map<string, number>();
+function withBoardWriteLock<T>(boardId: string, task: () => Promise<T>): Promise<T> {
+  const previous = boardWriteQueues.get(boardId) || Promise.resolve();
+  const result = previous.catch(() => undefined).then(task);
+  const tail = result.then(() => undefined, () => undefined);
+  boardWriteQueues.set(boardId, tail);
+  void tail.finally(() => {
+    if (boardWriteQueues.get(boardId) === tail) boardWriteQueues.delete(boardId);
+  });
+  return result;
+}
+
+// UI-STD-001 Phase 7/8 — persistence ack helper. The operation is lazy so the
+// durable receipt gate runs before the write. Confirmed operation IDs are
+// acknowledged again without writing twice; stale base revisions are rejected.
+function persistWithAck(
+  ws: WebSocket,
+  boardId: string,
+  ack: Record<string, string> | null,
+  operation: () => Promise<unknown>,
+  label: string,
+  options: { baseBoardRevision?: number } = {},
+): void {
+  const operationId = ack?.operationId || ack?.clientToken || null;
+  const clientToken = ack?.clientToken || null;
+  void (async () => {
+    try {
+      await withBoardWriteLock(boardId, async () => {
+      let revision = (await sqliteBoardStore.getBoardSaveState(boardId)).revision;
+      const sendError = (code: string, error: unknown, currentRevision = revision) => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({
+            type: "persistence:error", boardId, ...(ack || {}), code,
+            error: String(error), boardRevision: currentRevision, currentRevision,
+          }));
+        }
+      };
+      if (operationId) {
+        const gate = await sqliteBoardStore.beginSaveOperation({
+          operationId,
+          boardId,
+          kind: label,
+          clientToken,
+          baseRevision: options.baseBoardRevision ?? null,
+        });
+        if (gate.disposition === "confirmed") {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({
+              type: "persistence:ack", boardId, ...(ack || {}),
+              boardRevision: gate.receipt?.revision || revision, duplicate: true,
+            }));
+          }
+          return;
+        }
+        if (gate.disposition === "processing") {
+          sendError("OPERATION_IN_PROGRESS", "Operation is already being persisted", revision);
+          return;
+        }
+        if (gate.disposition === "conflict") {
+          sendError("OPERATION_BOARD_MISMATCH", "Operation belongs to a different board", revision);
+          return;
+        }
+        if (options.baseBoardRevision !== undefined && options.baseBoardRevision !== revision) {
+          await sqliteBoardStore.completeSaveOperation(operationId, "conflict", revision, "STALE_BOARD_REVISION");
+          sendError("SAVE_CONFLICT", `Expected board revision ${options.baseBoardRevision}, found ${revision}`, revision);
+          return;
+        }
+      }
+      try {
+        await operation();
+        revision = await sqliteBoardStore.advanceBoardRevision(boardId);
+        if (operationId) await sqliteBoardStore.completeSaveOperation(operationId, "confirmed", revision);
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "persistence:ack", boardId, ...(ack || {}), boardRevision: revision }));
+        }
+      } catch (err) {
+        console.error(`[Persistence] Error persisting ${label}:`, err);
+        if (operationId) {
+          try { await sqliteBoardStore.completeSaveOperation(operationId, "failed", revision, String(err)); } catch {}
+        }
+        sendError("PERSISTENCE_FAILED", err, revision);
+      }
+    });
+    } finally {
+      if (operationId) savePreflightInFlight.delete(operationId);
+    }
+  })().catch((err) => console.error(`[Persistence] Commit gate failed for ${label}:`, err));
+}
+
+function baseRevisionOptions(data: any): { baseBoardRevision?: number } {
+  return typeof data?.baseBoardRevision === "number" ? { baseBoardRevision: data.baseBoardRevision } : {};
+}
+
+// Run before any in-memory element mutation. This is what makes duplicate and
+// stale messages harmless to both SQLite and the live board cache.
+async function preflightCommittedSave(ws: WebSocket, data: any): Promise<boolean> {
+  const committedTypes = new Set([
+    "element:create", "element:update", "elements:batch_update", "element:delete",
+    "elements:batch_delete", "operation:apply", "board:replace",
+  ]);
+  if (!committedTypes.has(data?.type) || data?.transient) return true;
+  const operationId = String(data?.clientToken || data?.operation?.operationId || "");
+  if (!operationId) return true;
+  const boardId = data?.operation?.boardId || data?.boardId || clientBoardMap.get(ws) || DEFAULT_BOARD_ID;
+  const ack = data?.clientToken
+    ? { clientToken: String(data.clientToken) }
+    : { operationId: String(data.operation.operationId) };
+  const sendError = (code: string, message: string, revision?: number) => {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "persistence:error", boardId, ...ack, code, error: message, ...(revision !== undefined ? { boardRevision: revision, currentRevision: revision } : {}) }));
+    }
+  };
+  const existing = await sqliteBoardStore.getSaveOperation(operationId);
+  if (existing && existing.boardId !== boardId) {
+    sendError("OPERATION_BOARD_MISMATCH", "Operation belongs to a different board");
+    return false;
+  }
+  if (existing?.status === "confirmed") {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "persistence:ack", boardId, ...ack, boardRevision: existing.revision, duplicate: true }));
+    }
+    return false;
+  }
+  if (existing?.status === "processing" || savePreflightInFlight.has(operationId)) {
+    sendError("OPERATION_IN_PROGRESS", "Operation is already being persisted");
+    return false;
+  }
+  if (typeof data?.baseBoardRevision === "number") {
+    const state = await sqliteBoardStore.getBoardSaveState(boardId);
+    if (state.revision !== data.baseBoardRevision) {
+      const gate = await sqliteBoardStore.beginSaveOperation({
+        operationId, boardId, kind: data.type, clientToken: data.clientToken ? String(data.clientToken) : null,
+        baseRevision: data.baseBoardRevision,
+      });
+      if (gate.disposition === "created") {
+        await sqliteBoardStore.completeSaveOperation(operationId, "conflict", state.revision, "STALE_BOARD_REVISION");
+      }
+      sendError("SAVE_CONFLICT", `Expected board revision ${data.baseBoardRevision}, found ${state.revision}`, state.revision);
+      return false;
+    }
+  }
+  const marker = Date.now();
+  savePreflightInFlight.set(operationId, marker);
+  // If a message conflicts before reaching persistWithAck, do not leave the
+  // operation blocked longer than the client's acknowledgment retry window.
+  setTimeout(() => {
+    if (savePreflightInFlight.get(operationId) === marker) savePreflightInFlight.delete(operationId);
+  }, 5000).unref?.();
+  return true;
+}
+
 wss.on("connection", (ws: WebSocket) => {
   let currentUserId: string | null = null;
 
   ws.on("message", async (raw) => {
     try {
       const data = JSON.parse(raw.toString());
+
+      if (!await preflightCommittedSave(ws, data)) return;
 
       switch (data.type) {
         case "user:init": {
@@ -4550,6 +5597,7 @@ wss.on("connection", (ws: WebSocket) => {
 
           // Send current state to newly joined user
           const elementsMap = await getBoardElementsMap(targetBoardId);
+          const targetSaveState = await sqliteBoardStore.getBoardSaveState(targetBoardId);
           ws.send(
             JSON.stringify({
               type: "board:init",
@@ -4557,6 +5605,7 @@ wss.on("connection", (ws: WebSocket) => {
               elements: Array.from(elementsMap.values()),
               users: Array.from(usersMap.values()),
               history: getBoardActivityList(targetBoardId).slice(-50),
+              revision: targetSaveState.revision,
             })
           );
 
@@ -4594,6 +5643,7 @@ wss.on("connection", (ws: WebSocket) => {
           }
           const elementsMap = await getBoardElementsMap(newBoardId);
           const usersMap = getBoardUsersMap(newBoardId);
+          const newSaveState = await sqliteBoardStore.getBoardSaveState(newBoardId);
           ws.send(
             JSON.stringify({
               type: "board:init",
@@ -4601,6 +5651,7 @@ wss.on("connection", (ws: WebSocket) => {
               elements: Array.from(elementsMap.values()),
               users: Array.from(usersMap.values()),
               history: getBoardActivityList(newBoardId).slice(-50),
+              revision: newSaveState.revision,
             })
           );
           break;
@@ -4718,9 +5769,14 @@ wss.on("connection", (ws: WebSocket) => {
             revsMap.set(data.element.id, rev);
             const elWithRev = { ...data.element, revision: rev };
             elementsMap.set(data.element.id, elWithRev);
-            boardStore.createElement(boardId, elWithRev as any).catch((err) => {
-              console.error("[Persistence] Error persisting created element:", err);
-            });
+            persistWithAck(
+              ws,
+              boardId,
+              data.clientToken ? { clientToken: String(data.clientToken) } : null,
+              () => boardStore.createElement(boardId, elWithRev as any),
+              "created element",
+              baseRevisionOptions(data),
+            );
             broadcast({ type: "element:created", boardId, element: elWithRev }, ws, boardId);
 
             const user = currentUserId ? activeUsers.get(currentUserId) : null;
@@ -4744,13 +5800,25 @@ wss.on("connection", (ws: WebSocket) => {
             const revsMap = getRevisionsMap(boardId);
 
             const existing = elementsMap.get(data.element.id) || ({} as any);
+            if (data.transient) {
+              // UI-STD-001 Phase 2: ephemeral drag update — broadcast to peers without
+              // touching server state, revisions, or SQLite. The drag commit
+              // (operation:apply on pointer release) persists the final position once.
+              broadcast({ type: "element:updated", boardId, element: { ...existing, ...data.element }, transient: true }, ws, boardId);
+              break;
+            }
             const rev = (revsMap.get(data.element.id) || 1) + 1;
             revsMap.set(data.element.id, rev);
             const merged = { ...existing, ...data.element, revision: rev };
             elementsMap.set(data.element.id, merged);
-            boardStore.updateElement(boardId, merged as any).catch((err) => {
-              console.error("[Persistence] Error persisting updated element:", err);
-            });
+            persistWithAck(
+              ws,
+              boardId,
+              data.clientToken ? { clientToken: String(data.clientToken) } : null,
+              () => boardStore.updateElement(boardId, merged as any),
+              "updated element",
+              baseRevisionOptions(data),
+            );
             broadcast({ type: "element:updated", boardId, element: merged }, ws, boardId);
           }
           break;
@@ -4762,6 +5830,16 @@ wss.on("connection", (ws: WebSocket) => {
             const elementsMap = await getBoardElementsMap(boardId);
             const revsMap = getRevisionsMap(boardId);
 
+            if (data.transient) {
+              // UI-STD-001 Phase 2: ephemeral drag batch — broadcast live positions to
+              // peers without touching server state, revisions, or SQLite.
+              const transientList = data.elements.map((el: BoardElement) => ({
+                ...(elementsMap.get(el.id) || ({} as any)),
+                ...el,
+              }));
+              broadcast({ type: "elements:batch_updated", boardId, elements: transientList, transient: true }, ws, boardId);
+              break;
+            }
             const mergedList: any[] = [];
             data.elements.forEach((el: BoardElement) => {
               const existing = elementsMap.get(el.id) || ({} as any);
@@ -4771,9 +5849,14 @@ wss.on("connection", (ws: WebSocket) => {
               elementsMap.set(el.id, merged);
               mergedList.push(merged);
             });
-            boardStore.batchUpdateElements(boardId, mergedList).catch((err) => {
-              console.error("[Persistence] Error persisting batch update:", err);
-            });
+            persistWithAck(
+              ws,
+              boardId,
+              data.clientToken ? { clientToken: String(data.clientToken) } : null,
+              () => boardStore.batchUpdateElements(boardId, mergedList),
+              "batch update",
+              baseRevisionOptions(data),
+            );
             broadcast({ type: "elements:batch_updated", boardId, elements: mergedList }, ws, boardId);
           }
           break;
@@ -4788,9 +5871,14 @@ wss.on("connection", (ws: WebSocket) => {
             const el = elementsMap.get(data.id);
             elementsMap.delete(data.id);
             revsMap.delete(data.id);
-            boardStore.deleteElement(boardId, data.id).catch((err) => {
-              console.error("[Persistence] Error persisting deleted element:", err);
-            });
+            persistWithAck(
+              ws,
+              boardId,
+              data.clientToken ? { clientToken: String(data.clientToken) } : null,
+              () => boardStore.deleteElement(boardId, data.id),
+              "deleted element",
+              baseRevisionOptions(data),
+            );
             broadcast({ type: "element:deleted", boardId, id: data.id }, ws, boardId);
 
             const user = currentUserId ? activeUsers.get(currentUserId) : null;
@@ -4817,9 +5905,14 @@ wss.on("connection", (ws: WebSocket) => {
               elementsMap.delete(id);
               revsMap.delete(id);
             });
-            boardStore.batchDeleteElements(boardId, data.ids).catch((err) => {
-              console.error("[Persistence] Error persisting batch delete:", err);
-            });
+            persistWithAck(
+              ws,
+              boardId,
+              data.clientToken ? { clientToken: String(data.clientToken) } : null,
+              () => boardStore.batchDeleteElements(boardId, data.ids),
+              "batch delete",
+              baseRevisionOptions(data),
+            );
             broadcast({ type: "elements:batch_deleted", boardId, ids: data.ids }, ws, boardId);
 
             const user = currentUserId ? activeUsers.get(currentUserId) : null;
@@ -4882,9 +5975,14 @@ wss.on("connection", (ws: WebSocket) => {
 
             elementsMap.delete(op.elementId);
             revsMap.delete(op.elementId);
-            boardStore.deleteElement(boardId, op.elementId).catch((err) => {
-              console.error("[Persistence] Error persisting operation delete:", err);
-            });
+            persistWithAck(
+              ws,
+              boardId,
+              op.operationId ? { operationId: String(op.operationId) } : null,
+              () => boardStore.deleteElement(boardId, op.elementId),
+              "operation delete",
+              baseRevisionOptions(data),
+            );
             broadcast({ type: "element:deleted", boardId, id: op.elementId }, undefined, boardId);
             ws.send(JSON.stringify({ type: "element:deleted", boardId, id: op.elementId }));
 
@@ -4903,9 +6001,14 @@ wss.on("connection", (ws: WebSocket) => {
             el.revision = rev;
             revsMap.set(el.id, rev);
             elementsMap.set(el.id, el);
-            boardStore.createElement(boardId, el as any).catch((err) => {
-              console.error("[Persistence] Error persisting operation create:", err);
-            });
+            persistWithAck(
+              ws,
+              boardId,
+              op.operationId ? { operationId: String(op.operationId) } : null,
+              () => boardStore.createElement(boardId, el as any),
+              "operation create",
+              baseRevisionOptions(data),
+            );
             broadcast({ type: "element:created", boardId, element: el }, undefined, boardId);
             ws.send(JSON.stringify({ type: "element:created", boardId, element: el }));
 
@@ -4953,9 +6056,14 @@ wss.on("connection", (ws: WebSocket) => {
             revsMap.set(op.elementId, rev);
             const updated = { ...result.reconciledElement, revision: rev };
             elementsMap.set(op.elementId, updated);
-            boardStore.updateElement(boardId, updated as any).catch((err) => {
-              console.error("[Persistence] Error persisting operation update:", err);
-            });
+            persistWithAck(
+              ws,
+              boardId,
+              op.operationId ? { operationId: String(op.operationId) } : null,
+              () => boardStore.updateElement(boardId, updated as any),
+              "operation update",
+              baseRevisionOptions(data),
+            );
 
             broadcast({ type: "element:updated", boardId, element: updated }, undefined, boardId);
             ws.send(JSON.stringify({ type: "element:updated", boardId, element: updated }));
@@ -5000,9 +6108,14 @@ wss.on("connection", (ws: WebSocket) => {
             });
 
             if (mergedList.length > 0) {
-              boardStore.batchUpdateElements(boardId, mergedList).catch((err) => {
-                console.error("[Persistence] Error persisting operation batch update:", err);
-              });
+              persistWithAck(
+                ws,
+                boardId,
+                op.operationId ? { operationId: String(op.operationId) } : null,
+                () => boardStore.batchUpdateElements(boardId, mergedList),
+                "operation batch update",
+                baseRevisionOptions(data),
+              );
               broadcast({ type: "elements:batch_updated", boardId, elements: mergedList }, undefined, boardId);
               ws.send(JSON.stringify({ type: "elements:batch_updated", boardId, elements: mergedList }));
 
@@ -5033,9 +6146,14 @@ wss.on("connection", (ws: WebSocket) => {
               elementsMap.delete(id);
               revsMap.delete(id);
             });
-            boardStore.batchDeleteElements(boardId, ids).catch((err) => {
-              console.error("[Persistence] Error persisting operation batch delete:", err);
-            });
+            persistWithAck(
+              ws,
+              boardId,
+              op.operationId ? { operationId: String(op.operationId) } : null,
+              () => boardStore.batchDeleteElements(boardId, ids),
+              "operation batch delete",
+              baseRevisionOptions(data),
+            );
             broadcast({ type: "elements:batch_deleted", boardId, ids }, undefined, boardId);
             ws.send(JSON.stringify({ type: "elements:batch_deleted", boardId, ids }));
 
@@ -5056,10 +6174,17 @@ wss.on("connection", (ws: WebSocket) => {
               revsMap.set(el.id, rev);
               elementsMap.set(el.id, el);
               list.push(el);
-              boardStore.createElement(boardId, el as any).catch((err) => {
-                console.error("[Persistence] Error persisting operation batch create:", err);
-              });
             });
+            if (list.length > 0) {
+              persistWithAck(
+                ws,
+                boardId,
+                op.operationId ? { operationId: String(op.operationId) } : null,
+                () => boardStore.batchUpdateElements(boardId, list),
+                "operation batch create",
+                baseRevisionOptions(data),
+              );
+            }
             broadcast({ type: "elements:batch_updated", boardId, elements: list }, undefined, boardId);
             ws.send(JSON.stringify({ type: "elements:batch_updated", boardId, elements: list }));
 
@@ -5082,9 +6207,14 @@ wss.on("connection", (ws: WebSocket) => {
             const elementsMap = await getBoardElementsMap(boardId);
             elementsMap.clear();
             data.elements.forEach((el: BoardElement) => elementsMap.set(el.id, el));
-            boardStore.replaceBoardElements(boardId, data.elements as any).catch((err) => {
-              console.error("[Persistence] Error persisting board replace:", err);
-            });
+            persistWithAck(
+              ws,
+              boardId,
+              data.clientToken ? { clientToken: String(data.clientToken) } : null,
+              () => boardStore.replaceBoardElements(boardId, data.elements as any),
+              "board replace",
+              baseRevisionOptions(data),
+            );
             broadcast({ type: "board:synced", boardId, elements: data.elements }, ws, boardId);
           }
           break;

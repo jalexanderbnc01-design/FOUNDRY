@@ -82,11 +82,14 @@ export type ShapeType =
 
 export type LineStyle = "straight" | "curved" | "orthogonal";
 
-export type AnchorPosition = "top" | "bottom" | "left" | "right" | "center";
+// UI-STD-001 Phase 3: "auto" = automatic attachment — the edge facing the connected
+// element is chosen dynamically as elements move. Explicit edges = fixed attachment
+// (all pre-Phase-3 boards keep their stored edge, preserving existing behavior).
+export type AnchorPosition = "top" | "bottom" | "left" | "right" | "center" | "auto";
 
 export type EditorRailMode = "select" | "draw" | "vector";
 
-export type ViewMode = "flat" | "soft-3d" | "deep-3d" | "presentation";
+export type ViewMode = "flat" | "presentation";
 
 export type HtmlCardState = "live" | "snapshot" | "image" | "code";
 
@@ -109,6 +112,28 @@ export interface CommentReply {
   timestamp: number;
 }
 
+/**
+ * Phase 2 — Shared Slate Notes document reference.
+ * Foundry stores only this lightweight reference; Slate Notes / the source
+ * provider remains the owner of document content.
+ */
+export interface SlateDocumentReference {
+  documentId: string;
+  provider: string; // "slate-notes" | "notion" | "obsidian" | "google-docs" | ...
+  title: string;
+  sourceUrl?: string;
+  icon?: string;
+  lastModified?: string;
+  path?: string; // provider-native path (e.g. Obsidian relative path)
+  status?: string; // runtime availability hint
+}
+
+/**
+ * Phase 3 — document-card display modes. Persisted per-element so a card's
+ * chosen mode survives save/reload. Compact is the Phase 2 default layout.
+ */
+export type DocumentDisplayMode = "compact" | "preview" | "expanded" | "workflow";
+
 export interface BoardElement {
   id: string;
   type: ElementType;
@@ -124,7 +149,7 @@ export interface BoardElement {
   fillColor?: string;
   strokeColor?: string;
   strokeWidth?: number;
-  strokeStyle?: "solid" | "dashed";
+  strokeStyle?: "solid" | "dashed" | "dotted"; // UI-STD-001 Phase 5: dotted dash pattern
   fontSize?: number;
   textAlign?: "left" | "center" | "right";
   points?: Point[]; // for freehand drawings
@@ -145,11 +170,20 @@ export interface BoardElement {
   arrowStart?: boolean;
   arrowEnd?: boolean;
   lineStyle?: LineStyle;
+  /** UI-STD-001 Phase 4: "avoid" = obstacle-aware orthogonal routing; absent/direct = existing style rendering. */
+  routing?: "direct" | "avoid";
   title?: string;
   locked?: boolean;
   hidden?: boolean;
   cornerRadius?: number;
   groupId?: string;
+  // UI-STD-001 Phase 7 — independent dimensions per document display mode.
+  // Keys are DocumentDisplayMode values; only modes the user has sized are present.
+  displaySizes?: Partial<Record<DocumentDisplayMode, { width: number; height: number }>>;
+  // UI-STD-001 Phase 7 — layout locks (distinct from `locked`, which blocks all edits).
+  lockPosition?: boolean;
+  lockDimensions?: boolean;
+  lockAspectRatio?: boolean;
   frameId?: string;
   createdBy?: string;
   depth?: number; // 0 = board surface, 1 = notes, 2 = media/HTML, 3 = active elevated
@@ -182,6 +216,10 @@ export interface BoardElement {
   courseId?: string;
   documentId?: string;
   sourceDocumentIds?: string[];
+  // Phase 2 — Slate Notes library document reference (document-card elements)
+  slateDocument?: SlateDocumentReference;
+  // Phase 3 — persisted display mode for document-card elements
+  documentDisplayMode?: DocumentDisplayMode;
   sourceReferences?: Array<{ id: string; title: string; detail?: string }>;
   interactionMode?: "canvas" | "application" | "app";
   expanded?: boolean;
@@ -328,7 +366,15 @@ export type RelationshipType =
   | "answers"
   | "reviews"
   | "references"
-  | "assesses";
+  | "assesses"
+  // Phase 4 — document workflow mapping. These have no honest equivalent among
+  // the identifiers above (see Section 2 of the Phase 4 brief), so they are new.
+  | "input"
+  | "output"
+  | "approval"
+  | "automation"
+  | "feedback"
+  | "conditional";
 
 export interface CanvasRelationship {
   id: string;
@@ -344,6 +390,10 @@ export interface CanvasRelationship {
   createdBy: "user" | "ai";
   createdAt: number;
   updatedAt: number;
+  // Phase 4 — id of the visual connector element this relationship drives, so
+  // editing/reversing/removing the relationship can keep that one connector in
+  // sync instead of guessing which connector it was.
+  connectorId?: string;
 }
 
 export interface CanvasPreviewItem {

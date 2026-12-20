@@ -10,6 +10,8 @@ export const STORAGE_KEYS = {
   CONTROLLER_RECT: "slate-whiteboard-controller-v1",
   MIDDLE_DIVIDER: "slate-education-middle-split-v1",
   DARK_MODE: "whiteboard_dark_mode",
+  // UI-STD-001 Phase 7 — named workspace layout presets.
+  LAYOUT_PRESETS: "foundry-layout-presets-v1",
 } as const;
 
 export interface StorageVerificationResult {

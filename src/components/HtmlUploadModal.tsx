@@ -95,20 +95,20 @@ const SAMPLE_HTML_TEMPLATES: TemplateItem[] = [
 </div>`,
   },
   {
-    name: "Cyber Callout Banner",
-    badge: "3D Callout",
+    name: "Live DOM Callout Banner",
+    badge: "Live Callout",
     desc: "Dark mode banner with high contrast typography",
     html: `<div style="font-family: -apple-system, sans-serif; background: #0f172a; color: #f8fafc; padding: 16px; border-radius: 10px; border: 1px solid #334155;">
   <div style="display: flex; gap: 12px; align-items: flex-start;">
     <div style="font-size: 24px; line-height: 1;">⚡</div>
     <div style="flex: 1;">
-      <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #38bdf8; font-weight: 700; margin-bottom: 4px;">Simulated CSS3D Perspective</div>
-      <div style="font-size: 14px; font-weight: 700; color: #ffffff; margin-bottom: 6px;">3D Canvas Layer Ready</div>
+      <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #38bdf8; font-weight: 700; margin-bottom: 4px;">Live DOM Card</div>
+      <div style="font-size: 14px; font-weight: 700; color: #ffffff; margin-bottom: 6px;">Interactive HTML on the Canvas</div>
       <p style="font-size: 12px; color: #94a3b8; margin: 0 0 10px 0; line-height: 1.5;">
-        Toggle the <b>3D TILT</b> switch in the canvas HUD to tilt this HTML card into 3D space with genuine perspective and depth.
+        This card stays a live DOM surface — scripts, styles, and interactions keep working right on the whiteboard.
       </p>
       <span style="font-size: 11px; background: #1e293b; color: #5eead4; border: 1px solid #0f766e; padding: 2px 8px; border-radius: 4px; font-family: monospace;">
-        rotateX(36deg) rotateZ(-3deg)
+        state: live
       </span>
     </div>
   </div>

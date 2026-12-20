@@ -1,7 +1,7 @@
 /**
  * Foundry Intelligent Spatial Workspace — SmartFitCalculator
- * Seven deterministic camera-fitting modes that account for the 3D perspective
- * transform, fixed chrome (nav/toolbar/statusbar), minimum readable zoom, and
+ * Seven deterministic camera-fitting modes that account for fixed chrome
+ * (nav/toolbar/statusbar), minimum readable zoom, and
  * floating window positions.  Uses the CanvasBridgeAdapter's setViewport to
  * update the canvas without touching React state directly.
  */
@@ -89,7 +89,7 @@ class SmartFitCalculatorService {
     };
   }
 
-  private getCanvasBounds(elements: BoardElement[], is3D: boolean) {
+  private getCanvasBounds(elements: BoardElement[]) {
     if (elements.length === 0) return null;
     let minX = Infinity,
       minY = Infinity,
@@ -105,18 +105,6 @@ class SmartFitCalculatorService {
       minY = Math.min(minY, y);
       maxX = Math.max(maxX, x + w);
       maxY = Math.max(maxY, y + h);
-    }
-
-    if (is3D && typeof document !== "undefined") {
-      // Conservative vertical expansion to account for perspective foreshortening.
-      // With pitch ≈ 24° the top of the canvas tilts away; content spans more screen height.
-      const pitch = parseFloat(
-        document.documentElement.style.getPropertyValue("--foundry-tilt-pitch") || "24"
-      );
-      const sinP = Math.abs(Math.sin((pitch * Math.PI) / 180));
-      // Add ~25% extra vertical range as a safety margin
-      const extra = (maxY - minY) * sinP * 0.25;
-      maxY += extra;
     }
 
     return { minX, minY, maxX, maxY };
@@ -148,12 +136,11 @@ class SmartFitCalculatorService {
   private async computeFit(mode: FitMode, adapter: CanvasBridgeAdapter): Promise<Viewport | null> {
     const elements = adapter.getElements().filter((e) => e.type !== "connector");
     const selectedIds = adapter.getSelectedIds();
-    const is3D = adapter.getPerspectiveMode?.() === "3d";
 
     switch (mode) {
       case "fit_content":
       case "fit_all": {
-        const bounds = this.getCanvasBounds(elements, is3D);
+        const bounds = this.getCanvasBounds(elements);
         if (!bounds) return null;
         return this.calcViewportForBounds(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY);
       }
@@ -161,7 +148,7 @@ class SmartFitCalculatorService {
       case "fit_selection": {
         const selected = elements.filter((e) => selectedIds.includes(e.id));
         if (selected.length === 0) return this.computeFit("fit_content", adapter);
-        const bounds = this.getCanvasBounds(selected, is3D);
+        const bounds = this.getCanvasBounds(selected);
         if (!bounds) return null;
         // Use tighter padding for selection fit
         return this.calcViewportForBounds(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY, 24);
@@ -194,7 +181,7 @@ class SmartFitCalculatorService {
             );
           });
           if (nearby.length > 0) {
-            const bounds = this.getCanvasBounds(nearby, is3D);
+            const bounds = this.getCanvasBounds(nearby);
             if (bounds) return this.calcViewportForBounds(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY);
           }
         }

@@ -34,9 +34,24 @@ export interface FoundrySettings {
     snapToEdges: boolean;
     cascadeOnOpen: boolean;
     rememberPositions: boolean;
+    // UI-STD-001 Phase 7 — layout management toggles.
+    restoreViewport: boolean;
+    rememberDisplaySizes: boolean;
     companionGap: number;
     defaultControllerWidth: number;
     defaultControllerHeight: number;
+  };
+  // UI-STD-001 Phase 8 — autosave, recovery and checkpoint preferences.
+  saveRecovery: {
+    autosave: boolean;
+    saveIntervalSeconds: number;
+    saveAfterInteractions: boolean;
+    saveBeforeBoardSwitch: boolean;
+    restoreLastSession: boolean;
+    recoveryDrafts: boolean;
+    automaticCheckpoints: boolean;
+    checkpointIntervalMinutes: number;
+    checkpointRetention: number;
   };
   htmlEngine: {
     sandboxIsolation: boolean;
@@ -81,6 +96,14 @@ export interface FoundrySettings {
     enableVisionAnalysis: boolean;
     preferLocalVisionModel: boolean;
   };
+  // Phase 5 — document-card synchronization preferences. Intervals reuse the
+  // Slate host's own Notion cache window (NOTION_CACHE_TTL_SECONDS, default 5m)
+  // so polling never outpaces the provider cache.
+  documentSync: {
+    autoRefresh: boolean;
+    refreshOnBoardOpen: boolean;
+    refreshIntervalMinutes: number;
+  };
 }
 
 class SettingsManagerService {
@@ -94,9 +117,22 @@ class SettingsManagerService {
       snapToEdges: true,
       cascadeOnOpen: true,
       rememberPositions: true,
+      restoreViewport: true,
+      rememberDisplaySizes: true,
       companionGap: 24,
       defaultControllerWidth: 600,
       defaultControllerHeight: 330,
+    },
+    saveRecovery: {
+      autosave: true,
+      saveIntervalSeconds: 30,
+      saveAfterInteractions: true,
+      saveBeforeBoardSwitch: true,
+      restoreLastSession: true,
+      recoveryDrafts: true,
+      automaticCheckpoints: true,
+      checkpointIntervalMinutes: 15,
+      checkpointRetention: 20,
     },
     htmlEngine: { sandboxIsolation: true, allowScripts: true, defaultCardWidth: 440, defaultCardHeight: 320 },
     storage: { persistenceDriver: "localStorage", autoBackupIntervalMinutes: 5 },
@@ -123,6 +159,11 @@ class SettingsManagerService {
       enableVisionAnalysis: true,
       preferLocalVisionModel: true,
     },
+    documentSync: {
+      autoRefresh: true,
+      refreshOnBoardOpen: true,
+      refreshIntervalMinutes: 5,
+    },
   };
 
   private listeners: Set<(settings: FoundrySettings) => void> = new Set();
@@ -144,6 +185,7 @@ class SettingsManagerService {
           navigation: { ...this.settings.navigation, ...(parsed.navigation || {}) },
           drawing: { ...this.settings.drawing, ...(parsed.drawing || {}) },
           windowManagement: { ...this.settings.windowManagement, ...(parsed.windowManagement || {}) },
+          saveRecovery: { ...this.settings.saveRecovery, ...(parsed.saveRecovery || {}) },
           htmlEngine: { ...this.settings.htmlEngine, ...(parsed.htmlEngine || {}) },
           storage: { ...this.settings.storage, ...(parsed.storage || {}) },
           collaboration: { ...this.settings.collaboration, ...(parsed.collaboration || {}) },
@@ -153,6 +195,7 @@ class SettingsManagerService {
           intelligentLayouts: { ...this.settings.intelligentLayouts, ...(parsed.intelligentLayouts || {}) },
           interactiveApps: { ...this.settings.interactiveApps, ...(parsed.interactiveApps || {}) },
           visualIntelligence: { ...this.settings.visualIntelligence, ...(parsed.visualIntelligence || {}) },
+          documentSync: { ...this.settings.documentSync, ...(parsed.documentSync || {}) },
         };
       }
     } catch (e) {

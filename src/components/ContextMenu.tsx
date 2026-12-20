@@ -1,5 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { BoardElement } from "../types";
+import { FOUNDRY_Z_LAYERS } from "../theme";
+import { getInterfaceInsets, menuPosition } from "../utils/layout";
 import {
   Copy,
   Trash2,
@@ -23,6 +25,7 @@ import {
   RotateCcw,
   Eye,
   ClipboardPaste,
+  BookOpen,
 } from "lucide-react";
 
 interface ContextMenuProps {
@@ -53,6 +56,7 @@ interface ContextMenuProps {
   onCreateShape?: () => void;
   onCreateFrame?: () => void;
   onCreateHtmlCard?: () => void;
+  onOpenSlateLibrary?: () => void;
   onZoomFit?: () => void;
   onResetZoom?: () => void;
   onToggleCleanBoard?: () => void;
@@ -90,6 +94,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   onCreateShape,
   onCreateFrame,
   onCreateHtmlCard,
+  onOpenSlateLibrary,
   onZoomFit,
   onResetZoom,
   onToggleCleanBoard,
@@ -103,6 +108,17 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     propSelectedElements ||
     elements.filter((el) => selectedIds.includes(el.id));
   const menuRef = useRef<HTMLDivElement>(null);
+  // UI-STD-001 Phase 6: measure the menu so edge clamping uses its real size.
+  const [menuSize, setMenuSize] = React.useState({ width: 240, height: 300 });
+  useEffect(() => {
+    if (!isOpen) return;
+    const el = menuRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && (Math.abs(r.width - menuSize.width) > 1 || Math.abs(r.height - menuSize.height) > 1)) {
+      setMenuSize({ width: r.width, height: r.height });
+    }
+  });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -130,11 +146,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 
   if (!isOpen) return null;
 
-  // Keep menu within screen boundaries
-  const menuWidth = 240;
-  const menuHeight = targetElement ? 360 : 300;
-  const safeX = Math.min(position.x, window.innerWidth - menuWidth - 10);
-  const safeY = Math.min(position.y, window.innerHeight - menuHeight - 10);
+  // UI-STD-001 Phase 6: keep the menu fully inside the workspace (viewport
+  // minus interface chrome), using its measured size.
+  const { x: safeX, y: safeY } = menuPosition(position.x, position.y, menuSize.width, menuSize.height, getInterfaceInsets());
 
   const isElementMenu = targetElement !== null || selectedElements.length > 0;
   const isLocked = targetElement?.locked || selectedElements.every((el) => el.locked);
@@ -154,8 +168,8 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   return (
     <div
       ref={menuRef}
-      style={{ left: safeX, top: safeY }}
-      className={`fixed z-[250] w-60 rounded-2xl p-1.5 border shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95 select-none ${
+      style={{ left: safeX, top: safeY, zIndex: FOUNDRY_Z_LAYERS.contextualTools }}
+      className={`fixed w-60 rounded-2xl p-1.5 border shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95 select-none ${
         isDarkMode
           ? "bg-[#121A1F]/95 border-[#39433F] shadow-[0_16px_40px_rgba(0,0,0,0.6)] text-[#E7E2D8]"
           : "bg-[#F2EFE7]/95 border-[#C7AE82] shadow-[0_12px_32px_rgba(0,0,0,0.14)] text-[#121A1F]"
@@ -505,6 +519,21 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
               <span>Add HTML Component</span>
             </div>
           </button>
+
+          {onOpenSlateLibrary && (
+            <button
+              onClick={() => {
+                onOpenSlateLibrary();
+                onClose();
+              }}
+              className={itemClass}
+            >
+              <div className="flex items-center gap-2">
+                <BookOpen size={14} className="text-[#9ecbff]" />
+                <span>Insert Document from Library…</span>
+              </div>
+            </button>
+          )}
 
           <div className={`my-1 h-px ${isDarkMode ? "bg-[#39433F]" : "bg-[#C7AE82]/40"}`} />
 

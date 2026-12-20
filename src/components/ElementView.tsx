@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { BoardElement, Point } from "../types";
-import { getConnectorPath, getSvgPathFromPoints, getAnchorPoint } from "../utils/canvasMath";
+import { getConnectorPath, getSvgPathFromPoints, getConnectorEndpoint, getElementCenter, roundedOrthogonalPath } from "../utils/canvasMath";
 import { vectorNodesToSvgPath, getSvgPathFromStrokePoints } from "../utils/vectorMath";
 import { HtmlCardView } from "./HtmlCardView";
 import { CommentCardView } from "./CommentCardView";
@@ -13,7 +13,6 @@ interface ElementViewProps {
   element: BoardElement;
   isSelected: boolean;
   isEditing: boolean;
-  allElements: BoardElement[];
   currentUser?: { id: string; name: string; color: string };
   zoom?: number;
   onStartEditing: (id: string) => void;
@@ -21,16 +20,18 @@ interface ElementViewProps {
   onAddReaction?: (id: string, emoji: string) => void;
   onUpdateElement?: (id: string, partial: Partial<BoardElement>) => void;
   onDeleteElement?: (id: string) => void;
+  onDuplicateElement?: (id: string) => void;
+  onBeginWorkflowConnection?: (elementId: string, anchor: "top" | "bottom" | "left" | "right") => void;
   onNotify?: (msg: string) => void;
   onOpenSourceModal?: (element: BoardElement) => void;
   isDarkMode?: boolean;
 }
 
-export const ElementView: React.FC<ElementViewProps> = ({
+// UI-STD-001 Phase 2: memoized so unchanged elements skip re-render during drags.
+const ElementViewComponent: React.FC<ElementViewProps> = ({
   element,
   isSelected,
   isEditing,
-  allElements,
   currentUser,
   zoom = 1,
   onStartEditing,
@@ -38,6 +39,8 @@ export const ElementView: React.FC<ElementViewProps> = ({
   onAddReaction,
   onUpdateElement,
   onDeleteElement,
+  onDuplicateElement,
+  onBeginWorkflowConnection,
   onNotify,
   onOpenSourceModal,
   isDarkMode = false,
@@ -76,86 +79,8 @@ export const ElementView: React.FC<ElementViewProps> = ({
     }
   };
 
-  // Render Connector
-  if (element.type === "connector") {
-    let startPoint: Point = element.startPoint || { x: element.x, y: element.y };
-    let endPoint: Point = element.endPoint || { x: element.x + element.width, y: element.y + element.height };
-
-    // Resolve bindings dynamically to connected elements
-    const startBoundId = element.startBinding?.elementId || element.startElementId;
-    if (startBoundId) {
-      const boundEl = allElements.find((e) => e.id === startBoundId);
-      if (boundEl) {
-        startPoint = getAnchorPoint(boundEl, element.startBinding?.anchor || "center");
-      }
-    }
-
-    const endBoundId = element.endBinding?.elementId || element.endElementId;
-    if (endBoundId) {
-      const boundEl = allElements.find((e) => e.id === endBoundId);
-      if (boundEl) {
-        endPoint = getAnchorPoint(boundEl, element.endBinding?.anchor || "center");
-      }
-    }
-
-    const pathData = getConnectorPath(startPoint, endPoint, element.lineStyle || "curved");
-    const stroke = element.strokeColor || "#64748b";
-    const strokeWidth = element.strokeWidth || 2;
-    const markerId = `arrow-${element.id}`;
-
-    return (
-      <g className="pointer-events-auto cursor-pointer">
-        <defs>
-          <marker
-            id={markerId}
-            viewBox="0 0 10 10"
-            refX="6"
-            refY="5"
-            markerWidth="6"
-            markerHeight="6"
-            orient="auto-start-reverse"
-          >
-            <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill={stroke} />
-          </marker>
-        </defs>
-
-        {/* Thick invisible hit area for easy clicking */}
-        <path
-          d={pathData}
-          fill="none"
-          stroke="transparent"
-          strokeWidth={Math.max(16, strokeWidth + 12)}
-        />
-
-        {/* Visible line */}
-        <path
-          d={pathData}
-          fill="none"
-          stroke={stroke}
-          strokeWidth={strokeWidth}
-          strokeDasharray={element.strokeStyle === "dashed" ? "6,6" : undefined}
-          markerEnd={element.arrowEnd !== false ? `url(#${markerId})` : undefined}
-          markerStart={element.arrowStart ? `url(#${markerId})` : undefined}
-          className={`transition-all ${isSelected ? "stroke-blue-500 filter drop-shadow(0 0 4px rgba(59,130,246,0.5))" : ""}`}
-        />
-
-        {/* Text label on line if present */}
-        {(element.content || element.label) && (
-          <text
-            x={(startPoint.x + endPoint.x) / 2}
-            y={(startPoint.y + endPoint.y) / 2 - 8}
-            textAnchor="middle"
-            fill={isDarkMode ? "#cbd5e1" : "#334155"}
-            fontSize="12"
-            fontWeight="500"
-            className="select-none pointer-events-none"
-          >
-            {element.content || element.label}
-          </text>
-        )}
-      </g>
-    );
-  }
+  // Connectors render through the memoized ConnectorView (see below) — Canvas
+  // renders it directly for connector elements so only affected connectors update.
 
   // Render Freehand drawing / Whiteboard Pen stroke
   if (element.type === "draw" || element.type === "freehand") {
@@ -227,9 +152,6 @@ export const ElementView: React.FC<ElementViewProps> = ({
     );
   }
 
-  // Depth translation for 3D perspective layers
-  const depthZ = element.depth !== undefined ? element.depth * 28 : (element.type === "html" ? 18 : 0);
-
   // Common wrapper for 2D rectangular / shape elements
   return (
     <foreignObject
@@ -238,9 +160,7 @@ export const ElementView: React.FC<ElementViewProps> = ({
       width={Math.max(30, element.width)}
       height={Math.max(30, element.height)}
       style={{
-        transform: `${element.rotation ? `rotate(${element.rotation}deg)` : ""} ${
-          depthZ ? `translateZ(${depthZ}px)` : ""
-        }`.trim() || undefined,
+        transform: element.rotation ? `rotate(${element.rotation}deg)` : undefined,
         transformOrigin: "center center",
       }}
       className={`overflow-visible pointer-events-auto select-none ${element.locked ? "cursor-not-allowed" : "cursor-move"}`}
@@ -254,7 +174,7 @@ export const ElementView: React.FC<ElementViewProps> = ({
       >
         {/* Locked badge if object is locked */}
         {element.locked && (
-          <div className="absolute -top-3 -right-3 z-30 p-1 rounded-full bg-[#121A1F] text-[#C4934B] border border-[#39433F] shadow-md">
+          <div className="absolute -top-3 -right-3 z-30 p-1 rounded-full bg-[#17191C] text-[#C4934B] border border-[#39433F] shadow-md">
             <Lock size={12} />
           </div>
         )}
@@ -266,17 +186,17 @@ export const ElementView: React.FC<ElementViewProps> = ({
               isSelected
                 ? "border-[#557C7B] bg-[#557C7B]/10 shadow-sm"
                 : isDarkMode
-                ? "border-[#39433F] bg-[#121A1F]/60"
+                ? "border-[#39433F] bg-[#17191C]/60"
                 : "border-[#C7AE82] bg-white/40"
             }`}
             style={{
               borderColor: isSelected ? "#557C7B" : element.strokeColor || (isDarkMode ? "#39433F" : "#C7AE82"),
-              backgroundColor: element.backgroundColor || element.fillColor || (isDarkMode ? "rgba(18, 26, 31, 0.6)" : "#ffffff"),
+              backgroundColor: element.backgroundColor || element.fillColor || (isDarkMode ? "rgba(23, 25, 28, 0.6)" : "#ffffff"),
             }}
           >
             {/* Frame Title Tab */}
             <div className={`absolute -top-7 left-0 px-2.5 py-1 text-xs font-semibold rounded-t-md shadow-xs flex items-center gap-1.5 select-none ${
-              isDarkMode ? "bg-[#121A1F] border border-[#39433F] text-[#E7E2D8]" : "bg-[#192126] text-[#E7E2D8]"
+              isDarkMode ? "bg-[#17191C] border border-[#39433F] text-[#E7E2D8]" : "bg-[#222427] text-[#E7E2D8]"
             }`}>
               {isEditing ? (
                 <input
@@ -596,7 +516,15 @@ export const ElementView: React.FC<ElementViewProps> = ({
 
         {/* Stage 5: Document Reference Card */}
         {element.type === "document-card" && (
-          <DocumentCardView element={element} isDarkMode={isDarkMode} />
+          <DocumentCardView
+            element={element}
+            isDarkMode={isDarkMode}
+            isSelected={isSelected}
+            onUpdateElement={onUpdateElement}
+            onDeleteElement={onDeleteElement}
+            onDuplicateElement={onDuplicateElement}
+            onBeginWorkflowConnection={onBeginWorkflowConnection}
+          />
         )}
 
         {/* Stage 5: Structured Table Element */}
@@ -607,6 +535,133 @@ export const ElementView: React.FC<ElementViewProps> = ({
     </foreignObject>
   );
 };
+
+export const ElementView = React.memo(ElementViewComponent);
+ElementView.displayName = "ElementView";
+
+interface ConnectorViewProps {
+  element: BoardElement;
+  boundStart?: BoardElement;
+  boundEnd?: BoardElement;
+  isSelected: boolean;
+  isDarkMode?: boolean;
+  /** UI-STD-001 Phase 4: precomputed obstacle-aware route waypoints (Canvas).
+   *  When present, the connector renders as a rounded orthogonal path through
+   *  these points instead of the plain lineStyle curve. */
+  routePoints?: Point[];
+}
+
+/**
+ * UI-STD-001 Phase 2: memoized connector renderer.
+ * Receives only its own element plus the resolved bound elements, so during a drag
+ * only connectors attached to the moving element re-render (default shallow compare).
+ * The visible path has NO CSS transition — geometry must track the pointer in the
+ * same frame (a transition on the SVG `d` attribute caused visible line lag).
+ */
+export const ConnectorView = React.memo<ConnectorViewProps>(({ element, boundStart, boundEnd, isSelected, isDarkMode = false, routePoints }) => {
+  let startPoint: Point = element.startPoint || { x: element.x, y: element.y };
+  let endPoint: Point = element.endPoint || { x: element.x + element.width, y: element.y + element.height };
+
+  // UI-STD-001 Phase 3: resolve bindings; "auto" anchors pick the edge facing the
+  // connected element and update continuously as either element moves or resizes.
+  if (boundStart) {
+    const toward = boundEnd ? getElementCenter(boundEnd) : endPoint;
+    startPoint = getConnectorEndpoint(boundStart, element.startBinding?.anchor || "center", toward);
+  }
+  if (boundEnd) {
+    const toward = boundStart ? getElementCenter(boundStart) : startPoint;
+    endPoint = getConnectorEndpoint(boundEnd, element.endBinding?.anchor || "center", toward);
+  }
+
+  const pathData =
+    routePoints && routePoints.length >= 2
+      ? roundedOrthogonalPath(routePoints, 8)
+      : getConnectorPath(startPoint, endPoint, element.lineStyle || "curved");
+  const stroke = element.strokeColor || "#64748b";
+  const strokeWidth = element.strokeWidth || 2;
+  const markerId = `arrow-${element.id}`;
+  // UI-STD-001 Phase 5: dash patterns — dotted uses round line caps so dots render as circles.
+  const dashArray =
+    element.strokeStyle === "dashed" ? "6,6" : element.strokeStyle === "dotted" ? "0.1,5" : undefined;
+  const dotted = element.strokeStyle === "dotted";
+  // UI-STD-001 Phase 5: label anchor — middle of the route when routed, else midpoint.
+  const labelAnchor =
+    routePoints && routePoints.length >= 3
+      ? routePoints[Math.floor(routePoints.length / 2)]
+      : { x: (startPoint.x + endPoint.x) / 2, y: (startPoint.y + endPoint.y) / 2 };
+  // UI-STD-001 Phase 5/6: truncate long labels so text never overflows its chip.
+  const rawLabel = element.content || element.label;
+  const MAX_LABEL_CHARS = 30; // ~198px at 6.6px/char — fits the 220px chip
+  const labelText =
+    rawLabel && rawLabel.length > MAX_LABEL_CHARS
+      ? `${rawLabel.slice(0, MAX_LABEL_CHARS - 1)}…`
+      : rawLabel;
+  const labelWidth = labelText ? Math.min(220, labelText.length * 6.6 + 12) : 0;
+
+  return (
+    <g className="pointer-events-auto cursor-pointer">
+      <defs>
+        <marker
+          id={markerId}
+          viewBox="0 0 10 10"
+          refX="8"
+          refY="5"
+          markerWidth="6"
+          markerHeight="6"
+          orient="auto-start-reverse"
+        >
+          <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill={isSelected ? "#BCE5F8" : stroke} />
+        </marker>
+      </defs>
+
+      {/* Thick invisible hit area for an accessible click target */}
+      <path d={pathData} fill="none" stroke="transparent" strokeWidth={Math.max(20, strokeWidth + 14)} />
+
+      {/* Visible line — no transition: must update in the same frame as the drag */}
+      <path
+        d={pathData}
+        fill="none"
+        stroke={isSelected ? "#BCE5F8" : stroke}
+        strokeWidth={strokeWidth}
+        strokeDasharray={dashArray}
+        strokeLinecap={dotted ? "round" : undefined}
+        strokeLinejoin="round"
+        shapeRendering="geometricPrecision"
+        markerEnd={element.arrowEnd !== false ? `url(#${markerId})` : undefined}
+        markerStart={element.arrowStart ? `url(#${markerId})` : undefined}
+        className={isSelected ? "filter drop-shadow(0 0 4px rgba(188,229,248,0.55))" : undefined}
+      />
+
+      {/* Text label on line if present — graphite chip keeps it readable over lines/cards */}
+      {labelText && (
+        <g className="select-none pointer-events-none">
+          <rect
+            x={labelAnchor.x - labelWidth / 2}
+            y={labelAnchor.y - 20}
+            width={labelWidth}
+            height={16}
+            rx={4}
+            fill={isDarkMode ? "#222427" : "#F2EFE7"}
+            stroke={isDarkMode ? "#35383C" : "#C7AE82"}
+            strokeWidth={1}
+            opacity={0.92}
+          />
+          <text
+            x={labelAnchor.x}
+            y={labelAnchor.y - 9}
+            textAnchor="middle"
+            fill={isDarkMode ? "#E8EAED" : "#334155"}
+            fontSize="12"
+            fontWeight="500"
+          >
+            {labelText}
+          </text>
+        </g>
+      )}
+    </g>
+  );
+});
+ConnectorView.displayName = "ConnectorView";
 
 function renderShapePath(el: BoardElement) {
   const w = el.width;

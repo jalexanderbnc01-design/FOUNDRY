@@ -24,6 +24,15 @@ export const FOUNDRY_EVENTS = {
   BRIDGE_RESPONSE: "bridge:response",
   BRIDGE_ERROR: "bridge:error",
   STORAGE_STATE_CHANGED: "storage:state-changed",
+  // Phase 5 — document synchronization events. Informational only: nothing
+  // in Foundry subscribes to these to trigger agents, bots or workflows.
+  DOCUMENT_UPDATED: "document:updated",
+  DOCUMENT_REFRESHED: "document:refreshed",
+  DOCUMENT_UNAVAILABLE: "document:unavailable",
+  DOCUMENT_ACCESS_CHANGED: "document:access-changed",
+  DOCUMENT_ARCHIVED: "document:archived",
+  PROVIDER_CONNECTED: "provider:connected",
+  PROVIDER_DISCONNECTED: "provider:disconnected",
 } as const;
 
 export type FoundryEventName =

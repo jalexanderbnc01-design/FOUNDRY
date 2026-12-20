@@ -35,6 +35,11 @@ import { SettingsModal, SettingsTab } from "./components/SettingsModal";
 import { GoogleConfirmModal } from "./components/GoogleConfirmModal";
 import { AccountLoginPanel } from "./components/AccountLoginPanel";
 import { StickyNotesPanel } from "./components/StickyNotesPanel";
+import { SlateNotesLibraryPanel } from "./components/SlateNotesLibraryPanel";
+import { buildSlateDocumentElements, SlateInsertRequest } from "./services/slateLibrary/insertSlateDocuments";
+import { SlateDocumentReference } from "./types";
+import { getFoundryEducationBridge } from "./lib/foundryEducationRuntime";
+import { foundryKnowledgeBridge } from "./services/knowledge/FoundryKnowledgeBridge";
 import { YouTubeLearningStudio } from "./components/YouTubeLearningStudio";
 import { AIApprovalModal } from "./components/AIApprovalModal";
 import { googleOAuthManager, GoogleAccountState } from "./services/google/GoogleOAuthManager";
@@ -47,14 +52,17 @@ import { communicationBridge } from "./services/CommunicationBridge";
 import { sharedContextManager } from "./services/SharedContextManager";
 import { diagnosticsManager } from "./services/DiagnosticsManager";
 import { settingsManager } from "./services/SettingsManager";
+import { saveStateManager } from "./services/SaveStateManager";
 import { eventBus, FOUNDRY_EVENTS } from "./services/EventBus";
 import { foundryAIService } from "./services/ai/FoundryAIService";
 import { aiContextManager } from "./services/ai/AIContextManager";
 import { aiToolRegistry } from "./services/ai/AIToolRegistry";
 import { canvasIntelligenceService } from "./services/canvas/CanvasIntelligenceService";
 import { sharedDatabaseClient } from "./services/data/SharedDatabaseClient";
+import { applicationObjectManager } from "./services/canvas/ApplicationObjectManager";
 import { FOUNDRY_Z_LAYERS, THEME } from "./theme";
 import { computeSelectionBounds, generateId } from "./utils/canvasMath";
+import { sanitizeViewport, viewportStorageKey } from "./utils/displaySizes";
 import {
   convertFreehandToVectorPath,
   shapeToVectorNodes,
@@ -63,6 +71,16 @@ import {
 } from "./utils/vectorMath";
 
 const GUEST_ACCESS_PREFERENCE_KEY = "foundry.guest-access.v1";
+
+/** UI-STD-001: bounding rect of the main toolbar rail (#main-canvas-toolbar),
+ *  used by the System Console for magnetic docking beside the toolbar. */
+function getMainToolbarRect(): { left: number; right: number; top: number; bottom: number } | null {
+  if (typeof document === "undefined") return null;
+  const el = document.getElementById("main-canvas-toolbar");
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+}
 
 function hasGuestAccessPreference(): boolean {
   try {
@@ -86,6 +104,16 @@ export default function App() {
     activeUsers,
     currentUser,
     connectionStatus,
+    saveStatus,
+    lastSavedAt,
+    saveErrors,
+    pendingSaveCount,
+    lastSaveError,
+    boardRevision,
+    recoveryDrafts,
+    refreshRecoveryDrafts,
+    saveNow,
+    createCheckpoint,
     createElement,
     updateElement,
     batchUpdateElements,
@@ -115,6 +143,44 @@ export default function App() {
     y: window.innerHeight / 2,
     zoom: 1.0,
   });
+
+  // UI-STD-001 Phase 7 — per-board viewport (zoom/pan) persistence.
+  // Restores the saved viewport when loading a board (gate: Restore viewport
+  // setting); invalid/corrupted saved entries are discarded by sanitizeViewport.
+  useEffect(() => {
+    if (!boardId) return;
+    const settings = settingsManager.getSettings();
+    if (!settings.windowManagement.restoreViewport) return;
+    try {
+      const raw = localStorage.getItem(viewportStorageKey(boardId));
+      const saved = sanitizeViewport(raw ? JSON.parse(raw) : null);
+      if (saved) setViewport(saved);
+    } catch {
+      /* corrupted entry: keep the current viewport */
+    }
+  }, [boardId]);
+
+  // Debounced save so panning/zooming never writes on every pointer event.
+  useEffect(() => {
+    if (!boardId) return;
+    const handle = setTimeout(() => {
+      try {
+        localStorage.setItem(viewportStorageKey(boardId), JSON.stringify(viewport));
+      } catch {
+        /* storage unavailable */
+      }
+    }, 400);
+    return () => clearTimeout(handle);
+  }, [boardId, viewport]);
+
+  // UI-STD-001 Phase 8 — session metadata reuses the existing board/viewport
+  // and WindowManager/controller persistence; no second layout store.
+  useEffect(() => {
+    if (!boardId) return;
+    if (settingsManager.getSettings().saveRecovery.restoreLastSession) {
+      saveStateManager.saveSession(boardId, viewport);
+    }
+  }, [boardId, viewport]);
 
   // Tools & Selection
   const [activeTool, setActiveTool] = useState<ToolType>("select");
@@ -148,7 +214,7 @@ export default function App() {
   // Clean Board Mode (Zen canvas triggered by Tab)
   const [isCleanBoardMode, setIsCleanBoardMode] = useState<boolean>(false);
 
-  // View Mode: "flat" | "soft-3d" | "deep-3d" | "presentation"
+  // View Mode: "flat" | "presentation"
   const [viewMode, setViewMode] = useState<ViewMode>("flat");
 
   // Presentation slide state
@@ -245,12 +311,6 @@ export default function App() {
   const [guidesEnabled, setGuidesEnabled] = useState(true);
   const [showMinimap, setShowMinimap] = useState(true);
 
-  // 3D Perspective Tilt mode (synced with viewMode)
-  const isTilted3D = viewMode === "soft-3d" || viewMode === "deep-3d";
-  const handleToggleTilt3D = useCallback(() => {
-    setViewMode((prev) => (prev === "flat" ? "soft-3d" : "flat"));
-  }, []);
-
   // Dark mode state with localStorage persistence (Foundry Dark is default)
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     try {
@@ -282,8 +342,28 @@ export default function App() {
     }
   }, [isDarkMode]);
 
+  // Phase 1: purge obsolete 3D tilt preferences and CSS camera variables.
+  // Saved boards keep their element data untouched; tilted windows simply render flat.
+  useEffect(() => {
+    try {
+      const staleKeys: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith("foundry-tilt-mode-")) staleKeys.push(key);
+      }
+      staleKeys.forEach((key) => localStorage.removeItem(key));
+    } catch {}
+    const root = document.documentElement.style;
+    root.removeProperty("--foundry-tilt-pitch");
+    root.removeProperty("--foundry-tilt-yaw");
+    root.removeProperty("--foundry-is-3d");
+  }, []);
+
   // Mount Foundry Education Controller, WindowManager Adapter, Communication Bridge, and Stage 2 AI Engine
   const [eduController, setEduController] = useState<any>(null);
+  // UI-STD-001: System Console open/docked state, synced from the controller host events
+  const [consoleOpen, setConsoleOpen] = useState(true);
+  const [consoleDocked, setConsoleDocked] = useState(false);
   const liveHostStateRef = React.useRef({
     boardId,
     boardTitle,
@@ -302,6 +382,8 @@ export default function App() {
     redo,
     setViewport,
     setSelectedIds,
+    switchBoard,
+    boardsList,
   });
   liveHostStateRef.current = {
     boardId,
@@ -321,16 +403,44 @@ export default function App() {
     redo,
     setViewport,
     setSelectedIds,
+    switchBoard,
+    boardsList,
   };
 
   useEffect(() => {
     const settings = settingsManager.getSettings();
+    // UI-STD-001: keep the toolbar System Console button in sync with the console host events
+    let unbindConsoleState = () => {};
+    const bindConsoleState = (c: any) => {
+      unbindConsoleState();
+      unbindConsoleState = () => {};
+      const host = c?.getHost?.();
+      if (!host) return;
+      const update = () => {
+        try {
+          const s = c.getState();
+          setConsoleOpen(s.visible !== false);
+          setConsoleDocked(Boolean(s.docked));
+        } catch {
+          /* controller unavailable */
+        }
+      };
+      host.addEventListener("foundry:controller-state", update);
+      host.addEventListener("foundry:controller-ready", update);
+      update();
+      unbindConsoleState = () => {
+        host.removeEventListener("foundry:controller-state", update);
+        host.removeEventListener("foundry:controller-ready", update);
+      };
+    };
     let ctrl = mountEducationController({
       zIndex: FOUNDRY_Z_LAYERS.floatingWorkspaceMin,
       topInset: 48,
       companionGap: settings.windowManagement.companionGap,
+      dockTarget: getMainToolbarRect,
     });
     setEduController(ctrl);
+    bindConsoleState(ctrl);
 
     let unbindAdapter = educationControllerAdapter.bind(ctrl);
     let researchCtrl: any = null;
@@ -359,8 +469,10 @@ export default function App() {
             zIndex: FOUNDRY_Z_LAYERS.floatingWorkspaceMin,
             topInset: 48,
             companionGap: settings.windowManagement.companionGap,
+            dockTarget: getMainToolbarRect,
           });
           setEduController(ctrl);
+          bindConsoleState(ctrl);
           unbindAdapter = educationControllerAdapter.bind(ctrl);
         }
       }
@@ -730,10 +842,7 @@ export default function App() {
       getBoardId: () => liveHostStateRef.current.boardId,
       getBoardName: () => liveHostStateRef.current.boardTitle,
       getConnectionStatus: () => liveHostStateRef.current.connectionStatus,
-      getPerspectiveMode: () =>
-        liveHostStateRef.current.viewMode === "soft-3d" || liveHostStateRef.current.viewMode === "deep-3d"
-          ? "3d"
-          : "2d",
+      getPerspectiveMode: () => "2d",
       getElements: () => liveHostStateRef.current.elements,
       getSelectedIds: () => liveHostStateRef.current.selectedIds,
       setSelectedIds: (ids) => liveHostStateRef.current.setSelectedIds(ids),
@@ -813,6 +922,7 @@ export default function App() {
       detachTransport();
       communicationBridge.destroy();
       unbindAdapter();
+      unbindConsoleState();
       unsubStudio();
       windowManager.destroy();
       try {
@@ -823,6 +933,309 @@ export default function App() {
       } catch {}
     };
   }, []);
+
+  // UI-STD-001: toolbar button toggles the existing System Console (open <-> collapsed).
+  const handleToggleSystemConsole = useCallback(() => {
+    const c = eduController;
+    if (!c || typeof c.getState !== "function") return;
+    const s = c.getState();
+    if (s.visible) c.hide();
+    else if (typeof c.show === "function") c.show();
+    else c.reveal?.();
+  }, [eduController]);
+
+  // UI-STD-001: keep a docked console aligned when the toolbar appears/disappears (clean board mode).
+  useEffect(() => {
+    eduController?.relayout?.();
+  }, [isCleanBoardMode, eduController]);
+
+  // Phase 2 — transient toast for Slate Notes Library actions.
+  const [slateToast, setSlateToast] = useState<string | null>(null);
+  const slateToastTimerRef = React.useRef<number | null>(null);
+  const showSlateToast = React.useCallback((msg: string) => {
+    setSlateToast(msg);
+    if (slateToastTimerRef.current) window.clearTimeout(slateToastTimerRef.current);
+    slateToastTimerRef.current = window.setTimeout(() => setSlateToast(null), 3200);
+  }, []);
+
+  // UI-STD-001 Phase 8 — File menu and status-bar save/recovery actions.
+  const [saveRecoveryInitialView, setSaveRecoveryInitialView] = useState<"settings" | "history" | "recovery">("settings");
+  const [recoveryInProgress, setRecoveryInProgress] = useState(false);
+  const effectiveSaveStatus = recoveryInProgress ? "recovering" : saveStatus;
+  const openSaveRecovery = React.useCallback((view: "settings" | "history" | "recovery" = "settings") => {
+    setSaveRecoveryInitialView(view);
+    setSettingsInitialTab("save");
+    setShowSettingsModal(true);
+  }, []);
+  const handleSaveNow = React.useCallback(async () => {
+    try {
+      await saveNow();
+      showSlateToast("Save confirmed");
+    } catch (error: any) {
+      showSlateToast(error?.message || "Save could not be confirmed");
+    }
+  }, [saveNow, showSlateToast]);
+  const handleCreateCheckpoint = React.useCallback(async () => {
+    try {
+      await createCheckpoint("File menu checkpoint", "manual");
+      showSlateToast("Checkpoint created");
+    } catch (error: any) {
+      showSlateToast(error?.message || "Checkpoint failed");
+    }
+  }, [createCheckpoint, showSlateToast]);
+  const handleSaveAs = React.useCallback(async () => {
+    const copy = await duplicateBoard(boardId);
+    if (copy) showSlateToast("Independent board created");
+  }, [duplicateBoard, boardId, showSlateToast]);
+  const handleBoardChanged = React.useCallback(() => {
+    void switchBoard(boardId);
+    void refreshRecoveryDrafts();
+  }, [boardId, switchBoard, refreshRecoveryDrafts]);
+  const handleOpenBoard = React.useCallback((targetBoardId: string) => {
+    void switchBoard(targetBoardId);
+  }, [switchBoard]);
+
+  // Phase 2 — Slate Notes Library: document insertion, board refs broadcast,
+  // locate-on-board, and cross-window app requests from Slate Notes.
+  useEffect(() => {
+    const nextZ = () => {
+      const els = liveHostStateRef.current.elements;
+      return (els.length > 0 ? Math.max(...els.map((e) => e.zIndex || 0)) : 0) + 1;
+    };
+
+    const viewportCenterWorld = () => {
+      const vp = liveHostStateRef.current.viewport;
+      return {
+        x: Math.round((window.innerWidth / 2 - vp.x) / vp.zoom),
+        y: Math.round((window.innerHeight / 2 - vp.y) / vp.zoom),
+      };
+    };
+
+    const insertDocuments = async (detail: SlateInsertRequest | undefined) => {
+      const refs = (detail?.references || []).filter(
+        (r): r is SlateDocumentReference => !!r && typeof r.documentId === "string" && r.documentId.length > 0
+      );
+      if (refs.length === 0) return;
+      // Optional target board: switch first, then insert on the new board.
+      if (detail?.boardId && detail.boardId !== liveHostStateRef.current.boardId) {
+        try { await liveHostStateRef.current.switchBoard(detail.boardId); } catch {}
+        // switchBoard reloads async — defer insertion until the board settles.
+        window.setTimeout(() => insertDocuments({ references: refs, position: detail.position }), 600);
+        return;
+      }
+      const els = liveHostStateRef.current.elements;
+      const existing = new Set(
+        els.filter((e) => e.slateDocument).map((e) => `${e.slateDocument!.provider}:${e.slateDocument!.documentId}`)
+      );
+      const fresh = refs.filter((r) => !existing.has(`${r.provider}:${r.documentId}`));
+      const dupes = refs.length - fresh.length;
+      if (fresh.length === 0) {
+        showSlateToast(dupes > 0 ? "Document already on this board" : "No documents to insert");
+        return;
+      }
+      const origin = detail?.position
+        ? { x: detail.position.x - 150, y: detail.position.y - 95 }
+        : (() => { const c = viewportCenterWorld(); return { x: c.x - 150, y: c.y - 95 }; })();
+      const z = nextZ();
+      const elements = buildSlateDocumentElements(fresh, origin, z);
+      elements.forEach((el) => liveHostStateRef.current.createElement(el));
+      liveHostStateRef.current.setSelectedIds(elements.map((e) => e.id));
+      showSlateToast(
+        `Added ${elements.length} document${elements.length === 1 ? "" : "s"} to board` +
+          (dupes > 0 ? ` (${dupes} already present)` : "")
+      );
+    };
+
+    const onInsert = (ev: Event) => {
+      void insertDocuments((ev as CustomEvent).detail as SlateInsertRequest | undefined);
+    };
+
+    const onSendFromSlateNotes = (ev: Event) => {
+      const detail = ((ev as CustomEvent).detail || {}) as {
+        documents?: SlateDocumentReference[];
+        boardId?: string;
+        action?: string;
+        document?: SlateDocumentReference;
+      };
+      const refs = detail.documents?.length ? detail.documents : detail.document ? [detail.document] : [];
+      void insertDocuments({ references: refs, boardId: detail.boardId });
+    };
+
+    const onLocate = (ev: Event) => {
+      const detail = ((ev as CustomEvent).detail || {}) as { document?: SlateDocumentReference };
+      const ref = detail.document;
+      if (!ref?.documentId) return;
+      const key = `${ref.provider}:${ref.documentId}`;
+      const el = liveHostStateRef.current.elements.find(
+        (e) => e.slateDocument && `${e.slateDocument.provider}:${e.slateDocument.documentId}` === key
+      );
+      if (!el) {
+        showSlateToast("Document is not on the active board");
+        return;
+      }
+      liveHostStateRef.current.setSelectedIds([el.id]);
+      // Center viewport on the element.
+      const vp = liveHostStateRef.current.viewport;
+      const cx = el.x + el.width / 2;
+      const cy = el.y + el.height / 2;
+      liveHostStateRef.current.setViewport({
+        x: window.innerWidth / 2 - cx * vp.zoom,
+        y: window.innerHeight / 2 - cy * vp.zoom,
+        zoom: vp.zoom,
+      });
+      showSlateToast(`Located "${el.title || ref.title}" on board`);
+    };
+
+    // Phase 6 — "Locate on Other Boards" from the Relationship Inspector
+    // context section: switch to the referenced board, then locate the card.
+    const onOpenBoardLocate = (ev: Event) => {
+      const detail = ((ev as CustomEvent).detail || {}) as { boardId?: string; document?: SlateDocumentReference };
+      const ref = detail.document;
+      const boardId = detail.boardId;
+      if (!ref?.documentId || !boardId) return;
+      const key = `${ref.provider}:${ref.documentId}`;
+      const locate = () => {
+        const el = liveHostStateRef.current.elements.find(
+          (e) => e.slateDocument && `${e.slateDocument.provider}:${e.slateDocument.documentId}` === key
+        );
+        if (!el) {
+          showSlateToast("Document card is not on that board");
+          return;
+        }
+        liveHostStateRef.current.setSelectedIds([el.id]);
+        const vp = liveHostStateRef.current.viewport;
+        liveHostStateRef.current.setViewport({
+          x: window.innerWidth / 2 - (el.x + el.width / 2) * vp.zoom,
+          y: window.innerHeight / 2 - (el.y + el.height / 2) * vp.zoom,
+          zoom: vp.zoom,
+        });
+        showSlateToast(`Located "${el.title || ref.title}" on board`);
+      };
+      if (boardId !== liveHostStateRef.current.boardId) {
+        void liveHostStateRef.current.switchBoard(boardId).then(() => window.setTimeout(locate, 600));
+      } else {
+        locate();
+      }
+    };
+
+    // Requests forwarded from foundryEducationRuntime for ops the bridge
+    // cannot answer itself (board list for "Add to Selected Board").
+    const onAppRequest = (ev: Event) => {
+      const detail = ((ev as CustomEvent).detail || {}) as {
+        requestId?: string;
+        operation?: string;
+        payload?: Record<string, unknown>;
+      };
+      const bridge = getFoundryEducationBridge();
+      if (!bridge || !detail.requestId) return;
+      if (detail.operation === "foundry.boards.list") {
+        const boards = (liveHostStateRef.current.boardsList || []).map((b: any) => ({
+          id: b.id,
+          title: b.title,
+          isCurrent: b.id === liveHostStateRef.current.boardId,
+        }));
+        bridge.send(
+          "SLATE_APP_RESPONSE",
+          { requestId: detail.requestId, ok: true, result: { boards, currentBoardId: liveHostStateRef.current.boardId } },
+          "slate-notes"
+        );
+      } else if (detail.operation === "foundry.boards.forDocument") {
+        // Phase 6 — Slate Notes -> Foundry: which boards reference this document?
+        // Answered from the derived knowledge index (authoritative data comes
+        // from FOUNDRY boards via the pushed snapshot).
+        const p = (detail.payload || {}) as Record<string, any>;
+        const provider = String(p.provider || p.document?.provider || "");
+        const documentId = String(p.documentId || p.document?.documentId || "");
+        if (!provider || !documentId) {
+          bridge.send("SLATE_APP_RESPONSE", { requestId: detail.requestId, ok: false, error: "DOCUMENT_REF_REQUIRED" }, "slate-notes");
+          return;
+        }
+        void foundryKnowledgeBridge.getBoardsForDocument(provider, documentId).then((boards) => {
+          bridge.send(
+            "SLATE_APP_RESPONSE",
+            { requestId: detail.requestId, ok: true, result: { boards, currentBoardId: liveHostStateRef.current.boardId } },
+            "slate-notes"
+          );
+        });
+      } else if (detail.operation === "foundry.openBoard") {
+        // Phase 6 — Slate Notes -> Foundry: open a board and locate the card.
+        const p = (detail.payload || {}) as Record<string, any>;
+        const boardId = String(p.boardId || "");
+        const docRef = (p.document || {}) as SlateDocumentReference;
+        if (!boardId || !docRef?.documentId) {
+          bridge.send("SLATE_APP_RESPONSE", { requestId: detail.requestId, ok: false, error: "BOARD_AND_DOCUMENT_REQUIRED" }, "slate-notes");
+          return;
+        }
+        const key = `${docRef.provider}:${docRef.documentId}`;
+        const locate = () => {
+          const el = liveHostStateRef.current.elements.find(
+            (e) => e.slateDocument && `${e.slateDocument.provider}:${e.slateDocument.documentId}` === key
+          );
+          if (!el) {
+            bridge.send("SLATE_APP_RESPONSE", { requestId: detail.requestId, ok: false, error: "CARD_NOT_ON_BOARD" }, "slate-notes");
+            return;
+          }
+          liveHostStateRef.current.setSelectedIds([el.id]);
+          const vp = liveHostStateRef.current.viewport;
+          liveHostStateRef.current.setViewport({
+            x: window.innerWidth / 2 - (el.x + el.width / 2) * vp.zoom,
+            y: window.innerHeight / 2 - (el.y + el.height / 2) * vp.zoom,
+            zoom: vp.zoom,
+          });
+          showSlateToast(`Opened board and located "${el.title || docRef.title}"`);
+          bridge.send("SLATE_APP_RESPONSE", { requestId: detail.requestId, ok: true, result: { located: true, elementId: el.id } }, "slate-notes");
+        };
+        if (boardId !== liveHostStateRef.current.boardId) {
+          void liveHostStateRef.current.switchBoard(boardId).then(() => window.setTimeout(locate, 600));
+        } else {
+          locate();
+        }
+      } else {
+        bridge.send(
+          "SLATE_APP_RESPONSE",
+          { requestId: detail.requestId, ok: false, error: "UNSUPPORTED_OPERATION" },
+          "slate-notes"
+        );
+      }
+    };
+
+    window.addEventListener("foundry:insert-slate-documents", onInsert);
+    window.addEventListener("foundry:slate-send-documents", onSendFromSlateNotes);
+    window.addEventListener("foundry:slate-locate-document", onLocate);
+    window.addEventListener("foundry:open-board-locate", onOpenBoardLocate);
+    window.addEventListener("foundry:slate-app-request", onAppRequest);
+    return () => {
+      window.removeEventListener("foundry:insert-slate-documents", onInsert);
+      window.removeEventListener("foundry:slate-send-documents", onSendFromSlateNotes);
+      window.removeEventListener("foundry:slate-locate-document", onLocate);
+      window.removeEventListener("foundry:open-board-locate", onOpenBoardLocate);
+      window.removeEventListener("foundry:slate-app-request", onAppRequest);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Broadcast board document refs so the library panel can badge "on board".
+  useEffect(() => {
+    const refs = elements
+      .filter((e) => e.slateDocument?.documentId)
+      .map((e) => `${e.slateDocument!.provider}:${e.slateDocument!.documentId}`);
+    window.dispatchEvent(new CustomEvent("foundry:slate-board-refs", { detail: { refs } }));
+    // Phase 6 — document-reference changes propagate to the Slate knowledge index.
+    foundryKnowledgeBridge.schedulePush();
+  }, [elements]);
+
+  // Phase 6 — attach the knowledge bridge (relationship change propagation)
+  // and push the initial snapshot once the board has loaded.
+  useEffect(() => {
+    foundryKnowledgeBridge.attach();
+    foundryKnowledgeBridge.schedulePush();
+  }, []);
+
+  // Phase 6 — board switches and board-list changes (create/delete/duplicate/
+  // import) propagate to the derived knowledge index.
+  useEffect(() => {
+    foundryKnowledgeBridge.schedulePush();
+  }, [boardId, boardsList]);
 
   // Synchronize live workspace metadata, selection, viewport, and diagnostics probes
   useEffect(() => {
@@ -908,6 +1321,21 @@ export default function App() {
 
       createElement(newCard);
       setSelectedIds([newCard.id]);
+    },
+    [elements, viewport, createElement, setSelectedIds]
+  );
+
+  const handleInsertApplicationCard = useCallback(
+    (appId: string) => {
+      const centerX = Math.round((window.innerWidth / 2 - viewport.x) / viewport.zoom);
+      const centerY = Math.round((window.innerHeight / 2 - viewport.y) / viewport.zoom);
+      const card = applicationObjectManager.createApplicationCardElement({
+        appId,
+        x: centerX - 150,
+        y: centerY - 74,
+      });
+      createElement({ ...card, zIndex: elements.length > 0 ? Math.max(...elements.map((e) => e.zIndex)) + 1 : card.zIndex });
+      setSelectedIds([card.id]);
     },
     [elements, viewport, createElement, setSelectedIds]
   );
@@ -1814,8 +2242,6 @@ export default function App() {
           onResetBoard={handleResetBoard}
           onOpenShortcuts={() => setShowShortcutsModal(true)}
           onOpenTemplates={() => setShowTemplatesModal(true)}
-          isTilted3D={isTilted3D}
-          onToggleTilt3D={handleToggleTilt3D}
           viewMode={viewMode}
           onSelectViewMode={(mode) => setViewMode(mode)}
           onOpenHistory={() => setShowHistoryDrawer(true)}
@@ -1823,6 +2249,8 @@ export default function App() {
           unresolvedCommentsCount={unresolvedCommentsCount}
           onOpenAiAssistant={handleOpenPrimaryAI}
           onOpenHtmlUpload={() => setShowHtmlUploadModal(true)}
+          onOpenSlateLibrary={() => window.dispatchEvent(new CustomEvent("foundry:open-slate-library"))}
+          onInsertApplicationCard={handleInsertApplicationCard}
           isDarkMode={isDarkMode}
           onToggleDarkMode={handleToggleDarkMode}
           onOpenSearch={() => setShowSearchModal(true)}
@@ -1836,6 +2264,12 @@ export default function App() {
             setSettingsInitialTab("general");
             setShowSettingsModal(true);
           }}
+          onSave={() => void handleSaveNow()}
+          onSaveAs={() => void handleSaveAs()}
+          onCreateCheckpoint={() => void handleCreateCheckpoint()}
+          onOpenVersionHistory={() => openSaveRecovery("history")}
+          onOpenRecoveryCenter={() => openSaveRecovery("recovery")}
+          onOpenSaveSettings={() => openSaveRecovery("settings")}
           selectedElements={selectedElements}
           onSelectAll={() => setSelectedIds(elements.map((e) => e.id))}
           onDeleteSelected={() => deleteElements(selectedIds)}
@@ -1983,6 +2417,8 @@ export default function App() {
           canPerformBoolean={selectedElements.filter((el) => el.type === "vectorPath").length >= 2}
           onToggleDrawingToolbar={() => setShowDrawingToolbar((prev) => !prev)}
           onToggleVectorToolbar={() => setShowVectorToolbar((prev) => !prev)}
+          onToggleSystemConsole={eduController ? handleToggleSystemConsole : undefined}
+          isSystemConsoleOpen={consoleOpen}
           showDrawingToolbar={showDrawingToolbar}
           showVectorToolbar={showVectorToolbar}
           isDarkMode={isDarkMode}
@@ -1993,6 +2429,7 @@ export default function App() {
       {!isCleanBoardMode && (
         <PropertyBar
           selectedElements={selectedElements}
+          elements={elements}
           viewport={viewport}
           onUpdate={updateElement}
           onBatchUpdate={batchUpdateElements}
@@ -2094,8 +2531,6 @@ export default function App() {
         activeUsers={activeUsers}
         currentUser={currentUser}
         onAddReaction={handleAddReaction}
-        isTilted3D={isTilted3D}
-        setIsTilted3D={handleToggleTilt3D}
         viewMode={viewMode}
         setViewMode={setViewMode}
         onOpenUploadModal={() => setShowHtmlUploadModal(true)}
@@ -2122,6 +2557,7 @@ export default function App() {
         onUndo={undo}
         onRedo={redo}
         onOpenShortcuts={() => setShowShortcutsModal(true)}
+        onSave={() => void handleSaveNow()}
         onToggleCleanBoard={() => setIsCleanBoardMode((prev) => !prev)}
         isCleanBoardMode={isCleanBoardMode}
         onConvertToVector={handleConvertToVector}
@@ -2187,6 +2623,9 @@ export default function App() {
           onFitToScreen={handleFitToScreen}
           onResetZoom={handleResetZoom}
           onToggleShortcuts={() => setShowShortcutsModal(true)}
+          saveStatus={effectiveSaveStatus}
+          lastSavedAt={lastSavedAt}
+          onOpenSaveRecovery={() => openSaveRecovery("settings")}
           isDarkMode={isDarkMode}
         />
       )}
@@ -2216,7 +2655,8 @@ export default function App() {
           isOpen={isPropertiesPanelOpen}
           onClose={() => setIsPropertiesPanelOpen(false)}
           isDarkMode={isDarkMode}
-          isPerspectiveActive={isTilted3D}
+          saveStatus={effectiveSaveStatus}
+          lastSavedAt={lastSavedAt}
         />
       )}
 
@@ -2304,6 +2744,21 @@ export default function App() {
         isOpen={showSettingsModal}
         onClose={() => setShowSettingsModal(false)}
         initialTab={settingsInitialTab}
+        elementsCount={elements.length}
+        saveStatus={effectiveSaveStatus}
+        lastSavedAt={lastSavedAt}
+        saveErrors={saveErrors}
+        pendingSaveCount={pendingSaveCount}
+        boardId={boardId}
+        elements={elements}
+        lastSaveError={lastSaveError}
+        boardRevision={boardRevision}
+        connectionStatus={connectionStatus}
+        onSaveNow={saveNow}
+        onBoardChanged={handleBoardChanged}
+        onOpenBoard={handleOpenBoard}
+        saveRecoveryInitialView={saveRecoveryInitialView}
+        onRecoveryStateChange={setRecoveryInProgress}
       />
 
       {/* Explicit Confirmation Modal for Mutating Google Workspace Operations */}
@@ -2314,6 +2769,9 @@ export default function App() {
 
       {/* Detached Workspace Sticky Notes Studio Panel */}
       <StickyNotesPanel />
+
+      {/* Phase 2 — Slate Notes Library panel (document browsing & board insertion) */}
+      <SlateNotesLibraryPanel />
 
       {/* Detached Workspace YouTube Learning Studio Module */}
       <YouTubeLearningStudio />
@@ -2336,6 +2794,13 @@ export default function App() {
           setShowSettingsModal(true);
         }}
       />
+
+      {/* Phase 2 — Slate Notes Library transient toast */}
+      {slateToast && (
+        <div className="fixed bottom-12 left-1/2 -translate-x-1/2 z-[300] px-3 py-1.5 rounded-lg bg-[#20242a] border border-white/10 text-[11px] text-gray-200 shadow-xl pointer-events-none">
+          {slateToast}
+        </div>
+      )}
     </div>
   );
 

@@ -148,6 +148,7 @@ export interface FlashcardDeck {
   title: string;
   description?: string;
   sourceDocumentId?: string | null;
+  studyGuideId?: string | null;
   tags: string[];
   createdAt: number;
   updatedAt: number;
@@ -551,6 +552,7 @@ export class SharedDatabase {
         source_document_ids_json TEXT NOT NULL DEFAULT '[]',
         status TEXT NOT NULL DEFAULT 'approved',
         created_by TEXT NOT NULL DEFAULT 'user',
+        connector_id TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
@@ -718,6 +720,12 @@ export class SharedDatabase {
     this.ensureColumn("lesson_plans", "practice_questions_json", "TEXT NOT NULL DEFAULT '[]'");
     this.ensureColumn("lesson_plans", "accessibility_notes", "TEXT NOT NULL DEFAULT ''");
     this.ensureColumn("choice_boards", "is_demo", "INTEGER NOT NULL DEFAULT 0");
+    this.ensureColumn("canvas_relationships", "connector_id", "TEXT");
+    this.ensureColumn("presentations", "revision", "INTEGER NOT NULL DEFAULT 0");
+    this.ensureColumn("presentations", "slide_documents_json", "TEXT");
+    this.ensureColumn("presentations", "slide_documents_revision", "INTEGER");
+    this.ensureColumn("presentations", "deck_theme", "TEXT");
+    this.ensureColumn("flashcard_decks", "study_guide_id", "TEXT");
   }
 
   private ensureColumn(table: string, column: string, definition: string): void {
@@ -1098,6 +1106,25 @@ export class SharedDatabase {
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };
+  }
+
+  /**
+   * Deletes a course only when no other table holds a row for it. Returns the blocking
+   * tables (with row counts) instead of deleting, so linked records are never orphaned.
+   */
+  public deleteEmptyCourse(id: string): { deleted: boolean; blockedBy: string[] } {
+    if (!this.db) return { deleted: false, blockedBy: [] };
+    const tables = this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'courses'").all() as Array<{ name: string }>;
+    const blockedBy: string[] = [];
+    for (const { name } of tables) {
+      const columns = this.db.prepare(`PRAGMA table_info("${name}")`).all() as Array<{ name: string }>;
+      if (!columns.some((c) => c.name === "course_id")) continue;
+      const count = (this.db.prepare(`SELECT COUNT(*) AS c FROM "${name}" WHERE course_id = ?`).get(id) as { c: number }).c;
+      if (count > 0) blockedBy.push(`${name} (${count})`);
+    }
+    if (blockedBy.length > 0) return { deleted: false, blockedBy };
+    const result = this.db.prepare("DELETE FROM courses WHERE id = ?").run(id);
+    return { deleted: result.changes > 0, blockedBy: [] };
   }
 
   public upsertCourse(course: AcademicCourse): void {
@@ -1739,6 +1766,7 @@ export class SharedDatabase {
       title: r.title,
       description: r.description || undefined,
       sourceDocumentId: r.source_document_id,
+      studyGuideId: r.study_guide_id || null,
       tags: JSON.parse(r.tags_json || "[]"),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
@@ -1748,13 +1776,14 @@ export class SharedDatabase {
   public upsertFlashcardDeck(deck: FlashcardDeck): void {
     if (!this.db) return;
     this.db.prepare(`
-      INSERT INTO flashcard_decks (id, course_id, title, description, source_document_id, tags_json, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO flashcard_decks (id, course_id, title, description, source_document_id, study_guide_id, tags_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         course_id=excluded.course_id,
         title=excluded.title,
         description=excluded.description,
         source_document_id=excluded.source_document_id,
+        study_guide_id=excluded.study_guide_id,
         tags_json=excluded.tags_json,
         updated_at=excluded.updated_at
     `).run(
@@ -1763,6 +1792,7 @@ export class SharedDatabase {
       deck.title,
       deck.description || "",
       deck.sourceDocumentId || null,
+      deck.studyGuideId || null,
       JSON.stringify(deck.tags || []),
       deck.createdAt,
       deck.updatedAt
@@ -1915,6 +1945,10 @@ export class SharedDatabase {
       slides: JSON.parse(r.slides_json || "[]"),
       sourceDocumentId: r.source_document_id,
       isDemo: Boolean(r.is_demo),
+      revision: Number(r.revision || 0),
+      slideDocuments: r.slide_documents_json ? JSON.parse(r.slide_documents_json) : null,
+      slideDocumentsRevision: r.slide_documents_revision ?? null,
+      deckTheme: r.deck_theme ?? null,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     }));
@@ -1923,13 +1957,17 @@ export class SharedDatabase {
   public upsertPresentation(pres: any): void {
     if (!this.db) return;
     this.db.prepare(`
-      INSERT INTO presentations (id, course_id, title, slides_json, source_document_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO presentations (id, course_id, title, slides_json, source_document_id, revision, slide_documents_json, slide_documents_revision, deck_theme, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         course_id=excluded.course_id,
         title=excluded.title,
         slides_json=excluded.slides_json,
         source_document_id=excluded.source_document_id,
+        revision=excluded.revision,
+        slide_documents_json=excluded.slide_documents_json,
+        slide_documents_revision=excluded.slide_documents_revision,
+        deck_theme=excluded.deck_theme,
         updated_at=excluded.updated_at
     `).run(
       pres.id,
@@ -1937,6 +1975,10 @@ export class SharedDatabase {
       pres.title,
       JSON.stringify(pres.slides || []),
       pres.sourceDocumentId || null,
+      Number(pres.revision || 0),
+      pres.slideDocuments ? JSON.stringify(pres.slideDocuments) : null,
+      pres.slideDocumentsRevision ?? null,
+      pres.deckTheme ?? null,
       pres.createdAt || Date.now(),
       pres.updatedAt || Date.now()
     );
@@ -2336,6 +2378,7 @@ export class SharedDatabase {
       sourceDocumentIds: JSON.parse(r.source_document_ids_json || "[]"),
       status: r.status || "approved",
       createdBy: r.created_by || "user",
+      connectorId: r.connector_id || undefined,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     }));
@@ -2347,9 +2390,9 @@ export class SharedDatabase {
     this.db.prepare(`
       INSERT INTO canvas_relationships (
         id, board_id, from_id, to_id, relation_type, label, strength, evidence,
-        source_document_ids_json, status, created_by, created_at, updated_at
+        source_document_ids_json, status, created_by, connector_id, created_at, updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         board_id=excluded.board_id,
         from_id=excluded.from_id,
@@ -2360,6 +2403,7 @@ export class SharedDatabase {
         evidence=excluded.evidence,
         source_document_ids_json=excluded.source_document_ids_json,
         status=excluded.status,
+        connector_id=excluded.connector_id,
         updated_at=excluded.updated_at
     `).run(
       rel.id,
@@ -2373,6 +2417,7 @@ export class SharedDatabase {
       JSON.stringify(rel.sourceDocumentIds || []),
       rel.status || "approved",
       rel.createdBy || "user",
+      rel.connectorId || null,
       rel.createdAt || now,
       rel.updatedAt || now
     );

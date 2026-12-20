@@ -4,23 +4,23 @@
 
 export const THEME = {
   // Foundry Core Palette
-  mainBar: "#101214",
-  menuPanel: "#17191C",
-  menuHover: "#202327",
+  mainBar: "#17191C",
+  menuPanel: "#222427",
+  menuHover: "#292C30",
   selected: "#BCE5F8",
-  borderMain: "#292C30",
-  mainText: "#F5F5F5",
-  secondaryText: "#8B929C",
+  borderMain: "#35383C",
+  mainText: "#E8EAED",
+  secondaryText: "#9CA3AF",
   success: "#39E58C",
   warmHighlight: "#C4934B",
   destructive: "#A55445",
 
   // Base shell
   canvas: "#0B0D0F",
-  panels: "#17191C",
-  raisedPanels: "#202327",
-  borders: "#292C30",
-  primaryText: "#F5F5F5",
+  panels: "#222427",
+  raisedPanels: "#292C30",
+  borders: "#35383C",
+  primaryText: "#E8EAED",
 
   // Board canvas paper
   paperCanvas: "#0B0D0F",
@@ -78,6 +78,31 @@ export const FOUNDRY_RADIUS = {
   xl: "12px",
 } as const;
 
+// UI-STD-001 Phase 9: shared visual tokens for controls and floating surfaces.
+// Canvas paper keeps its existing darker value; these tokens standardize the
+// interface chrome without changing board geometry or interaction behavior.
+export const FOUNDRY_UI = {
+  background: "#17191C",
+  panel: "#222427",
+  elevated: "#292C30",
+  border: "#35383C",
+  primaryText: "#E8EAED",
+  secondaryText: "#9CA3AF",
+  accent: THEME.selected,
+  iconSize: 16,
+  controlHeight: "32px",
+  panelRadius: "8px",
+  controlRadius: "6px",
+  spacing: {
+    xs: "4px",
+    sm: "8px",
+    md: "12px",
+    lg: "16px",
+    xl: "24px",
+  },
+  transition: "150ms",
+} as const;
+
 // EDU-10C: Status badge variants — maps state names to display properties
 export type StatusState =
   | "ready" | "loading" | "ai-processing" | "approval-required"
@@ -103,6 +128,9 @@ export const FOUNDRY_Z_LAYERS = {
   floatingWorkspaceMin: 100,
   floatingWorkspaceMax: 169,
   navigationChrome: 180,
+  // UI-STD-001 Phase 6: contextual toolbars & dropdown menus — above chrome,
+  // below dialogs (layer table: contextual controls < dialogs < notifications).
+  contextualTools: 190,
   dialog: 200,
   notification: 250,
 } as const;

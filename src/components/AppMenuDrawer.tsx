@@ -167,16 +167,16 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
     >
       <div
         ref={drawerRef}
-        className="w-72 sm:w-80 h-full flex flex-col border-r shadow-2xl animate-in slide-in-from-left duration-200 select-none overflow-hidden"
+        className="w-72 sm:w-80 h-full flex flex-col border-r shadow-2xl animate-in slide-in-from-left duration-150 select-none overflow-hidden"
         style={{
-          backgroundColor: THEME.menuPanel, // #151D1E
-          borderColor: THEME.borderMain, // #37423E
-          color: THEME.mainText, // #E7E1D6
+          backgroundColor: THEME.menuPanel, // #222427
+          borderColor: THEME.borderMain, // #35383C
+          color: THEME.mainText, // #E8EAED
         }}
       >
         {/* Drawer Header: SLATE WHITEBOARD logo */}
         <div
-          className="p-3.5 border-b flex items-center justify-between shrink-0"
+          className="p-3 border-b flex items-center justify-between shrink-0"
           style={{ borderColor: THEME.borderMain }}
         >
           <div className="flex items-center gap-2.5">
@@ -209,7 +209,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
               onNewBoard();
               onClose();
             }}
-            className="w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs"
+            className="w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
             style={{
               backgroundColor: THEME.selected, // #667B63 sage
               color: "#FFFFFF",
@@ -227,7 +227,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
           <div
             className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-colors"
             style={{
-              backgroundColor: THEME.mainBar, // #0D1418
+              backgroundColor: THEME.mainBar, // #17191C
               borderColor: THEME.borderMain,
               color: THEME.mainText,
             }}
@@ -253,7 +253,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
         </div>
 
         {/* Scrollable Navigation Body */}
-        <div className="flex-1 overflow-y-auto px-2 space-y-4 text-xs">
+        <div className="flex-1 foundry-scroll-area overflow-y-auto px-2 space-y-4 text-xs">
           {/* SECTION: STUDIOS */}
           <div>
             <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#BCE5F8]">
@@ -265,7 +265,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   studioManager.setCurrentStudio("education-studio");
                   onClose();
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer hover:bg-[#202327] text-[#F5F5F5]"
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer hover:bg-[#292C30] text-[#E8EAED]"
               >
                 <GraduationCap size={14} className="text-[#BCE5F8]" />
                 <span className="font-semibold">Education Studio</span>
@@ -275,7 +275,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   studioManager.setCurrentStudio("research-studio");
                   onClose();
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer hover:bg-[#202327] text-[#F5F5F5]"
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer hover:bg-[#292C30] text-[#E8EAED]"
               >
                 <BookOpen size={14} className="text-[#B8A5F5]" />
                 <span className="font-semibold">Research Studio</span>
@@ -294,7 +294,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   setActiveTab("home");
                   setSelectedProject(null);
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
                 style={{
                   backgroundColor: activeTab === "home" && !selectedProject ? THEME.menuHover : "transparent",
                   color: activeTab === "home" && !selectedProject ? THEME.mainText : THEME.secondaryText,
@@ -319,7 +319,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   setActiveTab("recent");
                   setSelectedProject(null);
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
                 style={{
                   backgroundColor: activeTab === "recent" && !selectedProject ? THEME.menuHover : "transparent",
                   color: activeTab === "recent" && !selectedProject ? THEME.mainText : THEME.secondaryText,
@@ -344,7 +344,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   setActiveTab("favorites");
                   setSelectedProject(null);
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
                 style={{
                   backgroundColor: activeTab === "favorites" && !selectedProject ? THEME.menuHover : "transparent",
                   color: activeTab === "favorites" && !selectedProject ? THEME.mainText : THEME.secondaryText,
@@ -369,7 +369,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   setActiveTab("shared");
                   setSelectedProject(null);
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
                 style={{
                   backgroundColor: activeTab === "shared" && !selectedProject ? THEME.menuHover : "transparent",
                   color: activeTab === "shared" && !selectedProject ? THEME.mainText : THEME.secondaryText,
@@ -387,6 +387,20 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                 />
                 <Users size={14} />
                 <span className="font-medium">Shared With Me</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent("foundry:open-slate-library"));
+                  onClose();
+                }}
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
+                style={{ color: THEME.secondaryText }}
+                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = THEME.menuHover)}
+                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
+              >
+                <BookOpen size={14} style={{ color: "#9ecbff" }} />
+                <span className="font-medium">Slate Notes Library</span>
               </button>
             </div>
           </div>
@@ -411,7 +425,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   onClick={() => {
                     setSelectedProject(selectedProject === proj ? null : proj);
                   }}
-                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
+                  className="foundry-menu-item w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
                   style={{
                     backgroundColor: selectedProject === proj ? THEME.menuHover : "transparent",
                     color: selectedProject === proj ? THEME.mainText : THEME.secondaryText,
@@ -529,7 +543,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   onOpenTemplates();
                   onClose();
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
                 style={{ color: THEME.secondaryText }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.backgroundColor = THEME.menuHover;
@@ -549,7 +563,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   onOpenImports();
                   onClose();
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
                 style={{ color: THEME.secondaryText }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.backgroundColor = THEME.menuHover;
@@ -577,7 +591,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   onOpenShortcuts();
                   onClose();
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
+                className="foundry-menu-item w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
                 style={{ color: THEME.secondaryText }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.backgroundColor = THEME.menuHover;
@@ -600,7 +614,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   if (onOpenSettings) onOpenSettings();
                   onClose();
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
                 style={{ color: THEME.secondaryText }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.backgroundColor = THEME.menuHover;

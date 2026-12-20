@@ -16,8 +16,6 @@ import {
   Sparkles,
 } from "lucide-react";
 import { windowManager, FoundryWindow } from "../services/WindowManager";
-import { useWindowTilt } from "../hooks/useWindowTilt";
-import { WindowTilt3DButton } from "./WindowTilt3DButton";
 import { persistenceManager } from "../services/PersistenceManager";
 import { sharedDatabaseClient, AcademicNote } from "../services/data/SharedDatabaseClient";
 import { eventBus, FOUNDRY_EVENTS } from "../services/EventBus";
@@ -157,9 +155,6 @@ export function StickyNotesPanel() {
   const [tornNotes, setTornNotes] = useState<TornNoteState[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
-
-  // 3D Tilt support
-  const { mode: tiltMode, toggleMode: toggleTiltMode, tiltStyle } = useWindowTilt("sticky-notes");
 
   // Dragging and resizing state for main window
   const [isDragging, setIsDragging] = useState(false);
@@ -595,7 +590,6 @@ export function StickyNotesPanel() {
           width: `${renderWidth}px`,
           height: isMinimized ? "44px" : `${renderHeight}px`,
           zIndex: winState.zIndex,
-          ...tiltStyle,
         }}
         onMouseDown={() => {
           windowManager.focus(STICKY_WINDOW_ID);
@@ -617,7 +611,6 @@ export function StickyNotesPanel() {
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
-            <WindowTilt3DButton mode={tiltMode} onToggle={toggleTiltMode} />
             <div className="w-[1px] h-4 bg-[#383838] mx-0.5" />
             <button
               className="w-8 h-7 rounded flex items-center justify-center text-gray-300 hover:bg-white/10 hover:text-white transition-colors"

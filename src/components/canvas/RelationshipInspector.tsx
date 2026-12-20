@@ -2,11 +2,44 @@
  * Foundry Stage 5 — Compact Relationship Inspector (Phase 42.4)
  * Displays incoming, outgoing, and AI-proposed semantic relationships for selected
  * canvas objects, allowing one-click approval/rejection or manual typed linking.
+ * Phase 4 — per-relationship editing (type/description/direction) and a
+ * Validate Workflow pass (Section 5 and Section 8 of the Phase 4 brief).
+ * Phase 5 — Document Sync information for the selected document card
+ * (provider, status, revisions, board references) reusing DocumentSyncService.
  */
 import React, { useEffect, useState } from "react";
-import { ArrowRight, Check, GitBranch, Plus, Trash2, X } from "lucide-react";
+import { ArrowRight, ArrowLeftRight, Check, GitBranch, Pencil, Plus, ShieldAlert, Trash2, X, AlertTriangle, RefreshCw } from "lucide-react";
 import { BoardElement, CanvasRelationship, RelationshipType } from "../../types";
-import { ALL_RELATIONSHIP_TYPES, relationshipEngine } from "../../services/canvas/RelationshipEngine";
+import {
+  ALL_RELATIONSHIP_TYPES,
+  relationshipEngine,
+  workflowLabelFor,
+  WorkflowValidationIssue,
+} from "../../services/canvas/RelationshipEngine";
+import {
+  documentSyncService,
+  syncKeyOf,
+  DocumentSyncState,
+} from "../../services/slateLibrary/DocumentSyncService";
+import { slateProviderLabel } from "../../services/slateLibrary/SlateLibraryService";
+import { openDocumentInSlateNotes } from "../../services/slateLibrary/SlateLibraryService";
+import {
+  foundryKnowledgeBridge,
+  FoundryDocumentContext,
+  FoundryBoardReference,
+} from "../../services/knowledge/FoundryKnowledgeBridge";
+import { WorkflowIntelligencePanel } from "./WorkflowIntelligencePanel";
+
+const SYNC_STATUS_COLOR: Record<string, string> = {
+  synced: "text-emerald-400",
+  updated: "text-amber-400",
+  syncing: "text-sky-300",
+  stale: "text-amber-400",
+  offline: "text-red-400",
+  restricted: "text-red-400",
+  missing: "text-red-400",
+  error: "text-red-400",
+};
 
 interface RelationshipInspectorProps {
   isOpen: boolean;
@@ -27,6 +60,18 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
 }) => {
   const [relationships, setRelationships] = useState<CanvasRelationship[]>([]);
   const [manualType, setManualType] = useState<RelationshipType>("related_to");
+  const [editingRelId, setEditingRelId] = useState<string | null>(null);
+  const [editType, setEditType] = useState<RelationshipType>("related_to");
+  const [editDescription, setEditDescription] = useState("");
+  const [validationIssues, setValidationIssues] = useState<WorkflowValidationIssue[] | null>(null);
+  // Phase 5 — synchronization state of the selected document card.
+  const [syncState, setSyncState] = useState<DocumentSyncState | undefined>(undefined);
+  // Phase 6 — derived document context from the Slate knowledge index.
+  const [docContext, setDocContext] = useState<FoundryDocumentContext | null>(null);
+  const [contextLoading, setContextLoading] = useState(false);
+  const [showRelated, setShowRelated] = useState(false);
+  const [boardRefs, setBoardRefs] = useState<FoundryBoardReference[]>([]);
+  const [showBoardRefs, setShowBoardRefs] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -34,6 +79,41 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
     refresh();
     return relationshipEngine.subscribe(refresh);
   }, [isOpen, boardId]);
+
+  const primaryRef = (() => {
+    const el = selectedIds.length > 0 ? elements.find((e) => e.id === selectedIds[0]) : null;
+    return el?.slateDocument || null;
+  })();
+
+  useEffect(() => {
+    if (!isOpen || !primaryRef) {
+      setSyncState(undefined);
+      setDocContext(null);
+      setBoardRefs([]);
+      return;
+    }
+    const key = syncKeyOf(primaryRef);
+    setSyncState(documentSyncService.getState(primaryRef));
+    const unsub = documentSyncService.subscribe(key, (s) => setSyncState(s));
+    return () => { unsub(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, primaryRef?.provider, primaryRef?.documentId]);
+
+  // Phase 6 — load the derived document context from the Slate knowledge
+  // index whenever the selected document or the relationship set changes.
+  useEffect(() => {
+    if (!isOpen || !primaryRef) return;
+    let cancelled = false;
+    setContextLoading(true);
+    void foundryKnowledgeBridge.getDocumentContext(primaryRef.provider, primaryRef.documentId).then((ctx) => {
+      if (!cancelled) {
+        setDocContext(ctx);
+        setContextLoading(false);
+      }
+    });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, primaryRef?.provider, primaryRef?.documentId, relationships]);
 
   if (!isOpen) return null;
 
@@ -55,10 +135,11 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
 
   return (
     <div
-      className="fixed right-4 top-20 z-[72] w-80 max-h-[70vh] rounded-xl border border-slate-700/80 bg-[#12161e]/95 backdrop-blur-md shadow-2xl text-slate-100 flex flex-col overflow-hidden"
+      id="relationship-inspector-panel"
+      className="foundry-panel fixed right-4 top-20 z-[72] w-80 max-h-[70vh] rounded-lg border border-[#35383C]/80 bg-[#17191C]/95 backdrop-blur-md shadow-2xl text-[#E8EAED] flex flex-col overflow-hidden"
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <div className="h-10 px-3 border-b border-slate-800 flex items-center justify-between shrink-0 bg-[#171c25]">
+      <div className="foundry-panel-header h-8 px-3 border-b border-[#35383C] flex items-center justify-between shrink-0 bg-[#292C30]">
         <div className="flex items-center gap-2 min-w-0">
           <GitBranch size={14} className="text-sky-400 shrink-0" />
           <span className="text-xs font-semibold truncate">
@@ -67,13 +148,199 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
         </div>
         <button
           onClick={onClose}
-          className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-100 cursor-pointer"
+          className="foundry-icon-button rounded-md hover:bg-[#292C30] text-slate-400 hover:text-[#E8EAED] cursor-pointer"
         >
           <X size={14} />
         </button>
       </div>
 
-      <div className="p-3 overflow-y-auto space-y-3 text-xs">
+      <div className="p-3 foundry-scroll-area overflow-y-auto space-y-3 text-xs">
+        {/* Phase 5 — Document Sync info for the selected document card. */}
+        {primaryEl?.slateDocument && (
+          <div className="p-2.5 rounded-lg bg-[#17191C]/90 border border-[#35383C] space-y-1">
+            <div className="flex items-center justify-between pb-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Document Sync</div>
+              <button
+                onClick={() => void documentSyncService.refreshDocument(primaryEl.slateDocument!)}
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#222427] hover:bg-[#35383C] text-[#E8EAED] text-[10px] cursor-pointer"
+                title="Refresh this document"
+              >
+                <RefreshCw size={10} className={syncState?.status === "syncing" ? "animate-spin" : ""} /> Refresh
+              </button>
+            </div>
+            {[
+              { label: "Provider", value: slateProviderLabel(primaryEl.slateDocument.provider) },
+              { label: "Source document", value: syncState?.title || primaryEl.slateDocument.title || "Untitled" },
+              {
+                label: "Status",
+                value: syncState ? syncState.status : "Not checked yet",
+                valueClass: syncState ? SYNC_STATUS_COLOR[syncState.status] || "text-[#E8EAED]" : "text-slate-500",
+              },
+              {
+                label: "Last modified",
+                value: syncState?.lastModified || primaryEl.slateDocument.lastModified || "—",
+              },
+              {
+                label: "Last checked",
+                value: syncState?.lastCheckedAt ? new Date(syncState.lastCheckedAt).toLocaleString() : "—",
+              },
+              {
+                label: "Source revision",
+                value: syncState?.lastModified || "—",
+                title: "Providers expose lastEditedTime/updatedAt as the revision identifier.",
+              },
+              {
+                label: "Board references",
+                value: String(
+                  elements.filter(
+                    (e) => e.slateDocument && syncKeyOf(e.slateDocument) === syncKeyOf(primaryEl.slateDocument!)
+                  ).length
+                ),
+              },
+              {
+                label: "Connected documents",
+                value: String(approved.filter((r) => r.fromId === primaryEl.id || r.toId === primaryEl.id).length),
+              },
+            ].map((row: { label: string; value: string; valueClass?: string; title?: string }) => (
+              <div key={row.label} className="flex items-center justify-between gap-2" title={row.title}>
+                <span className="text-slate-500">{row.label}</span>
+                <span className={`font-mono text-[10px] truncate ${row.valueClass || "text-[#E8EAED]"}`}>{row.value}</span>
+              </div>
+            ))}
+            {syncState && syncState.changeSummary.length > 0 && (
+              <div className="pt-1 border-t border-[#35383C] space-y-0.5">
+                {syncState.changeSummary.map((c, i) => (
+                  <div key={i} className="text-[10px] text-amber-300 leading-snug">• {c}</div>
+                ))}
+              </div>
+            )}
+            {syncState?.error && (
+              <div className="text-[10px] text-red-400 leading-snug pt-0.5">{syncState.error}</div>
+            )}
+          </div>
+        )}
+
+        {/* Phase 6 — Document Context: verified relationships from the Slate
+            knowledge index (derived from FOUNDRY boards; provenance preserved).
+            Only rows backed by actual indexed data are displayed. */}
+        {primaryEl?.slateDocument && (
+          <div className="p-2.5 rounded-lg bg-[#17191C]/90 border border-[#35383C] space-y-1">
+            <div className="flex items-center justify-between pb-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Document Context</div>
+              {contextLoading && <RefreshCw size={10} className="animate-spin text-slate-500" />}
+            </div>
+            <div className="text-[11px] text-[#E8EAED] truncate">
+              {docContext?.document.title || primaryEl.slateDocument.title || "Untitled"}
+            </div>
+            <div className="text-[10px] text-slate-500">Source: {slateProviderLabel(primaryEl.slateDocument.provider)}</div>
+            {docContext ? (
+              <>
+                {[
+                  { label: "Related documents", value: String(docContext.connectedDocuments) },
+                  { label: "Foundry boards", value: String(docContext.boardReferences) },
+                  {
+                    label: "Dependencies",
+                    value: String(docContext.dependencies.outgoing.length + docContext.dependencies.incoming.length),
+                  },
+                  { label: "Prerequisites", value: String(docContext.prerequisites.length) },
+                  { label: "Approvals", value: String(docContext.approvals.length) },
+                ].map((row: { label: string; value: string }) => (
+                  <div key={row.label} className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500">{row.label}</span>
+                    <span className="font-mono text-[10px] text-[#E8EAED]">{row.value}</span>
+                  </div>
+                ))}
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  <button
+                    onClick={() => setShowRelated((v) => !v)}
+                    className="px-1.5 py-0.5 rounded bg-[#222427] hover:bg-[#35383C] text-[#E8EAED] text-[10px] cursor-pointer"
+                  >
+                    {showRelated ? "Hide Related" : "View Related Documents"}
+                  </button>
+                  <button
+                    onClick={() => void openDocumentInSlateNotes(primaryEl.slateDocument!)}
+                    className="px-1.5 py-0.5 rounded bg-[#222427] hover:bg-[#35383C] text-[#E8EAED] text-[10px] cursor-pointer"
+                  >
+                    Open in Slate Notes
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (!showBoardRefs) {
+                        void foundryKnowledgeBridge
+                          .getBoardsForDocument(primaryEl.slateDocument!.provider, primaryEl.slateDocument!.documentId)
+                          .then((boards) => setBoardRefs(boards));
+                      }
+                      setShowBoardRefs((v) => !v);
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-[#222427] hover:bg-[#35383C] text-[#E8EAED] text-[10px] cursor-pointer"
+                  >
+                    {showBoardRefs ? "Hide Boards" : "Locate on Other Boards"}
+                  </button>
+                </div>
+                {showRelated && (
+                  <div className="pt-1 border-t border-[#35383C] space-y-0.5 max-h-32 foundry-scroll-area overflow-y-auto">
+                    {docContext.relatedDocuments.length === 0 ? (
+                      <div className="text-[10px] text-slate-500">No related documents indexed yet.</div>
+                    ) : (
+                      docContext.relatedDocuments.map((rel) => (
+                        <button
+                          key={`${rel.provider}:${rel.documentId}`}
+                          onClick={() =>
+                            void openDocumentInSlateNotes({
+                              provider: rel.provider,
+                              documentId: rel.documentId,
+                              title: rel.title || "Untitled",
+                            })
+                          }
+                          className="w-full text-left px-1 py-0.5 rounded hover:bg-[#292C30] cursor-pointer"
+                        >
+                          <div className="text-[10px] text-[#E8EAED] truncate">
+                            {rel.title || `${rel.provider}:${rel.documentId}`}
+                          </div>
+                          <div className="text-[9px] text-slate-500 truncate">
+                            {rel.relationTypes.join(", ")}
+                            {rel.boards.length > 0 ? ` · ${rel.boards.length} board(s)` : ""}
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+                {showBoardRefs && (
+                  <div className="pt-1 border-t border-[#35383C] space-y-0.5 max-h-32 foundry-scroll-area overflow-y-auto">
+                    {boardRefs.length === 0 ? (
+                      <div className="text-[10px] text-slate-500">No FOUNDRY boards reference this document yet.</div>
+                    ) : (
+                      boardRefs.map((b) => (
+                        <button
+                          key={b.boardId}
+                          onClick={() => {
+                            window.dispatchEvent(
+                              new CustomEvent("foundry:open-board-locate", {
+                                detail: { boardId: b.boardId, document: primaryEl.slateDocument },
+                              })
+                            );
+                          }}
+                          className="w-full text-left px-1 py-0.5 rounded hover:bg-[#292C30] cursor-pointer"
+                        >
+                          <div className="text-[10px] text-[#E8EAED] truncate">
+                            {b.title} {b.cardCount > 1 ? `(${b.cardCount} cards)` : ""}
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+                {docContext.note && <div className="text-[10px] text-amber-400/80 pt-0.5">{docContext.note}</div>}
+              </>
+            ) : (
+              <div className="text-[10px] text-slate-500">
+                {contextLoading ? "Loading context…" : "Context index unavailable — the knowledge bridge has not pushed a snapshot yet."}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="flex items-center gap-1.5">
           <button
             onClick={async () => {
@@ -92,10 +359,51 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
           >
             Suggest Connections
           </button>
+          <button
+            onClick={() => {
+              const issues = relationshipEngine.validateWorkflow(boardId, elements);
+              setValidationIssues(issues);
+              onNotify?.(
+                issues.length > 0
+                  ? `Validation found ${issues.length} issue(s).`
+                  : "Validation found no issues."
+              );
+            }}
+            title="Validate Workflow"
+            className="px-2.5 py-1.5 rounded-lg bg-[#292C30]/80 hover:bg-[#292C30] border border-[#35383C] text-[#E8EAED] font-medium cursor-pointer flex items-center gap-1"
+          >
+            <ShieldAlert size={12} /> Validate
+          </button>
         </div>
 
+        {validationIssues !== null && (
+          <div className="p-2 rounded-lg bg-[#17191C]/90 border border-[#35383C] space-y-1.5">
+            <div className="flex items-center justify-between">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Workflow Validation ({validationIssues.length})
+              </div>
+              <button onClick={() => setValidationIssues(null)} className="text-slate-500 hover:text-[#E8EAED] cursor-pointer">
+                <X size={11} />
+              </button>
+            </div>
+            {validationIssues.length === 0 ? (
+              <div className="text-[11px] text-emerald-400 py-1">No issues detected.</div>
+            ) : (
+              validationIssues.map((issue, i) => (
+                <div
+                  key={i}
+                  className="flex items-start gap-1.5 p-1.5 rounded bg-amber-500/10 border border-amber-500/25 text-amber-200 text-[10px] leading-snug"
+                >
+                  <AlertTriangle size={11} className="shrink-0 mt-0.5" />
+                  <span>{issue.message}</span>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
         {selectedIds.length >= 2 && (
-          <div className="p-2 rounded-lg bg-slate-900/90 border border-slate-800 space-y-1.5">
+          <div className="p-2 rounded-lg bg-[#17191C]/90 border border-[#35383C] space-y-1.5">
             <div className="text-[11px] text-slate-400">
               Link {labelFor(selectedIds[0])} → {labelFor(selectedIds[1])}
             </div>
@@ -103,11 +411,11 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
               <select
                 value={manualType}
                 onChange={(e) => setManualType(e.target.value as RelationshipType)}
-                className="flex-1 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] text-slate-100"
+                className="flex-1 bg-[#0B0D0F] border border-[#35383C] rounded px-2 py-1 text-[11px] text-[#E8EAED]"
               >
                 {ALL_RELATIONSHIP_TYPES.map((t) => (
                   <option key={t} value={t}>
-                    {t.replace(/_/g, " ")}
+                    {workflowLabelFor(t)}
                   </option>
                 ))}
               </select>
@@ -122,7 +430,7 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                     createdBy: "user",
                     createVisualConnector: true,
                   });
-                  onNotify?.(`Linked objects (${manualType.replace(/_/g, " ")})`);
+                  onNotify?.(`Linked objects (${workflowLabelFor(manualType)})`);
                 }}
                 className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 flex items-center gap-1 cursor-pointer"
               >
@@ -140,13 +448,14 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
             {proposed.map((rel) => (
               <div
                 key={rel.id}
-                className="p-2 rounded-lg border border-sky-500/30 bg-sky-950/20 space-y-1.5"
+                className="p-2 rounded-lg border border-dashed border-sky-500/50 bg-sky-950/20 space-y-1.5"
+                title="Proposed connection — requires your approval"
               >
-                <div className="flex items-center gap-1 text-[11px] text-slate-100 font-medium flex-wrap">
+                <div className="flex items-center gap-1 text-[11px] text-[#E8EAED] font-medium flex-wrap">
                   <span className="truncate max-w-[95px]">{labelFor(rel.fromId)}</span>
                   <ArrowRight size={11} className="text-sky-400 shrink-0" />
                   <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[10px]">
-                    {rel.type.replace(/_/g, " ")}
+                    {workflowLabelFor(rel.type)}
                   </span>
                   <ArrowRight size={11} className="text-sky-400 shrink-0" />
                   <span className="truncate max-w-[95px]">{labelFor(rel.toId)}</span>
@@ -157,7 +466,7 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                 <div className="flex items-center justify-end gap-1.5">
                   <button
                     onClick={() => relationshipEngine.rejectSuggestion(rel.id)}
-                    className="px-2 py-0.5 rounded bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-200 text-[10px] cursor-pointer"
+                    className="px-2 py-0.5 rounded bg-[#222427] hover:bg-rose-950 text-[#E8EAED] hover:text-rose-200 text-[10px] cursor-pointer"
                   >
                     Reject
                   </button>
@@ -182,32 +491,135 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
               No confirmed semantic connections yet.
             </div>
           ) : (
-            approved.map((rel) => (
-              <div
-                key={rel.id}
-                className="p-2 rounded-lg border border-slate-800 bg-slate-900/70 flex items-center justify-between gap-2"
-              >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-1 text-[11px] text-slate-200 truncate">
-                    <span className="truncate max-w-[85px]">{labelFor(rel.fromId)}</span>
-                    <span className="text-sky-400">· {rel.type.replace(/_/g, " ")} ·</span>
-                    <span className="truncate max-w-[85px]">{labelFor(rel.toId)}</span>
+            approved.map((rel) =>
+              editingRelId === rel.id ? (
+                // Phase 4 Section 5 — Relationship Inspector edit view
+                <div key={rel.id} className="p-2.5 rounded-lg border border-sky-500/40 bg-[#17191C]/90 space-y-2">
+                  <div className="text-[10px] text-slate-400">Source</div>
+                  <div className="text-[11px] text-[#E8EAED] truncate">{labelFor(rel.fromId)}</div>
+
+                  <div className="text-[10px] text-slate-400">Relationship</div>
+                  <select
+                    value={editType}
+                    onChange={(e) => setEditType(e.target.value as RelationshipType)}
+                    className="w-full bg-[#0B0D0F] border border-[#35383C] rounded px-2 py-1 text-[11px] text-[#E8EAED]"
+                  >
+                    {ALL_RELATIONSHIP_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {workflowLabelFor(t)}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="text-[10px] text-slate-400">Target</div>
+                  <div className="text-[11px] text-[#E8EAED] truncate">{labelFor(rel.toId)}</div>
+
+                  <div className="text-[10px] text-slate-400">Description</div>
+                  <textarea
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                    rows={2}
+                    placeholder="Optional notes about this connection…"
+                    className="w-full bg-[#0B0D0F] border border-[#35383C] rounded px-2 py-1 text-[11px] text-[#E8EAED] resize-none"
+                  />
+
+                  <div className="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
+                    <span className="flex items-center gap-1">
+                      {labelFor(rel.fromId)} <ArrowRight size={10} /> {labelFor(rel.toId)}
+                    </span>
+                    <button
+                      onClick={async () => {
+                        await relationshipEngine.reverseRelationship(rel.id);
+                      }}
+                      className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#222427] hover:bg-[#35383C] text-[#E8EAED] cursor-pointer"
+                      title="Reverse Direction"
+                    >
+                      <ArrowLeftRight size={10} /> Reverse
+                    </button>
                   </div>
-                  {rel.evidence && (
-                    <div className="text-[10px] text-slate-500 truncate">{rel.evidence}</div>
-                  )}
+
+                  <div className="flex items-center justify-between gap-1.5 pt-1">
+                    <button
+                      onClick={() => {
+                        relationshipEngine.removeRelationship(rel.id);
+                        setEditingRelId(null);
+                      }}
+                      className="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 size={11} /> Remove Connection
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => setEditingRelId(null)}
+                        className="px-2 py-1 rounded bg-[#222427] hover:bg-[#35383C] text-[#E8EAED] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        onClick={async () => {
+                          await relationshipEngine.updateRelationship(rel.id, {
+                            type: editType,
+                            evidence: editDescription,
+                          });
+                          setEditingRelId(null);
+                        }}
+                        className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 cursor-pointer"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <button
-                  onClick={() => relationshipEngine.removeRelationship(rel.id)}
-                  className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-rose-400 cursor-pointer shrink-0"
-                  title="Remove connection"
+              ) : (
+                <div
+                  key={rel.id}
+                  className="p-2 rounded-lg border border-[#35383C] bg-slate-900/70 flex items-center justify-between gap-2"
                 >
-                  <Trash2 size={12} />
-                </button>
-              </div>
-            ))
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-1 text-[11px] text-[#E8EAED] truncate">
+                      <span className="truncate max-w-[75px]">{labelFor(rel.fromId)}</span>
+                      <span className="text-sky-400">· {workflowLabelFor(rel.type)} ·</span>
+                      <span className="truncate max-w-[75px]">{labelFor(rel.toId)}</span>
+                    </div>
+                    {rel.evidence && (
+                      <div className="text-[10px] text-slate-500 truncate">{rel.evidence}</div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      onClick={() => {
+                        setEditingRelId(rel.id);
+                        setEditType(rel.type);
+                        setEditDescription(rel.evidence || "");
+                      }}
+                      className="p-1 rounded hover:bg-[#292C30] text-slate-500 hover:text-sky-300 cursor-pointer"
+                      title="Edit connection"
+                    >
+                      <Pencil size={12} />
+                    </button>
+                    <button
+                      onClick={() => relationshipEngine.removeRelationship(rel.id)}
+                      className="p-1 rounded hover:bg-[#292C30] text-slate-500 hover:text-rose-400 cursor-pointer"
+                      title="Remove connection"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                </div>
+              )
+            )
           )}
         </div>
+
+        {/* Phase 7 — Workflow Intelligence: AI document & workflow analysis
+            extending this existing inspector (no separate AI window). */}
+        <WorkflowIntelligencePanel
+          boardId={boardId}
+          elements={elements}
+          selectedIds={selectedIds}
+          relationships={relationships}
+          onNotify={onNotify}
+        />
       </div>
     </div>
   );

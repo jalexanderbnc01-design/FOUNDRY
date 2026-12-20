@@ -3,7 +3,7 @@
  * Appears cleanly above selected canvas objects without visual clutter:
  * [ Ask AI ] [ Organize ] [ Connect ] [ Generate ] [ More ]
  */
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   GitBranch,
   Layers,
@@ -15,6 +15,7 @@ import {
 import { BoardElement, LayoutType, Viewport } from "../../types";
 import { spatialContextManager } from "../../services/canvas/SpatialContextManager";
 import { worldToScreen } from "../../utils/canvasMath";
+import { getFloatingPanelObstacles, getInterfaceInsets, getWorkspaceRect, placeContextualControls, CONTEXTUAL_GAP } from "../../utils/layout";
 import { layoutEngine, SUPPORTED_LAYOUT_TYPES } from "../../services/canvas/LayoutEngine";
 import { relationshipEngine } from "../../services/canvas/RelationshipEngine";
 import { canvasIntelligenceService } from "../../services/canvas/CanvasIntelligenceService";
@@ -41,21 +42,85 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
   onNotify,
 }) => {
   const [openMenu, setOpenMenu] = useState<"organize" | "generate" | "more" | null>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [toolbarSize, setToolbarSize] = useState({ width: 420, height: 32 });
+  const [, setLayoutRevision] = useState(0);
+  useEffect(() => {
+    const update = () => setLayoutRevision((revision) => revision + 1);
+    window.addEventListener("foundry:interface-layout-changed", update);
+    return () => window.removeEventListener("foundry:interface-layout-changed", update);
+  }, []);
+  useEffect(() => {
+    const relevant = (record: MutationRecord) => {
+      const target = record.target as Element;
+      if (target.id === "canvas-property-bar" || target.hasAttribute("data-foundry-floating-panel")) return true;
+      return Array.from(record.addedNodes).some((node) => node instanceof Element && (
+        node.id === "canvas-property-bar" || node.hasAttribute("data-foundry-floating-panel")
+      ));
+    };
+    const observer = new MutationObserver((records) => {
+      if (records.some(relevant)) setLayoutRevision((revision) => revision + 1);
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["style"] });
+    return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const element = toolbarRef.current;
+    if (!element) return;
+    const rect = element.getBoundingClientRect();
+    if (rect.width > 0 && (Math.abs(rect.width - toolbarSize.width) > 1 || Math.abs(rect.height - toolbarSize.height) > 1)) {
+      setToolbarSize({ width: rect.width, height: rect.height });
+    }
+  });
 
   const selectedElements = useMemo(
     () => elements.filter((e) => selectedIds.includes(e.id)),
     [elements, selectedIds]
   );
 
-  const screenPos = useMemo(() => {
+  const screenPos = (() => {
     if (selectedElements.length === 0) return null;
     const bounds = spatialContextManager.getSelectionBounds(selectedElements);
     if (!bounds) return null;
-    const topCenter = worldToScreen(bounds.centerX, bounds.y, viewport);
-    const x = Math.max(180, Math.min((typeof window !== "undefined" ? window.innerWidth : 1280) - 200, topCenter.x));
-    const y = Math.max(68, topCenter.y - 54);
-    return { x, y };
-  }, [selectedElements, viewport]);
+    const topLeft = worldToScreen(bounds.x, bounds.y, viewport);
+    const bottomRight = worldToScreen(bounds.x + bounds.width, bounds.y + bounds.height, viewport);
+    const screenBounds = {
+      x: topLeft.x,
+      y: topLeft.y,
+      width: Math.max(1, bottomRight.x - topLeft.x),
+      height: Math.max(1, bottomRight.y - topLeft.y),
+    };
+    const selectedIdSet = new Set(selectedElements.map((element) => element.id));
+    const obstacles = elements
+      .filter((element) => !selectedIdSet.has(element.id))
+      .map((element) => {
+        const elementTopLeft = worldToScreen(element.x, element.y, viewport);
+        const elementBottomRight = worldToScreen(element.x + element.width, element.y + element.height, viewport);
+        return {
+          x: elementTopLeft.x,
+          y: elementTopLeft.y,
+          width: Math.max(1, elementBottomRight.x - elementTopLeft.x),
+          height: Math.max(1, elementBottomRight.y - elementTopLeft.y),
+        };
+      });
+    const propertyBar = typeof document !== "undefined"
+      ? document.getElementById("canvas-property-bar")?.getBoundingClientRect()
+      : null;
+    if (propertyBar && propertyBar.width > 0 && propertyBar.height > 0) {
+      obstacles.push({ x: propertyBar.left, y: propertyBar.top, width: propertyBar.width, height: propertyBar.height });
+    }
+    const insets = getInterfaceInsets();
+    return {
+      placement: placeContextualControls(
+        screenBounds,
+        toolbarSize,
+        insets,
+        [...obstacles, ...getFloatingPanelObstacles(["ai-selection-toolbar"])],
+        CONTEXTUAL_GAP,
+      ),
+      workspace: getWorkspaceRect(insets),
+    };
+  })();
 
   if (selectedIds.length === 0 || editingId || !screenPos) return null;
 
@@ -66,11 +131,18 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
 
   return (
     <div
-      className="fixed z-[70] -translate-x-1/2 select-none"
-      style={{ left: screenPos.x, top: screenPos.y }}
+      id="ai-selection-toolbar"
+      ref={toolbarRef}
+      className="fixed z-[70] select-none foundry-scroll-area overflow-y-auto flex flex-wrap"
+      style={{
+        left: screenPos.placement.x,
+        top: screenPos.placement.y,
+        maxWidth: `${Math.max(240, screenPos.workspace.width - 16)}px`,
+        maxHeight: `${Math.max(120, screenPos.workspace.height - 16)}px`,
+      }}
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <div className="flex items-center gap-1 px-1.5 py-1 rounded-xl border border-slate-700/80 bg-[#12161e]/95 backdrop-blur-md shadow-2xl text-slate-100 text-xs">
+      <div className="flex flex-wrap max-w-full items-center gap-1 px-1.5 py-1 rounded-xl border border-slate-700/80 bg-[#12161e]/95 backdrop-blur-md shadow-2xl text-slate-100 text-xs">
         <button
           onClick={() => askAI("Explain and analyze the selected canvas objects.")}
           className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/35 font-medium cursor-pointer whitespace-nowrap"

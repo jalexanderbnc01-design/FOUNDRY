@@ -33,6 +33,9 @@ import { applicationObjectManager } from "../../services/canvas/ApplicationObjec
 import { applicationRegistry } from "../../services/ApplicationRegistry";
 import { canvasIntelligenceService } from "../../services/canvas/CanvasIntelligenceService";
 import { STATUS_DISPLAY, type StatusState } from "../../theme";
+import { EmbeddedPresentationEditor } from "../presentation/EmbeddedPresentationEditor";
+import { DigitalFlashcardsWorkspace } from "../education/DigitalFlashcardsWorkspace";
+import { FinalsStudyGuideWorkspace } from "../education/FinalsStudyGuideWorkspace";
 
 // EDU-10C: Shared status badge — consistent visual grammar across all app surfaces
 const StatusBadge: React.FC<{ state: StatusState; label?: string; className?: string }> = ({
@@ -92,6 +95,9 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
   const [essayMode, setEssayMode] = useState<"essay-to-slides" | "teaching-deck">("essay-to-slides");
   const [essaySubject, setEssaySubject] = useState("");
   const [essayLevel, setEssayLevel] = useState("undergraduate");
+  const [essayDocId, setEssayDocId] = useState("");
+  const [essayDocStatus, setEssayDocStatus] = useState<string | null>(null);
+  const [composingDeck, setComposingDeck] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
@@ -99,6 +105,7 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
   const [showNotes, setShowNotes] = useState(false);
   const [localPresentation, setLocalPresentation] = useState<any | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [editingPresId, setEditingPresId] = useState<string | null>(null);
   // EDU-07: Study guide state
   const [sgGenerating, setSgGenerating] = useState(false);
   const [sgError, setSgError] = useState<string | null>(null);
@@ -464,201 +471,9 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
         );
       }
 
-      case "digital-flashcards": {
-        const curCard = cards[cardIndex] || null;
-        const dueCards = cards.filter((c: any) => !c.nextReviewAt || c.nextReviewAt <= Date.now());
-        const reviewedCount = Object.keys(fcReviewResult).length;
-
-        const handleGenerateCards = async () => {
-          setFcGenerating(true);
-          setFcError(null);
-          try {
-            const r = await fetch("/api/education/flashcards/generate", {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ courseId, deckTitle: `${courseId} Flashcards`, count: 20 }),
-            });
-            const d = await r.json();
-            if (d.ok && d.cards) {
-              setLocalDeckId(d.deck.id);
-              setDecks((prev: any[]) => [d.deck, ...prev.filter((dk: any) => dk.id !== d.deck.id)]);
-              setCards((prev: any[]) => [...d.cards, ...prev.filter((c: any) => c.deckId !== d.deck.id)]);
-              setCardIndex(0);
-              setFlipped(false);
-              setFcMode("review");
-            } else {
-              setFcError(d.error || "Generation failed");
-            }
-          } catch (e: any) {
-            setFcError(e?.message || "Network error");
-          } finally {
-            setFcGenerating(false);
-          }
-        };
-
-        const handleReview = async (quality: number) => {
-          if (!curCard) return;
-          try {
-            const r = await fetch(`/api/academic/flashcards/${curCard.id}/review`, {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ quality }),
-            });
-            const d = await r.json();
-            if (d.ok) {
-              setFcReviewResult((prev) => ({ ...prev, [curCard.id]: quality }));
-              setCards((prev: any[]) => prev.map((c: any) => c.id === curCard.id ? d.card : c));
-              setFlipped(false);
-              setCardIndex((i) => (i + 1) % Math.max(1, cards.length));
-            }
-          } catch { /* silent */ }
-        };
-
-        const handleAnkiExport = async () => {
-          const deckId = localDeckId || decks[0]?.id;
-          if (!deckId) return;
-          try {
-            const r = await fetch(`/api/education/flashcards/export/anki/${deckId}`);
-            if (r.ok) {
-              const blob = await r.blob();
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `anki-${deckId}.tsv`;
-              a.click();
-              URL.revokeObjectURL(url);
-            }
-          } catch { /* silent */ }
-        };
-
-        return (
-          <div className="flex-1 flex flex-col p-2 gap-2 overflow-hidden text-xs">
-            {/* Header + mode switcher */}
-            <div className="flex items-center justify-between gap-1">
-              <div className="flex gap-1">
-                <button
-                  onClick={() => setFcMode("review")}
-                  className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${fcMode === "review" ? "bg-sky-600 text-white" : "bg-slate-800 text-slate-400 hover:bg-slate-700"}`}
-                >Review</button>
-                <button
-                  onClick={() => setFcMode("generate")}
-                  className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${fcMode === "generate" ? "bg-emerald-600 text-white" : "bg-slate-800 text-slate-400 hover:bg-slate-700"}`}
-                >Generate</button>
-              </div>
-              <div className="flex items-center gap-1">
-                <span className="font-mono text-[10px] text-slate-400">
-                  {cards.length > 0 ? `${cardIndex + 1}/${cards.length}` : "0 cards"}
-                </span>
-                {(localDeckId || decks[0]?.id) && cards.length > 0 && (
-                  <button
-                    onClick={handleAnkiExport}
-                    className="p-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 cursor-pointer"
-                    title="Export to Anki (TSV)"
-                  >
-                    <Download size={11} />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {fcError && <StatusBadge state="error" label={fcError} className="w-full justify-start" />}
-            {fcGenerating && <StatusBadge state="ai-processing" className="w-full justify-start" />}
-
-            {fcMode === "generate" ? (
-              <div className="flex-1 flex flex-col gap-2">
-                <div className="text-[11px] text-slate-400 leading-relaxed">
-                  Generate flashcards from {courseId} course materials using AI.
-                </div>
-                <button
-                  onClick={handleGenerateCards}
-                  disabled={fcGenerating}
-                  className="w-full py-2 rounded bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-[11px] text-white font-medium cursor-pointer"
-                >
-                  {fcGenerating ? "Generating cards..." : "Generate 20 Cards from Course Material"}
-                </button>
-                {dueCards.length > 0 && (
-                  <div className="text-[10px] text-sky-400">
-                    {dueCards.length} card(s) due for review
-                  </div>
-                )}
-                {reviewedCount > 0 && (
-                  <div className="text-[10px] text-emerald-400">
-                    {reviewedCount} reviewed this session
-                  </div>
-                )}
-              </div>
-            ) : (
-              <>
-                {curCard ? (
-                  <div
-                    onClick={() => setFlipped((f) => !f)}
-                    className="flex-1 rounded-lg border border-slate-700 bg-slate-900/90 p-3 flex flex-col justify-center items-center text-center cursor-pointer hover:border-sky-500/50 transition-colors overflow-y-auto"
-                  >
-                    <div className="text-[10px] uppercase tracking-wider text-sky-400 mb-1">
-                      {flipped ? "Answer (Click to flip)" : "Prompt (Click to flip)"}
-                    </div>
-                    <div className="text-xs text-slate-100 leading-relaxed">
-                      {flipped ? curCard.back : curCard.front}
-                    </div>
-                    {flipped && curCard.hint && (
-                      <div className="mt-2 text-[10px] text-amber-300 italic">{curCard.hint}</div>
-                    )}
-                    {curCard.easeFactor && curCard.reviewCount > 0 && (
-                      <div className="mt-1 text-[9px] text-slate-500">
-                        Reviewed {curCard.reviewCount}× · EF {Number(curCard.easeFactor).toFixed(2)}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="flex-1 rounded-lg border border-dashed border-slate-700 flex items-center justify-center text-xs text-slate-400 p-3 text-center">
-                    No cards yet. Switch to Generate to create cards from course material.
-                  </div>
-                )}
-
-                {/* SM-2 rating (shown after flip) */}
-                {curCard && flipped && (
-                  <div className="flex gap-1 justify-center">
-                    {[
-                      { q: 1, label: "Hard", color: "bg-red-800 hover:bg-red-700" },
-                      { q: 3, label: "Good", color: "bg-sky-700 hover:bg-sky-600" },
-                      { q: 5, label: "Easy", color: "bg-emerald-700 hover:bg-emerald-600" },
-                    ].map(({ q, label, color }) => (
-                      <button
-                        key={q}
-                        onClick={() => handleReview(q)}
-                        className={`flex-1 py-1 rounded text-[10px] text-white font-medium cursor-pointer ${color}`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {/* Navigation */}
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    disabled={cards.length === 0}
-                    onClick={() => { setFlipped(false); setCardIndex((i) => (i - 1 + cards.length) % Math.max(1, cards.length)); }}
-                    className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs text-slate-200 cursor-pointer"
-                  >
-                    Prev
-                  </button>
-                  <span className="text-[10px] text-slate-500">
-                    {dueCards.length > 0 ? `${dueCards.length} due` : "all reviewed"}
-                  </span>
-                  <button
-                    disabled={cards.length === 0}
-                    onClick={() => { setFlipped(false); setCardIndex((i) => (i + 1) % Math.max(1, cards.length)); }}
-                    className="px-2.5 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 disabled:opacity-40 text-xs text-sky-200 cursor-pointer"
-                  >
-                    Next
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        );
-      }
+      case "digital-flashcards":
+        // Phase 2: full Digital Flashcards workspace (generation from guides, review, check, Anki export).
+        return <DigitalFlashcardsWorkspace courseId={courseId} />;
 
       case "student-command-center":
         return (
@@ -785,156 +600,9 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
         );
       }
 
-      case "finals-study-guide": {
-        const activeGuide = localStudyGuide || studyGuides[0];
-        const sections: any[] = Array.isArray(activeGuide?.sections) ? activeGuide.sections : [];
-        const currentSection = sections[sgSection];
-
-        const handleGenerateGuide = async () => {
-          setSgGenerating(true);
-          setSgError(null);
-          try {
-            const r = await fetch("/api/education/study-guide/generate", {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ courseId, topic: sgTopic, difficulty: sgDifficulty }),
-            });
-            const d = await r.json();
-            if (d.ok && d.guide) {
-              setLocalStudyGuide(d.guide);
-              setSgSection(0);
-              setStudyGuides((prev: any[]) => [d.guide, ...prev.filter((g: any) => g.id !== d.guide.id)]);
-            } else {
-              setSgError(d.error || "Generation failed");
-            }
-          } catch (e: any) {
-            setSgError(e?.message || "Network error");
-          } finally {
-            setSgGenerating(false);
-          }
-        };
-
-        const handleExportGuide = async () => {
-          if (!activeGuide) return;
-          try {
-            const r = await fetch("/api/education/study-guide/export", {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ guideId: activeGuide.id, format: "markdown" }),
-            });
-            if (r.ok) {
-              const blob = await r.blob();
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `${activeGuide.title || "study-guide"}.md`;
-              a.click();
-              URL.revokeObjectURL(url);
-            }
-          } catch { /* silent */ }
-        };
-
-        return (
-          <div className="flex-1 flex flex-col p-2 gap-2 overflow-y-auto text-xs">
-            {/* Header */}
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] font-medium text-violet-300 truncate">
-                {activeGuide?.title || `${courseId} Finals Study Guide`}
-              </span>
-              {activeGuide && (
-                <button
-                  onClick={handleExportGuide}
-                  className="shrink-0 p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 cursor-pointer"
-                  title="Export as Markdown"
-                >
-                  <Download size={11} />
-                </button>
-              )}
-            </div>
-
-            {/* Generate controls */}
-            <div className="flex gap-1.5">
-              <input
-                value={sgTopic}
-                onChange={(e) => setSgTopic(e.target.value)}
-                placeholder="Topic (e.g. Memory Systems)..."
-                className="flex-1 px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-100 outline-none focus:border-violet-500"
-              />
-              <button
-                onClick={handleGenerateGuide}
-                disabled={sgGenerating}
-                className="shrink-0 px-2 py-1 rounded bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-[11px] text-white font-medium cursor-pointer"
-              >
-                {sgGenerating ? "..." : "Generate"}
-              </button>
-            </div>
-            {sgGenerating && <StatusBadge state="ai-processing" className="w-full justify-start" />}
-            {sgError && <StatusBadge state="error" label={sgError} className="w-full justify-start" />}
-
-            {/* Guide content */}
-            {activeGuide ? (
-              <>
-                {/* Summary */}
-                {activeGuide.content && (
-                  <div className="text-[11px] text-slate-300 bg-slate-900/80 p-2 rounded border border-slate-800 leading-relaxed line-clamp-3">
-                    {activeGuide.content}
-                  </div>
-                )}
-                {/* Section navigation */}
-                {sections.length > 0 && (
-                  <>
-                    <div className="flex items-center justify-between gap-1">
-                      <button
-                        disabled={sgSection === 0}
-                        onClick={() => setSgSection((i) => i - 1)}
-                        className="p-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 cursor-pointer"
-                      >
-                        <ChevronLeft size={12} />
-                      </button>
-                      <span className="text-[10px] text-slate-400">{sgSection + 1}/{sections.length}</span>
-                      <button
-                        disabled={sgSection === sections.length - 1}
-                        onClick={() => setSgSection((i) => i + 1)}
-                        className="p-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 cursor-pointer"
-                      >
-                        <ChevronRight size={12} />
-                      </button>
-                    </div>
-                    {currentSection && (
-                      <div className="bg-slate-900/80 p-2 rounded border border-violet-800/40 space-y-1.5">
-                        <div className="text-[11px] font-semibold text-violet-200">{currentSection.heading}</div>
-                        {currentSection.keyConcepts?.length > 0 && (
-                          <div className="space-y-0.5">
-                            {currentSection.keyConcepts.map((c: string, i: number) => (
-                              <div key={i} className="flex items-start gap-1 text-[10px] text-slate-300">
-                                <span className="text-violet-400 shrink-0">•</span>
-                                <span>{c}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                        {currentSection.practiceQuestions?.length > 0 && (
-                          <div className="text-[10px] text-slate-400 mt-1">
-                            {currentSection.practiceQuestions.length} practice Q&amp;A
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </>
-                )}
-                {/* Key terms count */}
-                {activeGuide.keyTerms?.length > 0 && (
-                  <div className="text-[10px] text-slate-400">{activeGuide.keyTerms.length} key terms defined</div>
-                )}
-              </>
-            ) : (
-              <div className="flex-1 flex items-center justify-center rounded border border-dashed border-slate-700 text-[11px] text-slate-400 p-3 text-center">
-                Enter a topic above and click Generate to create a study guide for {courseId}.
-              </div>
-            )}
-          </div>
-        );
-      }
+      case "finals-study-guide":
+        // Phase 2: full Finals Study Guide workspace (sources, generation, editing, review, AI assistant).
+        return <FinalsStudyGuideWorkspace courseId={courseId} />;
 
       case "essay-to-slides": {
         // EDU-06: Full AI presentation generation engine
@@ -967,6 +635,7 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
             const d = await r.json();
             if (d.ok && d.presentation) {
               setLocalPresentation(d.presentation);
+              setComposingDeck(false);
               setPreviewSlideIdx(0);
               setPresentations((prev: any[]) => [d.presentation, ...prev.filter((p: any) => p.id !== d.presentation.id)]);
             } else {
@@ -1006,6 +675,18 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
           }
         };
 
+        if (editingPresId) {
+          return (
+            <div className="flex-1 min-h-0 flex flex-col p-2" style={{ minHeight: 560 }}>
+              <EmbeddedPresentationEditor
+                key={editingPresId}
+                presentationId={editingPresId}
+                onClose={() => setEditingPresId(null)}
+              />
+            </div>
+          );
+        }
+
         return (
           <div className="flex-1 flex flex-col p-2 gap-2 overflow-y-auto text-xs">
             {/* Mode switcher */}
@@ -1021,8 +702,17 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
             </div>
 
             {/* Input section */}
-            {slides.length === 0 || !activePres ? (
+            {composingDeck || slides.length === 0 || !activePres ? (
               <div className="flex flex-col gap-1.5">
+                {activePres && (
+                  <button
+                    type="button"
+                    onClick={() => { setComposingDeck(false); setGenerationError(null); }}
+                    className="self-end text-[9px] py-0.5 px-1.5 rounded bg-slate-800 text-slate-400 hover:bg-slate-700"
+                  >
+                    Back to “{activePres.title}”
+                  </button>
+                )}
                 {isTeachingDeck && (
                   <div className="flex gap-1">
                     <input
@@ -1042,6 +732,42 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
                     </select>
                   </div>
                 )}
+                <div className="flex gap-1">
+                  <select
+                    value={essayDocId}
+                    onChange={(e) => { setEssayDocId(e.target.value); setEssayDocStatus(null); }}
+                    className="flex-1 min-w-0 text-[10px] p-1 rounded bg-slate-900 border border-slate-700 text-slate-300"
+                  >
+                    <option value="">Course document…</option>
+                    {documents.map((doc) => (
+                      <option key={doc.id} value={doc.id}>{doc.name}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!essayDocId}
+                    onClick={async () => {
+                      setEssayDocStatus("Loading document…");
+                      try {
+                        const r = await fetch(`/api/knowledge/documents/${encodeURIComponent(essayDocId)}`);
+                        const d = await r.json();
+                        const text = typeof d?.document?.extractedText === "string" ? d.document.extractedText : "";
+                        if (r.ok && d.ok && text.trim().length >= 50) {
+                          setEssayText(text);
+                          setEssayDocStatus(`Loaded "${d.document.name}" (${text.length} chars)`);
+                        } else {
+                          setEssayDocStatus("This document has no extracted text yet.");
+                        }
+                      } catch (e: any) {
+                        setEssayDocStatus(e?.message || "Could not load document");
+                      }
+                    }}
+                    className="text-[10px] py-1 px-2 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 disabled:opacity-40"
+                  >
+                    Load
+                  </button>
+                </div>
+                {essayDocStatus && <div className="text-[9px] text-slate-400">{essayDocStatus}</div>}
                 <textarea
                   value={essayText}
                   onChange={(e) => setEssayText(e.target.value)}
@@ -1089,9 +815,38 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
                   <div className="text-[11px] font-medium text-cyan-300 truncate max-w-[65%]">{activePres.title}</div>
                   <div className="flex gap-1">
                     <button
-                      onClick={() => { setLocalPresentation(null); setEssayText(""); setGenerationError(null); }}
+                      onClick={() => { setLocalPresentation(null); setComposingDeck(true); setEssayText(""); setGenerationError(null); }}
                       className="text-[9px] py-0.5 px-1.5 rounded bg-slate-800 text-slate-400 hover:bg-slate-700"
                     >New</button>
+                    <button
+                      onClick={() => {
+                        onUpdate({
+                          expanded: true,
+                          interactionMode: "app",
+                          width: Math.max(element.width, 980),
+                          height: Math.max(element.height, 680),
+                        }, true);
+                        setEditingPresId(activePres.id);
+                      }}
+                      className="flex items-center gap-0.5 text-[9px] py-0.5 px-1.5 rounded bg-cyan-700 text-cyan-100 hover:bg-cyan-600"
+                      title="Open the embedded presentation editor"
+                    >
+                      Edit slides
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const outline = slides.map((s, i) => `${i + 1}. ${s.title || "Untitled"}`).join("\n");
+                        canvasIntelligenceService.getAdapter()?.askAIForSelection?.(
+                          `Review the presentation "${activePres.title}" and suggest improvements to its structure, clarity and speaker notes.\nCurrent outline:\n${outline}`,
+                          "selection"
+                        );
+                      }}
+                      className="flex items-center gap-0.5 text-[9px] py-0.5 px-1.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700"
+                      title="Ask the FOUNDRY AI chat about this presentation"
+                    >
+                      <Sparkles size={9} /> Ask AI
+                    </button>
                     <button
                       onClick={() => handleExportPptx(activePres.id)}
                       disabled={exporting}
@@ -1571,6 +1326,7 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
       ) : (
         renderInteractiveBody()
       )}
+
     </div>
   );
 };

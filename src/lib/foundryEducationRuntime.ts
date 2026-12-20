@@ -81,11 +81,36 @@ function handlePacket(packet: Record<string, unknown>) {
       .catch(() => bridge?.send("SLATE_EDU_LEARNING_ACTIVITY_RESULT", { eventId: payload["eventId"], ok: false, error: "FOUNDRY_UNAVAILABLE" }, "foundry-notebook"));
     return;
   }
+  // Phase 2 — Slate Notes → Foundry document transfer & locate requests.
+  // These arrive as targeted SLATE_* packets via SlateAppBridge; App.tsx owns
+  // board mutation so we forward them as window CustomEvents.
+  if (packet["type"] === "SLATE_FOUNDRY_SEND_DOCUMENT" || packet["type"] === "SLATE_FOUNDRY_LOCATE_DOCUMENT") {
+    const payload = (packet["payload"] && typeof packet["payload"] === "object" ? packet["payload"] : {}) as Record<string, unknown>;
+    window.dispatchEvent(
+      new CustomEvent(
+        packet["type"] === "SLATE_FOUNDRY_LOCATE_DOCUMENT" ? "foundry:slate-locate-document" : "foundry:slate-send-documents",
+        { detail: payload }
+      )
+    );
+    return;
+  }
   if (packet["type"] !== "SLATE_APP_REQUEST") return;
   const payload = (packet["payload"] && typeof packet["payload"] === "object" ? packet["payload"] : {}) as Record<string, unknown>;
   const operation = typeof payload["operation"] === "string" ? payload["operation"] : "";
   const requestId = typeof payload["requestId"] === "string" ? payload["requestId"] : null;
   if (!requestId) return;
+
+  // Phase 2 — non-education requests (e.g. foundry.boards.list from Slate
+  // Notes "Add to Selected Board") are answered by the App layer, which owns
+  // board state. Forward and let it respond via SLATE_APP_RESPONSE.
+  if (!operation.startsWith("education.")) {
+    window.dispatchEvent(
+      new CustomEvent("foundry:slate-app-request", {
+        detail: { requestId, operation, payload },
+      })
+    );
+    return;
+  }
 
   if (operation === "education.context.get") {
     bridge.send("SLATE_APP_RESPONSE", { requestId, ok: true, result: { context: bridge.context } });

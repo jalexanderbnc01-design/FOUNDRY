@@ -8,6 +8,13 @@ import { persistenceManager, STORAGE_KEYS } from "./PersistenceManager";
 import { sharedContextManager } from "./SharedContextManager";
 import { settingsManager } from "./SettingsManager";
 import { FOUNDRY_Z_LAYERS } from "../theme";
+import {
+  getFixedInterfaceInsets,
+  getFloatingPanelObstacles,
+  getInterfaceInsets,
+  getWorkspaceRect,
+  type LayoutBounds,
+} from "../utils/layout";
 
 export type WindowDisplayMode =
   | "controller"
@@ -77,7 +84,9 @@ export interface WindowAdapterHooks {
   onClose?: () => void;
 }
 
-interface PersistedLayoutSnapshot {
+// UI-STD-001 Phase 7: exported so workspace layout presets can reuse the
+// exact same snapshot shape as the built-in window layout persistence.
+export interface PersistedLayoutSnapshot {
   version: 1;
   savedAt: number;
   openApplicationIds: string[];
@@ -90,6 +99,7 @@ interface PersistedLayoutSnapshot {
       visible: boolean;
       dockPosition?: DockPosition;
       normalBounds?: { x: number; y: number; width: number; height: number } | null;
+      autoPlacement?: boolean;
     }
   >;
 }
@@ -148,6 +158,7 @@ class WindowManagerService {
       this.notify();
       this.scheduleSave();
     }
+    this.refreshAutoPlacement();
   };
 
   private clampToViewport(
@@ -155,18 +166,128 @@ class WindowManagerService {
     size: { width: number; height: number },
     minimized: boolean = false
   ): { position: { x: number; y: number }; size: { width: number; height: number } } {
-    const vw = typeof window !== "undefined" ? Math.max(320, window.innerWidth) : 1440;
-    const vh = typeof window !== "undefined" ? Math.max(320, window.innerHeight) : 900;
-    const topInset = 48;
-    const width = Math.max(220, Math.min(size.width, vw - 12));
-    const height = Math.max(180, Math.min(size.height, vh - topInset - 11));
-    const activeW = minimized ? 52 : width;
-    const x = Math.max(0, Math.min(pos.x, Math.max(0, vw - activeW)));
-    const y = Math.max(topInset, Math.min(pos.y, Math.max(topInset, vh - Math.min(height, 120))));
+    // Keep manual windows inside the fixed chrome (header, left rail and bottom
+    // status bar), but do not use open panels as hard insets: users may still
+    // deliberately overlap floating windows. Automatic placement handles those
+    // obstacles separately in autoPlaceWindow.
+    const fixed = getFixedInterfaceInsets();
+    const insets = { ...fixed, top: Math.max(48, fixed.top) };
+    const ws = getWorkspaceRect(insets);
+    const margin = 8;
+    const availableWidth = Math.max(120, ws.width - margin * 2);
+    const availableHeight = Math.max(120, ws.height - margin * 2);
+    const width = Math.max(120, Math.min(size.width, availableWidth));
+    const height = Math.max(120, Math.min(size.height, availableHeight));
+    const activeW = minimized ? Math.min(52, width) : width;
+    const activeH = minimized ? Math.min(44, height) : height;
+    const minX = ws.x + margin;
+    const minY = ws.y + margin;
+    const maxX = Math.max(minX, ws.x + ws.width - activeW - margin);
+    const maxY = Math.max(minY, ws.y + ws.height - activeH - margin);
+    const x = Math.max(minX, Math.min(pos.x, maxX));
+    const y = Math.max(minY, Math.min(pos.y, maxY));
     return {
       position: { x: Math.round(x), y: Math.round(y) },
       size: { width: Math.round(width), height: Math.round(height) },
     };
+  }
+
+  /**
+   * Place only windows that have not been manually positioned. Saved/manual
+   * layouts remain authoritative; automatic placement is re-evaluated when a
+   * panel opens or the viewport changes.
+   */
+  private autoPlaceWindow(windowId: string): boolean {
+    const win = this.windows.get(windowId);
+    if (!win || win.displayMode !== "floating" || !win.visible || win.metadata?.autoPlacement !== true) {
+      return false;
+    }
+    const clamped = this.clampToViewport(win.position, win.size, win.state === "minimized");
+    const insets = getInterfaceInsets();
+    const ws = getWorkspaceRect(insets);
+    const margin = 12;
+    const width = clamped.size.width;
+    let height = clamped.size.height;
+    if (ws.width <= 0 || ws.height <= 0) return false;
+    // Automatic panels reserve a band below them for contextual controls and
+    // the status bar. Manual resizing remains unrestricted by this policy.
+    const automaticHeight = Math.min(height, Math.max(180, ws.height - 120));
+    const sizeChanged = automaticHeight !== clamped.size.height;
+    if (automaticHeight !== win.size.height) {
+      win.size = { ...win.size, height: automaticHeight };
+      this.adapters.get(windowId)?.onResize?.(win.size);
+      height = automaticHeight;
+    }
+    const obstacles = getFloatingPanelObstacles([windowId]);
+    const overlapArea = (bounds: LayoutBounds) => obstacles.reduce((total, obstacle) => {
+      const overlapWidth = Math.max(0, Math.min(bounds.x + bounds.width, obstacle.x + obstacle.width) - Math.max(bounds.x, obstacle.x));
+      const overlapHeight = Math.max(0, Math.min(bounds.y + bounds.height, obstacle.y + obstacle.height) - Math.max(bounds.y, obstacle.y));
+      return total + overlapWidth * overlapHeight;
+    }, 0);
+    const current = {
+      x: clamped.position.x,
+      y: clamped.position.y,
+      width,
+      height,
+    };
+    const currentInside = current.x >= ws.x && current.y >= ws.y
+      && current.x + current.width <= ws.x + ws.width
+      && current.y + current.height <= ws.y + ws.height;
+    if (currentInside && overlapArea(current) === 0) {
+      const positionChanged = current.x !== win.position.x || current.y !== win.position.y;
+      if (sizeChanged || positionChanged) {
+        win.position = { x: current.x, y: current.y };
+        this.adapters.get(windowId)?.onMove?.(win.position);
+        return true;
+      }
+      return false;
+    }
+    const candidates: LayoutBounds[] = [
+      { x: ws.x + ws.width - width - margin, y: ws.y + margin, width, height },
+      { x: ws.x + margin, y: ws.y + margin, width, height },
+      { x: ws.x + (ws.width - width) / 2, y: ws.y + margin, width, height },
+      { x: ws.x + ws.width - width - margin, y: ws.y + ws.height - height - margin, width, height },
+      { x: ws.x + margin, y: ws.y + ws.height - height - margin, width, height },
+    ].map((candidate) => ({
+      ...candidate,
+      x: Math.max(ws.x + margin, Math.min(candidate.x, Math.max(ws.x + margin, ws.x + ws.width - width - margin))),
+      y: Math.max(ws.y + margin, Math.min(candidate.y, Math.max(ws.y + margin, ws.y + ws.height - height - margin))),
+    }));
+    let best = candidates[0];
+    let bestScore = overlapArea(best);
+    for (const candidate of candidates.slice(1)) {
+      const score = overlapArea(candidate);
+      if (score < bestScore) {
+        best = candidate;
+        bestScore = score;
+      }
+    }
+    const changed = sizeChanged || best.x !== win.position.x || best.y !== win.position.y;
+    if (changed) {
+      win.position = { x: Math.round(best.x), y: Math.round(best.y) };
+      this.adapters.get(windowId)?.onMove?.(win.position);
+    }
+    return changed;
+  }
+
+  /** Re-evaluate automatic placements after fixed panels or viewport change. */
+  refreshAutoPlacement(): void {
+    let changed = false;
+    this.windows.forEach((win) => {
+      if (win.visible && win.metadata?.autoPlacement === true) {
+        changed = this.autoPlaceWindow(win.windowId) || changed;
+      }
+    });
+    if (changed) {
+      this.notify();
+      this.scheduleSave();
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("foundry:interface-layout-changed"));
+      window.requestAnimationFrame(() => {
+        window.dispatchEvent(new CustomEvent("foundry:interface-layout-changed"));
+      });
+    }
   }
 
   private isFocusing = false;
@@ -234,6 +355,7 @@ class WindowManagerService {
         visible: win.visible,
         dockPosition: win.dockPosition ?? null,
         normalBounds: win.normalBounds ? { ...win.normalBounds } : null,
+        autoPlacement: win.metadata?.autoPlacement === true,
       };
     });
     return persistenceManager.setJson(STORAGE_KEYS.WINDOW_LAYOUT, snapshot);
@@ -243,6 +365,13 @@ class WindowManagerService {
     const saved = persistenceManager.getJson<PersistedLayoutSnapshot>(STORAGE_KEYS.WINDOW_LAYOUT);
     if (!saved || saved.version !== 1 || typeof saved.windows !== "object") return null;
     return saved;
+  }
+
+  // UI-STD-001 Phase 7 — workspace layout presets: replace the stored snapshot
+  // so the next startup registration restores it through the normal path.
+  replaceSavedLayout(snapshot: PersistedLayoutSnapshot): boolean {
+    if (!snapshot || snapshot.version !== 1 || typeof snapshot.windows !== "object") return false;
+    return persistenceManager.setJson(STORAGE_KEYS.WINDOW_LAYOUT, snapshot);
   }
 
   registerListener(listener: () => void): () => void {
@@ -426,9 +555,15 @@ class WindowManagerService {
 
     win.visible = true;
     if (win.state === "hidden") win.state = "normal";
+    this.autoPlaceWindow(windowId);
     this.adapters.get(windowId)?.onShow?.();
     this.focus(windowId);
+    this.notify();
     this.scheduleSave();
+    this.refreshAutoPlacement();
+    if (typeof window !== "undefined") {
+      window.requestAnimationFrame(() => this.refreshAutoPlacement());
+    }
     return { ...win };
   }
 
@@ -456,6 +591,7 @@ class WindowManagerService {
 
     this.notify();
     this.scheduleSave();
+    this.refreshAutoPlacement();
     return true;
   }
 
@@ -519,6 +655,7 @@ class WindowManagerService {
 
     const clamped = this.clampToViewport(position, win.size, win.state === "minimized");
     win.position = clamped.position;
+    win.metadata = { ...win.metadata, autoPlacement: false };
     if (win.state === "expanded" || win.state === "docked") {
       win.state = "normal";
       win.dockPosition = null;
@@ -552,6 +689,7 @@ class WindowManagerService {
 
     const clamped = this.clampToViewport(win.position, boundedSize, win.state === "minimized");
     win.size = clamped.size;
+    win.metadata = { ...win.metadata, autoPlacement: false };
     if (win.state === "expanded") {
       win.state = "normal";
     }

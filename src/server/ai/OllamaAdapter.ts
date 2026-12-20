@@ -186,6 +186,8 @@ export interface AIProviderAdapter {
       prompt: string;
       options?: OllamaChatRequest["options"];
       keep_alive?: string;
+      /** Ollama structured-output mode, e.g. "json" (Phase 7 analysis). */
+      format?: string;
     },
     timeoutMs?: number
   ): Promise<{ response: string; metrics: OllamaStreamEvent["metrics"] }>;
@@ -546,6 +548,7 @@ export class OllamaProviderAdapter implements AIProviderAdapter {
       prompt: string;
       options?: OllamaChatRequest["options"];
       keep_alive?: string;
+      format?: string;
     },
     timeoutMs = 30000
   ): Promise<{ response: string; metrics: OllamaStreamEvent["metrics"] }> {
@@ -568,6 +571,7 @@ export class OllamaProviderAdapter implements AIProviderAdapter {
           stream: false,
           options: payload.options,
           keep_alive: payload.keep_alive,
+          ...(payload.format ? { format: payload.format } : {}),
         }),
       });
 
