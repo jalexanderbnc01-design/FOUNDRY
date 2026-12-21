@@ -129,7 +129,7 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
 
   if (frames.length === 0) {
     return (
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[200] flex items-center gap-3 px-4 py-2.5 rounded-full shadow-2xl border bg-slate-900/90 text-white border-slate-700 backdrop-blur-md">
+      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[176] flex items-center gap-3 px-4 py-2.5 rounded-full shadow-2xl border bg-slate-900/90 text-white border-slate-700 backdrop-blur-md">
         <span className="text-xs">No frames found on the board. Create frames to present as slides.</span>
         <button
           onClick={onExitPresentation}
@@ -145,7 +145,7 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
     <>
       {/* Slide Thumbnails Tray Modal */}
       {showThumbnails && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[200] w-[92vw] max-w-2xl bg-slate-950/95 backdrop-blur-md border border-slate-700/90 rounded-2xl p-4 shadow-2xl animate-in fade-in slide-in-from-bottom-3 duration-150">
+        <div className="fixed bottom-[84px] left-1/2 -translate-x-1/2 z-[200] w-[92vw] max-w-2xl bg-slate-950/95 backdrop-blur-md border border-slate-700/90 rounded-2xl p-4 shadow-2xl animate-in fade-in slide-in-from-bottom-3 duration-150">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center gap-2">
               <Layers size={16} className="text-amber-400" />
@@ -193,7 +193,7 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
 
       {/* Slide Presenter Notes Drawer */}
       {showNotes && (
-        <div className="fixed bottom-24 right-8 z-[200] w-80 bg-slate-950/95 backdrop-blur-md border border-slate-700/90 rounded-2xl p-4 shadow-2xl animate-in fade-in duration-150">
+        <div className="fixed bottom-[84px] right-8 z-[200] w-80 bg-slate-950/95 backdrop-blur-md border border-slate-700/90 rounded-2xl p-4 shadow-2xl animate-in fade-in duration-150">
           <div className="flex items-center justify-between pb-2 border-b border-slate-800">
             <div className="flex items-center gap-2">
               <FileText size={15} className="text-blue-400" />
@@ -215,7 +215,7 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
       )}
 
       {/* Main Floating Presentation Controller Bar */}
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[200] flex items-center gap-2 sm:gap-3 px-3 sm:px-5 py-2.5 rounded-full shadow-2xl border bg-slate-950/95 text-slate-100 border-slate-700/80 backdrop-blur-md animate-in slide-in-from-bottom duration-200">
+      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[176] flex items-center gap-2 sm:gap-3 px-3 sm:px-5 py-2.5 rounded-full shadow-2xl border bg-slate-950/95 text-slate-100 border-slate-700/80 backdrop-blur-md animate-in slide-in-from-bottom duration-200">
         {/* Slide Info & Live Indicator */}
         <div className="flex items-center gap-2 pr-2 sm:pr-3 border-r border-slate-700 select-none">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />

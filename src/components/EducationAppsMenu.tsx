@@ -10,6 +10,7 @@ import {
 import { sharedContextManager } from "../services/SharedContextManager";
 import { getFoundryEducationBridge } from "../lib/foundryEducationRuntime";
 import { THEME } from "../theme";
+import { openLessonNotebookPanel } from "./LessonNotebookPanel";
 
 type EduBridgeLike = {
   context?: { lessonId?: string | null; assignmentId?: string | null } | null;
@@ -102,6 +103,12 @@ export function EducationAppsMenu() {
   };
 
   const openNotebook = (ref: Record<string, unknown>) => {
+    // Preferred: floating Lesson Notebook panel over the canvas (embeds the real Notebook).
+    if (openLessonNotebookPanel({ courseId, ...ref })) {
+      setOpen(false);
+      return;
+    }
+    // Fallback: ask Slate to open the Notebook in its own window.
     const b = bridge();
     if (!b) return;
     b.openApp?.("foundry-notebook", { courseId });

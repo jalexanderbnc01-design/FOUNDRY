@@ -33,6 +33,7 @@ import { applicationObjectManager } from "../../services/canvas/ApplicationObjec
 import { applicationRegistry } from "../../services/ApplicationRegistry";
 import { canvasIntelligenceService } from "../../services/canvas/CanvasIntelligenceService";
 import { STATUS_DISPLAY, type StatusState } from "../../theme";
+import surveyEnginePanelHtml from "../../embedded/survey-engine-panel.html?raw";
 import { EmbeddedPresentationEditor } from "../presentation/EmbeddedPresentationEditor";
 import { DigitalFlashcardsWorkspace } from "../education/DigitalFlashcardsWorkspace";
 import { FinalsStudyGuideWorkspace } from "../education/FinalsStudyGuideWorkspace";
@@ -53,16 +54,75 @@ const StatusBadge: React.FC<{ state: StatusState; label?: string; className?: st
   );
 };
 
+// The FOUNDRY Class app runs as its own dev server. Probe it first so a stopped
+// server shows an explanation instead of a blank white frame.
+const FoundryClassFrame: React.FC<{ url: string }> = ({ url }) => {
+  const [status, setStatus] = useState<"checking" | "up" | "down">("checking");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 4000);
+    fetch(url, { mode: "no-cors", cache: "no-store", signal: ctrl.signal })
+      .then(() => { if (!cancelled) setStatus("up"); })
+      .catch(() => { if (!cancelled) setStatus("down"); })
+      .finally(() => window.clearTimeout(timer));
+    return () => { cancelled = true; ctrl.abort(); window.clearTimeout(timer); };
+  }, [url, attempt]);
+
+  // While the server is down, keep checking so the card recovers on its own.
+  useEffect(() => {
+    if (status !== "down") return;
+    const id = window.setInterval(() => setAttempt((n) => n + 1), 5000);
+    return () => window.clearInterval(id);
+  }, [status]);
+
+  if (status === "up") {
+    return (
+      <div className="flex-1 flex flex-col min-h-0">
+        <iframe title="FOUNDRY Class" src={url} className="flex-1 w-full min-h-0 rounded-b-lg border-0 bg-white" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center gap-2 p-6 text-center bg-[#14181e] text-slate-300 min-h-0">
+      {status === "checking" ? (
+        <div className="text-xs text-slate-400">Connecting to FOUNDRY Class…</div>
+      ) : (
+        <>
+          <div className="text-sm font-semibold text-amber-300">FOUNDRY Class is not running</div>
+          <p className="text-xs text-slate-400 max-w-xs">
+            Nothing is answering at <span className="font-mono text-slate-300">{url}</span>. Start it with
+            {" "}<span className="font-mono text-slate-300">npm run dev</span> in the FOUNDRY-CLASS folder.
+            This card checks again every few seconds.
+          </p>
+          <button
+            type="button"
+            onClick={() => { setStatus("checking"); setAttempt((n) => n + 1); }}
+            className="mt-1 px-3 py-1 rounded-md text-xs font-semibold bg-slate-700 hover:bg-slate-600 text-white"
+          >
+            Retry now
+          </button>
+        </>
+      )}
+    </div>
+  );
+};
+
 interface ApplicationCardViewProps {
   element: BoardElement;
   onUpdate: (partial: Partial<BoardElement>, recordHistory?: boolean) => void;
   isDarkMode?: boolean;
+  isSelected?: boolean;
 }
 
 export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
   element,
   onUpdate,
   isDarkMode = true,
+  isSelected = false,
 }) => {
   const appId = element.appId || "student-command-center";
   const desc = applicationObjectManager.getDescriptor(appId);
@@ -933,6 +993,12 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
         );
       }
 
+      case "foundry-class": {
+        const foundryClassUrl =
+          (import.meta as any).env?.VITE_FOUNDRY_CLASS_URL || "http://127.0.0.1:8080/";
+        return <FoundryClassFrame url={foundryClassUrl} />;
+      }
+
       case "udl-lesson-planner": {
         const plan = localLessonPlan || lessonPlans[0];
         const baseUrl = "http://127.0.0.1:3210";
@@ -1228,6 +1294,23 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
         );
     }
   };
+
+  // Survey Engine Panel renders chromeless: only the panel from its HTML, no card header/border.
+  // Pointer events reach the panel once the node is selected; until then clicks select/drag the node.
+  if (appId === "survey-engine") {
+    return (
+      <iframe
+        title="Survey Engine Panel"
+        srcDoc={surveyEnginePanelHtml}
+        sandbox="allow-scripts allow-forms allow-modals allow-downloads"
+        className="w-full h-full border-0 bg-transparent"
+        style={{ background: "transparent", colorScheme: "normal", pointerEvents: isSelected ? "auto" : "none" }}
+        onMouseDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+        onWheel={(e) => e.stopPropagation()}
+      />
+    );
+  }
 
   return (
     <div

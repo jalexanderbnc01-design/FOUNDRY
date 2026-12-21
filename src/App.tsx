@@ -32,10 +32,12 @@ import { StatusBar } from "./components/StatusBar";
 import { BoardSearchModal } from "./components/BoardSearchModal";
 import { ExportModal } from "./components/ExportModal";
 import { SettingsModal, SettingsTab } from "./components/SettingsModal";
+import { EducationSettingsHost } from "./components/settings/EducationSettingsHost";
 import { GoogleConfirmModal } from "./components/GoogleConfirmModal";
 import { AccountLoginPanel } from "./components/AccountLoginPanel";
 import { StickyNotesPanel } from "./components/StickyNotesPanel";
 import { SlateNotesLibraryPanel } from "./components/SlateNotesLibraryPanel";
+import { LessonNotebookPanel } from "./components/LessonNotebookPanel";
 import { buildSlateDocumentElements, SlateInsertRequest } from "./services/slateLibrary/insertSlateDocuments";
 import { SlateDocumentReference } from "./types";
 import { getFoundryEducationBridge } from "./lib/foundryEducationRuntime";
@@ -71,6 +73,36 @@ import {
 } from "./utils/vectorMath";
 
 const GUEST_ACCESS_PREFERENCE_KEY = "foundry.guest-access.v1";
+
+// Settings Consolidation Phase 5 — system SettingsModal tab -> education
+// settings page map. localStorage "foundry.settingsModal"="legacy" keeps the
+// old modal reachable for one release.
+const LEGACY_SETTINGS_MODAL_KEY = "foundry.settingsModal";
+const SETTINGS_TAB_TO_EDU_PAGE: Record<string, string> = {
+  general: "display",
+  ollama: "ai",
+  knowledge: "knowledge",
+  google: "apis",
+  academic: "academic",
+  privacy: "privacy",
+  canvas: "canvas",
+  window: "windows",
+  save: "save",
+  applications: "apps",
+  bridge: "diagnostics",
+  permissions: "permissions",
+  storage: "privacy",
+  data: "privacy",
+  diagnostics: "diagnostics",
+};
+
+function useLegacySettingsModal(): boolean {
+  try {
+    return window.localStorage.getItem(LEGACY_SETTINGS_MODAL_KEY) === "legacy";
+  } catch {
+    return false;
+  }
+}
 
 /** UI-STD-001: bounding rect of the main toolbar rail (#main-canvas-toolbar),
  *  used by the System Console for magnetic docking beside the toolbar. */
@@ -231,6 +263,7 @@ export default function App() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>("general");
+  const eduControllerRef = React.useRef<any>(null);
   const [isAppMenuOpen, setIsAppMenuOpen] = useState(() => window.innerWidth > 1024);
   const [googleState, setGoogleState] = useState<GoogleAccountState>(() =>
     googleOAuthManager.getState()
@@ -309,7 +342,7 @@ export default function App() {
   const [gridEnabled, setGridEnabled] = useState(true);
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [guidesEnabled, setGuidesEnabled] = useState(true);
-  const [showMinimap, setShowMinimap] = useState(true);
+  const [showMinimap, setShowMinimap] = useState(false);
 
   // Dark mode state with localStorage persistence (Foundry Dark is default)
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
@@ -361,6 +394,7 @@ export default function App() {
 
   // Mount Foundry Education Controller, WindowManager Adapter, Communication Bridge, and Stage 2 AI Engine
   const [eduController, setEduController] = useState<any>(null);
+  eduControllerRef.current = eduController;
   // UI-STD-001: System Console open/docked state, synced from the controller host events
   const [consoleOpen, setConsoleOpen] = useState(true);
   const [consoleDocked, setConsoleDocked] = useState(false);
@@ -872,8 +906,7 @@ export default function App() {
     });
 
     foundryAIService.setOpenSettingsCallback((tab) => {
-      setSettingsInitialTab((tab as SettingsTab) || "ollama");
-      setShowSettingsModal(true);
+      openSystemSettings(tab || "ollama");
     });
 
     const detachTransport = communicationBridge.attachMessageTransport();
@@ -962,11 +995,24 @@ export default function App() {
   const [saveRecoveryInitialView, setSaveRecoveryInitialView] = useState<"settings" | "history" | "recovery">("settings");
   const [recoveryInProgress, setRecoveryInProgress] = useState(false);
   const effectiveSaveStatus = recoveryInProgress ? "recovering" : saveStatus;
-  const openSaveRecovery = React.useCallback((view: "settings" | "history" | "recovery" = "settings") => {
-    setSaveRecoveryInitialView(view);
-    setSettingsInitialTab("save");
+  // Settings Consolidation Phase 5 — open system settings at the matching
+  // education settings page; falls back to the legacy modal when the
+  // "foundry.settingsModal"="legacy" flag is set or the controller is absent.
+  const openSystemSettings = React.useCallback((tab?: string | null) => {
+    const ctrl = eduControllerRef.current;
+    if (!useLegacySettingsModal() && typeof ctrl?.openEducationSettings === "function") {
+      const page = SETTINGS_TAB_TO_EDU_PAGE[String(tab || "")] || "display";
+      ctrl.openEducationSettings(page);
+      return;
+    }
+    setSettingsInitialTab((tab as SettingsTab) || "general");
     setShowSettingsModal(true);
   }, []);
+
+  const openSaveRecovery = React.useCallback((view: "settings" | "history" | "recovery" = "settings") => {
+    setSaveRecoveryInitialView(view);
+    openSystemSettings("save");
+  }, [openSystemSettings]);
   const handleSaveNow = React.useCallback(async () => {
     try {
       await saveNow();
@@ -2260,10 +2306,7 @@ export default function App() {
           onFollowUser={(id) => setFollowingUserId(id)}
           showPeerCursors={showPeerCursors}
           onToggleShowPeerCursors={() => setShowPeerCursors((prev) => !prev)}
-          onOpenSettings={() => {
-            setSettingsInitialTab("general");
-            setShowSettingsModal(true);
-          }}
+          onOpenSettings={() => openSystemSettings("general")}
           onSave={() => void handleSaveNow()}
           onSaveAs={() => void handleSaveAs()}
           onCreateCheckpoint={() => void handleCreateCheckpoint()}
@@ -2415,6 +2458,7 @@ export default function App() {
           }}
           canConvertToPath={selectedElements.length === 1 && selectedElements[0].type === "shape"}
           canPerformBoolean={selectedElements.filter((el) => el.type === "vectorPath").length >= 2}
+          onInsertApplicationCard={handleInsertApplicationCard}
           onToggleDrawingToolbar={() => setShowDrawingToolbar((prev) => !prev)}
           onToggleVectorToolbar={() => setShowVectorToolbar((prev) => !prev)}
           onToggleSystemConsole={eduController ? handleToggleSystemConsole : undefined}
@@ -2588,14 +2632,13 @@ export default function App() {
         />
       )}
 
-      {/* Bottom Right Minimap & Zoom Controls */}
-      {!isCleanBoardMode && showMinimap && (
+      {/* Bottom Right Minimap Drawer (toggled from the StatusBar MINIMAP button) */}
+      {!isCleanBoardMode && (
         <Minimap
           elements={elements}
           viewport={viewport}
           setViewport={setViewport}
-          onFitToScreen={handleFitToScreen}
-          onResetZoom={handleResetZoom}
+          open={showMinimap}
           isDarkMode={isDarkMode}
         />
       )}
@@ -2761,6 +2804,29 @@ export default function App() {
         onRecoveryStateChange={setRecoveryInProgress}
       />
 
+      {/* Education Settings embed host — mounts migrated system panels over
+          the controller iframe's .es-main area (Settings Consolidation Phase 2) */}
+      <EducationSettingsHost
+        controller={eduController}
+        panelProps={{
+          boardId,
+          elements,
+          elementsCount: elements.length,
+          saveStatus: effectiveSaveStatus,
+          lastSavedAt,
+          saveErrors,
+          lastSaveError,
+          pendingSaveCount,
+          boardRevision,
+          connectionStatus,
+          onSaveNow: saveNow,
+          onBoardChanged: handleBoardChanged,
+          onOpenBoard: handleOpenBoard,
+          saveRecoveryInitialView,
+          onRecoveryStateChange: setRecoveryInProgress,
+        }}
+      />
+
       {/* Explicit Confirmation Modal for Mutating Google Workspace Operations */}
       <GoogleConfirmModal />
 
@@ -2772,6 +2838,9 @@ export default function App() {
 
       {/* Phase 2 — Slate Notes Library panel (document browsing & board insertion) */}
       <SlateNotesLibraryPanel />
+
+      {/* Lesson / assignment Notebook — floating panel embedding the real FOUNDRY Notebook */}
+      <LessonNotebookPanel />
 
       {/* Detached Workspace YouTube Learning Studio Module */}
       <YouTubeLearningStudio />
@@ -2790,8 +2859,7 @@ export default function App() {
         }}
         onOpenWorkspaceSettings={() => {
           setIsAppMenuOpen(false);
-          setSettingsInitialTab("google");
-          setShowSettingsModal(true);
+          openSystemSettings("google");
         }}
       />
 

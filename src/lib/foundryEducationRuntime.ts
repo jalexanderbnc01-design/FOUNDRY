@@ -148,7 +148,7 @@ export function initFoundryEducationRuntime(): EduBridge | null {
     appId: "foundry-studio",
     apiBase: "",
     fetchImpl: slateAwareFetch,
-    showBadge: true,
+    showBadge: false,
     onContext: applyEducationContext,
     onPacket: handlePacket,
   });

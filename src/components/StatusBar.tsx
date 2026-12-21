@@ -1,5 +1,6 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import { BoardElement, Viewport, ToolType, ViewMode } from "../types";
+import { screenToWorld } from "../utils/canvasMath";
 import {
   Grid,
   Magnet,
@@ -35,7 +36,6 @@ interface StatusBarProps {
   elements: BoardElement[];
   selectedElements: BoardElement[];
   activeTool: ToolType;
-  cursorWorldPos?: { x: number; y: number };
   gridEnabled: boolean;
   setGridEnabled: React.Dispatch<React.SetStateAction<boolean>>;
   snapEnabled: boolean;
@@ -63,7 +63,6 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   elements,
   selectedElements,
   activeTool,
-  cursorWorldPos = { x: 0, y: 0 },
   gridEnabled,
   setGridEnabled,
   snapEnabled,
@@ -88,6 +87,51 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   const [showFitMenu, setShowFitMenu] = useState(false);
   const [arrangeScope, setArrangeScope] = useState<ArrangementScope>("workspace");
   const [isArranging, setIsArranging] = useState(false);
+  const [slateBridge, setSlateBridge] = useState<{ status: string; mode: string }>({
+    status: "disconnected",
+    mode: "standalone",
+  });
+  const [cursorInfo, setCursorInfo] = useState<{ x: number; y: number; over: boolean }>({
+    x: 0,
+    y: 0,
+    over: false,
+  });
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
+
+  // D1: reflect the Slate education bridge status (dispatched by slateEduBridge).
+  useEffect(() => {
+    const onStatus = (e: Event) => {
+      const d = (e as CustomEvent).detail as { status?: string; mode?: string } | undefined;
+      if (d?.status) setSlateBridge({ status: d.status, mode: d.mode || "standalone" });
+    };
+    window.addEventListener("slate-edu:status", onStatus);
+    return () => window.removeEventListener("slate-edu:status", onStatus);
+  }, []);
+
+  // C2: live world coordinates, shown only while the pointer is over the canvas.
+  useEffect(() => {
+    let raf = 0;
+    const onMove = (e: PointerEvent) => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const over = !!(e.target as HTMLElement | null)?.closest?.("#infinite-canvas-viewport");
+        const v = viewportRef.current;
+        const world = screenToWorld(e.clientX, e.clientY, v);
+        setCursorInfo({
+          x: Math.round(world.x),
+          y: Math.round(world.y),
+          over,
+        });
+      });
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
 
   const handleArrange = useCallback(async (mode: ArrangementMode) => {
     setIsArranging(true);
@@ -178,6 +222,15 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       ? "Sync: Connecting"
       : "Sync: Offline";
 
+  // Same palette as the retired floating "Slate connected" badge.
+  const slateColors: Record<string, string> = {
+    connected: "#3fb950",
+    synchronizing: "#d29922",
+    disconnected: "#8b949e",
+    error: "#f85149",
+  };
+  const slateColor = slateColors[slateBridge.status] || "#8b949e";
+
   return (
     <div
       id="canvas-bottom-dock"
@@ -192,39 +245,59 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         }`}
       >
         {/* Active Tool Badge */}
-        <div className="flex items-center gap-1.5 font-medium">
+        <div
+          className="flex items-center gap-1.5 font-medium"
+          title={
+            cursorInfo.over
+              ? `${getToolDisplayName(activeTool)} — X: ${cursorInfo.x} Y: ${cursorInfo.y}`
+              : getToolDisplayName(activeTool)
+          }
+        >
           <span className="w-2 h-2 rounded-full bg-[#39E58C]" />
           <span className={`font-semibold ${isDarkMode ? "text-[#E8EAED]" : "text-[#17191C]"}`}>
             {getToolDisplayName(activeTool)}
           </span>
         </div>
 
-        <span className="opacity-30">|</span>
+        {/* Selected Objects Info — only while something is selected */}
+        {selectedElements.length > 0 && (
+          <div className="text-[11px] text-[#9CA3AF] tabular-nums">
+            {selectedElements.length === 1
+              ? `1 item (${selectedElements[0].type})`
+              : `${selectedElements.length} items selected`}
+          </div>
+        )}
 
-        {/* Selected Objects Info */}
-        <div className="text-[11px] text-[#9CA3AF] tabular-nums">
-          {selectedElements.length === 0
-            ? "No selection"
-            : selectedElements.length === 1
-            ? `1 item (${selectedElements[0].type})`
-            : `${selectedElements.length} items selected`}
-        </div>
+        {/* Canvas World Coordinates — only while the pointer is over the canvas */}
+        {cursorInfo.over && (
+          <div className="font-mono text-[11px] text-[#9CA3AF] tabular-nums hidden sm:block">
+            X: {cursorInfo.x} Y: {cursorInfo.y}
+          </div>
+        )}
 
-        <span className="opacity-30">|</span>
-
-        {/* Canvas World Coordinates */}
-        <div className="font-mono text-[11px] text-[#9CA3AF] tabular-nums hidden sm:block">
-          X: {Math.round(cursorWorldPos.x)} Y: {Math.round(cursorWorldPos.y)}
-        </div>
-
-        <span className="opacity-30 hidden sm:inline">|</span>
-
-        {/* Truthful Sync status */}
-        <div className="flex items-center gap-1.5 text-[11px] font-medium hidden md:flex">
+        {/* Truthful Sync status — compact dot + count */}
+        <div
+          className="flex items-center gap-1.5 text-[11px] font-medium hidden md:flex"
+          role="status"
+          aria-label={`${syncLabel} — ${activeUsersCount} on board`}
+          title={`${syncLabel} — ${activeUsersCount} on board`}
+        >
           <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: syncColor }} />
-          <span style={{ color: syncColor }}>{syncLabel}</span>
-          <span className="text-[#9CA3AF] tabular-nums">({activeUsersCount} on board)</span>
+          <span className="tabular-nums" style={{ color: syncColor }}>{activeUsersCount}</span>
         </div>
+
+        {/* Slate education bridge status (replaces the floating badge) */}
+        {slateBridge.mode !== "standalone" && (
+          <div
+            className="flex items-center gap-1.5 text-[11px] font-medium"
+            role="status"
+            aria-label={`Slate bridge ${slateBridge.status}`}
+            title={`Slate bridge: ${slateBridge.status} (${slateBridge.mode})`}
+          >
+            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: slateColor }} />
+            <span style={{ color: slateColor }}>Slate</span>
+          </div>
+        )}
 
         {/* UI-STD-001 Phase 8 — compact, acknowledgment-backed save state. */}
         {onOpenSaveRecovery && (
@@ -260,7 +333,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         )}
       </div>
 
-      {/* CENTER: View Mode Switcher — absolutely centered to avoid Minimap zoom bar overlap */}
+      {/* CENTER: View Mode Switcher — hidden while the PresentationBar owns the centre slot */}
+      {viewMode !== "presentation" && (
       <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2 flex flex-col items-center gap-1">
         {/* View Mode Pill */}
         <div
@@ -291,6 +365,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           </button>
         </div>
       </div>
+      )}
 
       {/* Right Control Bar: GRID | SNAP | GUIDES | ZOOM | MINIMAP */}
       <div className="pointer-events-auto flex items-center gap-2">

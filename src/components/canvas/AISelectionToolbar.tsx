@@ -6,7 +6,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   GitBranch,
-  Layers,
   LayoutGrid,
   MoreHorizontal,
   Sparkles,
@@ -19,7 +18,6 @@ import { getFloatingPanelObstacles, getInterfaceInsets, getWorkspaceRect, placeC
 import { layoutEngine, SUPPORTED_LAYOUT_TYPES } from "../../services/canvas/LayoutEngine";
 import { relationshipEngine } from "../../services/canvas/RelationshipEngine";
 import { canvasIntelligenceService } from "../../services/canvas/CanvasIntelligenceService";
-import { CANVAS_SUPPORTED_APPS, applicationObjectManager } from "../../services/canvas/ApplicationObjectManager";
 import { BUILTIN_WORKSPACE_TEMPLATES, workspaceBuilderService } from "../../services/workspaces/WorkspaceBuilderService";
 
 interface AISelectionToolbarProps {
@@ -279,38 +277,6 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
       {openMenu === "more" && (
         <div className="mt-1.5 w-72 rounded-xl border border-slate-700 bg-[#141923] shadow-2xl p-2 text-xs text-slate-100 space-y-2 max-h-72 overflow-y-auto">
           <div>
-            <div className="px-1.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-              <Layers size={10} /> Embed Interactive App Card
-            </div>
-            <div className="grid grid-cols-2 gap-1">
-              {CANVAS_SUPPORTED_APPS.map((app) => (
-                <button
-                  key={app.appId}
-                  onClick={() => {
-                    setOpenMenu(null);
-                    const bounds = spatialContextManager.getSelectionBounds(selectedElements);
-                    const card = applicationObjectManager.createApplicationCardElement({
-                      appId: app.appId,
-                      x: (bounds?.right || 160) + 48,
-                      y: bounds?.y || 120,
-                      expanded: false,
-                    });
-                    canvasIntelligenceService.createObjectsTransaction(
-                      [card],
-                      `Embed ${app.name} card`,
-                      "canvas.create_application_card"
-                    );
-                    onNotify?.(`Embedded ${app.name} on canvas.`);
-                  }}
-                  className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-left truncate text-[11px] cursor-pointer"
-                >
-                  {app.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="border-t border-slate-800 pt-1.5">
             <div className="px-1.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               Preview Workspace Template
             </div>

@@ -85,6 +85,24 @@ export const CANVAS_SUPPORTED_APPS: CanvasAppDescriptor[] = [
     summary: "Objectives, materials & accessible learning steps",
   },
   {
+    appId: "foundry-class",
+    name: "FOUNDRY Class",
+    category: "planning",
+    defaultWidth: 920,
+    defaultHeight: 620,
+    accentColor: "#0f766e",
+    summary: "Embedded FOUNDRY Class classroom (Biology 101)",
+  },
+  {
+    appId: "survey-engine",
+    name: "Survey Engine Panel",
+    category: "planning",
+    defaultWidth: 640,
+    defaultHeight: 700,
+    accentColor: "#7c8cff",
+    summary: "Survey flow builder: questions, branching logic & start screen",
+  },
+  {
     appId: "session-timer",
     name: "Session Timer & Projects",
     category: "timer",
@@ -212,7 +230,9 @@ class ApplicationObjectManagerService {
 
     const desc = this.getDescriptor(params.appId)!;
     const courseId = params.courseId || sharedContextManager.getContext().activeCourseId || "CS-304";
-    const expanded = params.expanded ?? false;
+    // Survey Engine Panel always shows its live UI (no reference-card state).
+    const isSurvey = params.appId === "survey-engine";
+    const expanded = isSurvey ? true : (params.expanded ?? false);
 
     return {
       id: generateId(),
@@ -230,7 +250,7 @@ class ApplicationObjectManagerService {
       expanded,
       interactionMode: expanded ? "app" : "canvas",
       appState: params.appState || {},
-      backgroundColor: "#14181e",
+      backgroundColor: isSurvey ? "transparent" : "#14181e",
       strokeColor: desc.accentColor,
       createdByAI: true,
       aiToolOrigin: "canvas.create_application_card",

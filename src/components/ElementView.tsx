@@ -511,6 +511,7 @@ const ElementViewComponent: React.FC<ElementViewProps> = ({
             element={element}
             onUpdate={(partial) => onUpdateElement?.(element.id, partial)}
             isDarkMode={isDarkMode}
+            isSelected={isSelected}
           />
         )}
 

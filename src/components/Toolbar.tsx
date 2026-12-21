@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import {
   ToolType,
   ShapeType,
@@ -46,6 +47,7 @@ import {
   Terminal,
 } from "lucide-react";
 
+import { CANVAS_SUPPORTED_APPS } from "../services/canvas/ApplicationObjectManager";
 import {
   EARTH_STICKY_COLORS,
   EARTH_BRUSH_COLORS,
@@ -63,6 +65,8 @@ interface ToolbarProps {
   setSelectedStickyColor: (color: string) => void;
   onOpenTemplates: () => void;
   onOpenHtmlUpload?: () => void;
+  /** Embed an interactive application card (appId) at the viewport centre */
+  onInsertApplicationCard?: (appId: string) => void;
   onOpenAiAssistant?: () => void;
   onOpenHistory?: () => void;
   onOpenComments?: () => void;
@@ -141,6 +145,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   setSelectedStickyColor,
   onOpenTemplates,
   onOpenHtmlUpload,
+  onInsertApplicationCard,
   onOpenAiAssistant,
   onOpenHistory,
   onOpenComments,
@@ -209,6 +214,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   const [showShapeMenu, setShowShapeMenu] = useState(false);
   const [showStickyMenu, setShowStickyMenu] = useState(false);
+  const [showAppsMenu, setShowAppsMenu] = useState(false);
+  const [appsMenuPos, setAppsMenuPos] = useState<{ left: number; top: number; maxHeight: number }>({ left: 0, top: 0, maxHeight: 400 });
 
   const handleToolSelect = (tool: ToolType) => {
     setActiveTool(tool);
@@ -530,6 +537,60 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               >
                 <Code2 size={18} />
               </button>
+            )}
+
+            {/* Embed Interactive App Card */}
+            {onInsertApplicationCard && (
+              <div className="relative">
+                <button
+                  onClick={(e) => {
+                    // The rail scrolls (overflow clips absolute children), so anchor the menu with fixed positioning.
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const maxHeight = Math.min(420, window.innerHeight - 16);
+                    const top = Math.max(8, Math.min(r.top, window.innerHeight - maxHeight - 8));
+                    setAppsMenuPos({ left: r.right + 10, top, maxHeight });
+                    setShowAppsMenu((v) => !v);
+                  }}
+                  aria-expanded={showAppsMenu}
+                  className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                    showAppsMenu
+                      ? "bg-[#BCE5F8] text-[#0B0D0F]"
+                      : isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
+                  }`}
+                  title="Embed Interactive App Card"
+                >
+                  <Layers size={18} />
+                </button>
+                {showAppsMenu && createPortal(
+                  <>
+                  <div style={{ position: "fixed", inset: 0, zIndex: 1999 }} onMouseDown={() => setShowAppsMenu(false)} />
+                  <div style={{ position: "fixed", zIndex: 2000, left: appsMenuPos.left, top: appsMenuPos.top, maxHeight: appsMenuPos.maxHeight }} className={`foundry-menu overflow-y-auto backdrop-blur-md rounded-lg shadow-xl border p-2 w-56 z-50 ${
+                    isDarkMode ? "bg-[#17191C]/95 border-[#35383C] text-[#E8EAED] shadow-[0_8px_30px_rgba(0,0,0,0.6)]" : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 text-[#17191C]"
+                  }`}>
+                    <div className="px-1.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
+                      Embed Interactive App Card
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      {CANVAS_SUPPORTED_APPS.map((app) => (
+                        <button
+                          key={app.appId}
+                          onClick={() => {
+                            onInsertApplicationCard(app.appId);
+                            setShowAppsMenu(false);
+                          }}
+                          title={app.summary}
+                          className={`px-2 py-1.5 rounded-md text-left text-xs font-medium truncate cursor-pointer transition-colors ${
+                            isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-200/50"
+                          }`}
+                        >
+                          {app.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  </>
+                  , document.body)}
+              </div>
             )}
 
             {/* AI Assistant */}
