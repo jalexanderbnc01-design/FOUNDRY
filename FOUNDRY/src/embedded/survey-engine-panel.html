@@ -1,0 +1,3217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Survey Engine Panel v2.3</title>
+  <style>
+    /* ============================================================
+       DESIGN TOKENS — Matte Dark-Graphite Floating Widget (v2.2)
+    ============================================================ */
+    :root {
+      --backdrop: #17181b;
+      --shell: #2c2d32;
+      --shell-border: #3c3d44;
+      --card: #37383e;
+      --card-hover: #3f4047;
+      --track: #222327;
+      --code-bg: #1f2024;
+      --pill-active: #4a4b53;
+      --border-inset: rgba(255, 255, 255, 0.06);
+      --border-strong: rgba(255, 255, 255, 0.14);
+
+      /* Live Accent Switcher Tokens */
+      --accent: #7c8cff;
+      --accent-soft: rgba(124, 140, 255, 0.16);
+      --accent-glow: rgba(124, 140, 255, 0.28);
+
+      --emerald: #34d399;
+      --emerald-soft: rgba(52, 211, 153, 0.14);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --rose: #fb7185;
+      --rose-soft: rgba(251, 113, 133, 0.14);
+      --coral: #ff6b4a;
+      --coral-soft: rgba(255, 107, 74, 0.14);
+      --sky: #38bdf8;
+      --sky-soft: rgba(56, 189, 248, 0.14);
+
+      --text-primary: #f3f4f6;
+      --text-secondary: #9ca3af;
+      --text-muted: #6b7280;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+      --shadow-shell: 0 28px 72px rgba(0, 0, 0, 0.56);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body { background: transparent; }
+    body {
+      min-height: 100vh;
+      background: transparent; /* FOUNDRY embed: show only the panel, no backdrop */
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 12px 14px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); }
+
+    button, input, select, textarea { font-family: inherit; color: inherit; outline: none; }
+
+    /* ============================================================
+       FLOATING WIDGET SHELL & DENSITY MODES
+    ============================================================ */
+    .widget-shell {
+      width: 100%;
+      max-width: 610px;
+      background: var(--shell);
+      border: 1px solid var(--shell-border);
+      border-radius: 24px;
+      box-shadow: var(--shadow-shell);
+      padding: 20px 22px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      position: relative;
+      transition: max-width 0.24s cubic-bezier(0.22, 1, 0.36, 1), padding 0.2s ease;
+    }
+
+    .widget-shell.compact {
+      max-width: 460px;
+      padding: 15px 16px 12px;
+      gap: 11px;
+    }
+    .widget-shell.compact .hero-value { font-size: 32px; }
+    .widget-shell.compact .q-list,
+    .widget-shell.compact .results-scroll { max-height: 290px; }
+
+    /* ============================================================
+       TOP HEADER
+    ============================================================ */
+    .top-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .app-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: linear-gradient(145deg, #43444b, #303137);
+      border: 1px solid var(--border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      flex-shrink: 0;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    .brand-text h1 {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1.2;
+      color: var(--text-primary);
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .accent-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--track);
+      border: 1px solid var(--border-inset);
+      padding: 4px 6px;
+      border-radius: 999px;
+    }
+
+    .accent-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1.5px solid transparent;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .accent-dot:hover { transform: scale(1.18); }
+    .accent-dot.active { border-color: #ffffff; transform: scale(1.15); }
+
+    .icon-toggle {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      border: 1px solid var(--border-inset);
+      background: var(--card);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .icon-toggle:hover { color: var(--text-primary); background: var(--card-hover); border-color: var(--border-strong); }
+
+    .pill-btn {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid var(--border-inset);
+      cursor: pointer;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+    }
+    .pill-btn:active { transform: scale(0.97); }
+    .pill-dark { background: var(--card); color: var(--text-primary); }
+    .pill-dark:hover { background: var(--card-hover); border-color: var(--border-strong); }
+    .pill-accent { background: var(--accent); color: #111318; border-color: var(--accent); }
+    .pill-accent:hover { filter: brightness(1.08); }
+    .pill-ghost { background: transparent; border-color: transparent; color: var(--text-secondary); padding: 0 8px; }
+    .pill-ghost:hover { background: rgba(255, 255, 255, 0.06); color: var(--text-primary); }
+    .pill-emerald { background: var(--emerald-soft); color: var(--emerald); border-color: rgba(52, 211, 153, 0.3); }
+    .pill-emerald:hover { background: rgba(52, 211, 153, 0.22); }
+    .pill-rose { background: var(--rose-soft); color: var(--rose); border-color: rgba(251, 113, 133, 0.3); }
+    .pill-amber { background: var(--amber-soft); color: var(--amber); border-color: rgba(251, 191, 36, 0.3); }
+
+    .sim-toggle.active {
+      background: var(--accent);
+      color: #111318;
+      border-color: var(--accent);
+      box-shadow: 0 0 16px var(--accent-glow);
+    }
+
+    /* ============================================================
+       HERO TIME READOUT & AUDIENCE PILL
+    ============================================================ */
+    .hero-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 2px 2px 0;
+    }
+
+    .hero-time-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .hero-value {
+      font-family: var(--font-mono);
+      font-size: 38px;
+      font-weight: 500;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      color: var(--text-primary);
+    }
+
+    .hero-meta {
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .audience-pills {
+      display: inline-flex;
+      background: var(--track);
+      padding: 3px;
+      border-radius: 999px;
+      border: 1px solid var(--border-inset);
+      gap: 2px;
+    }
+
+    .aud-pill {
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 10.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .aud-pill:hover { color: var(--text-primary); }
+    .aud-pill.active {
+      background: var(--pill-active);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* ============================================================
+       SEGMENTED PILL NAVIGATION TABS (6 TABS)
+    ============================================================ */
+    .segmented-tabs {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      background: var(--track);
+      padding: 4px;
+      border-radius: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.04);
+      gap: 3px;
+    }
+
+    .seg-tab {
+      height: 31px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .seg-tab:hover { color: var(--text-primary); }
+    .seg-tab.active {
+      background: var(--pill-active);
+      color: var(--text-primary);
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.28);
+    }
+
+    .tab-badge {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tab-pane { display: none; flex-direction: column; gap: 12px; }
+    .tab-pane.active { display: flex; }
+
+    /* ============================================================
+       SURVEY FEED (SUGGESTED SURVEYS)
+    ============================================================ */
+    .feed-filters {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .feed-filter-pill {
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-inset);
+      background: var(--track);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .feed-filter-pill:hover { color: var(--text-primary); border-color: var(--border-strong); }
+    .feed-filter-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .feed-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      max-height: 390px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .feed-card {
+      background: var(--card);
+      border: 1px solid var(--border-inset);
+      border-radius: 15px;
+      padding: 12px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .feed-card:hover { background: var(--card-hover); border-color: var(--border-strong); }
+    .feed-card.active-feed { border-color: var(--accent); }
+
+    .feed-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .feed-reason-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+    }
+    .feed-reason-badge.change { background: var(--amber-soft); color: var(--amber); }
+    .feed-reason-badge.result { background: var(--rose-soft); color: var(--rose); }
+    .feed-reason-badge.theme  { background: var(--accent-soft); color: var(--accent); }
+    .feed-reason-badge.quick  { background: var(--emerald-soft); color: var(--emerald); }
+
+    .feed-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.3;
+    }
+
+    .feed-why {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    .feed-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 4px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .feed-meta {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ============================================================
+       1. PROPORTIONAL TIMELINE RULER & PLAYHEAD
+    ============================================================ */
+    .timeline-card {
+      background: var(--track);
+      border: 1px solid var(--border-inset);
+      border-radius: 16px;
+      padding: 12px 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      user-select: none;
+    }
+
+    .tl-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      gap: 8px;
+    }
+
+    .tl-branch-preview {
+      color: var(--accent);
+      font-size: 10.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 65%;
+    }
+
+    .tl-track {
+      position: relative;
+      height: 28px;
+      margin-top: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      padding: 3px;
+      cursor: ew-resize;
+      overflow: visible;
+    }
+
+    .tl-seg {
+      height: 100%;
+      border-radius: 5px;
+      margin-right: 2px;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .tl-seg:hover, .tl-seg.active {
+      transform: scaleY(1.14);
+      filter: brightness(1.12);
+      box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.65);
+      z-index: 3;
+    }
+
+    .tl-threshold {
+      position: absolute;
+      top: -4px;
+      bottom: -4px;
+      width: 1.5px;
+      border-left: 1.5px dashed rgba(251, 191, 36, 0.55);
+      pointer-events: none;
+      z-index: 2;
+    }
+    .tl-threshold-label {
+      position: absolute;
+      top: -15px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 9px;
+      font-family: var(--font-mono);
+      color: rgba(251, 191, 36, 0.85);
+      white-space: nowrap;
+    }
+
+    .tl-playhead {
+      position: absolute;
+      top: -6px;
+      bottom: -6px;
+      width: 2px;
+      background: #ffffff;
+      border-radius: 2px;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.65);
+      pointer-events: none;
+      z-index: 5;
+      transition: left 0.06s linear;
+    }
+    .tl-playhead::before {
+      content: "";
+      position: absolute;
+      top: -2px;
+      left: -3.5px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #ffffff;
+    }
+
+    .tl-ruler {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.5px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ============================================================
+       2. LINTER REVIEW INBOX WITH INLINE DIFFS
+    ============================================================ */
+    .review-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px;
+    }
+
+    .review-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .diff-stack { display: flex; flex-direction: column; gap: 8px; }
+
+    .diff-card {
+      background: var(--card);
+      border: 1px solid rgba(251, 191, 36, 0.28);
+      border-radius: 15px;
+      padding: 12px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .diff-card.clean {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      border-color: rgba(52, 211, 153, 0.28);
+      background: rgba(52, 211, 153, 0.08);
+    }
+
+    .diff-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--text-secondary);
+    }
+
+    .diff-badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--amber-soft);
+      color: var(--amber);
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    .diff-box { display: flex; flex-direction: column; gap: 5px; font-size: 12px; line-height: 1.4; }
+    .diff-old {
+      background: var(--rose-soft);
+      color: #fda4af;
+      border: 1px solid rgba(251, 113, 133, 0.2);
+      border-radius: 9px;
+      padding: 6px 9px;
+      text-decoration: line-through;
+    }
+    .diff-new {
+      background: var(--emerald-soft);
+      color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.22);
+      border-radius: 9px;
+      padding: 6px 9px;
+    }
+
+    .diff-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .q-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 250px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .q-card {
+      background: var(--card);
+      border: 1px solid var(--border-inset);
+      border-radius: 13px;
+      padding: 9px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+    }
+    .q-card:hover { background: var(--card-hover); }
+    .q-card.highlighted {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent-soft), 0 6px 18px rgba(0, 0, 0, 0.25);
+    }
+    .q-card.flagged { border-color: rgba(251, 191, 36, 0.35); }
+
+    .q-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .q-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .q-type-tag {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+    .q-prompt {
+      font-size: 12.5px;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .q-card.expanded .q-prompt { white-space: normal; }
+    .q-dur { font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+    .q-branch-line {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .field-input, .field-select, .field-textarea {
+      width: 100%;
+      background: var(--track);
+      border: 1px solid var(--border-inset);
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+    .field-input:focus, .field-select:focus, .field-textarea:focus { border-color: var(--accent); }
+
+    /* ============================================================
+       3. FLOW DAG WITH HEATMAP OVERLAY & PATH HIGHLIGHTING
+    ============================================================ */
+    .dag-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-radius: 13px;
+      background: var(--card);
+      border: 1px solid var(--border-inset);
+      font-size: 11.5px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .dag-canvas {
+      background: var(--track);
+      border: 1px solid var(--border-inset);
+      border-radius: 16px;
+      overflow-x: auto;
+      padding: 8px;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+
+    .dag-node-g, .dag-edge-g { cursor: pointer; transition: opacity 0.16s ease; }
+
+    .inspector-card {
+      background: var(--card);
+      border: 1px solid var(--border-inset);
+      border-radius: 15px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .edge-edit-row {
+      display: grid;
+      grid-template-columns: 64px 1fr 64px 64px;
+      gap: 6px;
+      align-items: center;
+    }
+
+    /* NEW v2.3: Start Screen Intro-Card Editor & Entry Card */
+    .start-editor-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .start-editor-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .start-editor-label {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .start-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 600;
+    }
+    .start-expect-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 2px 0;
+    }
+    .expect-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--track);
+      border: 1px solid var(--border-inset);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+    .start-cta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .kbd-hint {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+    .kbd-key {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--track);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+      font-size: 9.5px;
+    }
+
+    /* ============================================================
+       4. AGGREGATE RESULTS TAB (NEW v2.2)
+    ============================================================ */
+    .results-scroll {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      max-height: 410px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--border-inset);
+      border-radius: 14px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .kpi-label {
+      font-size: 10px;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-weight: 600;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 19px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+      line-height: 1.15;
+    }
+
+    .kpi-sub {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .res-card {
+      background: var(--card);
+      border: 1px solid var(--border-inset);
+      border-radius: 15px;
+      padding: 12px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .res-card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .res-title { font-size: 12.5px; font-weight: 600; color: var(--text-primary); line-height: 1.3; }
+    .res-stat { font-family: var(--font-mono); font-size: 11px; color: var(--accent); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+    /* Stacked 1-5 Likert Bar */
+    .stacked-bar {
+      height: 20px;
+      width: 100%;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      background: var(--track);
+      gap: 2px;
+    }
+
+    .stack-seg {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #111318;
+      transition: width 0.3s ease;
+    }
+
+    .legend-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .leg-item { display: inline-flex; align-items: center; gap: 4px; }
+    .leg-dot { width: 8px; height: 8px; border-radius: 3px; }
+
+    /* MC Horizontal Bars */
+    .mc-bar-row { display: flex; flex-direction: column; gap: 3px; }
+    .mc-bar-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+    .mc-bar-track {
+      height: 7px;
+      border-radius: 999px;
+      background: var(--track);
+      overflow: hidden;
+    }
+    .mc-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 0.3s ease;
+    }
+
+    /* Open-Ended AI Cluster Tags & Quotes Accordion */
+    .cluster-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cluster-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      background: var(--track);
+      border: 1px solid var(--border-inset);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .cluster-pill:hover { border-color: var(--accent); }
+    .cluster-pill.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+    .quotes-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 2px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      padding-top: 8px;
+    }
+    .quote-item {
+      background: var(--track);
+      border-left: 2.5px solid var(--accent);
+      border-radius: 0 8px 8px 0;
+      padding: 6px 9px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Linter vs Reality Table */
+    .reality-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+    .reality-table th {
+      text-align: left;
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 9.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .reality-table td {
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      color: var(--text-primary);
+    }
+    .flag-chip {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 700;
+    }
+    .flag-ok { background: var(--emerald-soft); color: var(--emerald); }
+    .flag-warn { background: var(--amber-soft); color: var(--amber); }
+    .flag-drop { background: var(--rose-soft); color: var(--rose); }
+
+    .export-strip {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 7px;
+      flex-wrap: wrap;
+      padding-top: 2px;
+    }
+
+    /* ============================================================
+       5. SOURCES WITH FRESHNESS DOTS & RESCAN DELTA
+    ============================================================ */
+    .sources-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .source-card {
+      background: var(--card);
+      border: 1px solid var(--border-inset);
+      border-radius: 15px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .source-card:hover { background: var(--card-hover); }
+    .source-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .freshness-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: var(--text-secondary);
+    }
+    .f-dot { width: 7px; height: 7px; border-radius: 50%; }
+    .f-dot.synced { background: var(--emerald); }
+    .f-dot.edited { background: var(--amber); box-shadow: 0 0 8px rgba(251, 191, 36, 0.55); }
+
+    .switch {
+      width: 38px;
+      height: 21px;
+      border-radius: 999px;
+      background: var(--track);
+      border: 1px solid var(--border-inset);
+      position: relative;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease;
+      flex-shrink: 0;
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #9ca3af;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+    }
+    .switch.on { background: var(--accent); border-color: var(--accent); }
+    .switch.on::after { transform: translateX(17px); background: #111318; }
+
+    .topics-box {
+      background: var(--track);
+      border: 1px solid var(--border-inset);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .topic-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .topic-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--card);
+      border: 1px solid var(--border-inset);
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 11px;
+      color: var(--text-primary);
+    }
+
+    /* ============================================================
+       6. SIMULATE MODE + END-OF-RUN SUMMARY CARD (NEW v2.2)
+    ============================================================ */
+    .sim-view { display: none; flex-direction: column; gap: 12px; }
+    .sim-view.active { display: flex; }
+
+    .sim-card {
+      background: var(--card);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .sim-progress-track { height: 5px; background: var(--track); border-radius: 999px; overflow: hidden; }
+    .sim-progress-fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.25s ease; }
+
+    .sim-likert-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
+    .sim-likert-btn {
+      height: 40px;
+      border-radius: 11px;
+      border: 1px solid var(--border-inset);
+      background: var(--track);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .sim-likert-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .sim-likert-btn.selected { background: var(--accent); color: #111318; border-color: var(--accent); }
+
+    .sim-mc-list { display: flex; flex-direction: column; gap: 7px; }
+    .sim-mc-btn {
+      padding: 10px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--border-inset);
+      background: var(--track);
+      text-align: left;
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .sim-mc-btn:hover { border-color: var(--accent); }
+    .sim-mc-btn.selected { background: var(--accent-soft); border-color: var(--accent); color: var(--text-primary); }
+
+    .path-trail {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+    .path-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--track);
+      border: 1px solid var(--border-inset);
+      color: var(--text-primary);
+    }
+    .path-arrow { color: var(--text-muted); }
+
+    .resp-strip {
+      display: flex;
+      height: 28px;
+      background: var(--track);
+      border-radius: 9px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .resp-seg {
+      height: 100%;
+      border-radius: 6px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #111318;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .resp-seg:hover, .resp-seg.active {
+      transform: scaleY(1.1);
+      box-shadow: 0 0 0 1.5px #ffffff;
+    }
+
+    .resp-detail-box {
+      background: var(--track);
+      border: 1px solid var(--border-inset);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .loopback-card {
+      background: var(--accent-soft);
+      border: 1px solid rgba(124, 140, 255, 0.28);
+      border-radius: 13px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    /* ============================================================
+       7. SCHEMA & FOOTER TELEMETRY
+    ============================================================ */
+    .schema-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--track);
+      padding: 3px;
+      border-radius: 11px;
+      gap: 3px;
+    }
+    .schema-tab {
+      height: 28px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .schema-tab.active { background: var(--pill-active); color: var(--text-primary); }
+
+    .code-card {
+      background: var(--code-bg);
+      border: 1px solid var(--border-inset);
+      border-radius: 14px;
+      padding: 12px 13px;
+      max-height: 300px;
+      overflow: auto;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.5;
+      white-space: pre;
+    }
+    .tk-key { color: #93a1ff; }
+    .tk-str { color: #6ee7b7; }
+    .tk-num { color: #fbbf24; }
+    .tk-bool { color: #fb7185; }
+    .tk-null { color: #6b7280; }
+
+    .footer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .ai-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--track);
+      border: 1px solid var(--border-inset);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: border-color 0.14s ease, color 0.14s ease;
+    }
+    .ai-pill:hover { border-color: var(--border-strong); color: var(--text-primary); }
+
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .footer-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+
+    .mini-icon-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      border: 1px solid var(--border-inset);
+      background: var(--track);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .mini-icon-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
+
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(14px);
+      background: #222327;
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 99;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 520px) {
+      .widget-shell { padding: 15px 14px 12px; border-radius: 20px; }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .sources-grid { grid-template-columns: 1fr; }
+      .edge-edit-row { grid-template-columns: 1fr 1fr; }
+      .hero-value { font-size: 32px; }
+      .segmented-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .seg-tab { font-size: 10.5px; }
+    }
+  </style>
+<style id="su-a11y">/* Phase 6 student UI foundation: visible keyboard focus + reduced motion (shared with the Education Controller). */
+:focus-visible{outline:2px solid #bce5f8!important;outline-offset:2px!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+  <main id="widgetShell" class="widget-shell" role="main">
+    <!-- TOP HEADER -->
+    <header class="top-header sg-surface sg-layer-raised sg-edge-bottom">
+      <div class="brand-group">
+        <span class="app-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M8.6 7.5l6.8 9M9 6h6"/></svg>
+        </span>
+        <div class="brand-text">
+          <h1>Survey Engine</h1>
+          <div class="brand-sub">
+            <span id="headerStatus">4 sources synced</span>
+            <span>·</span>
+            <span>v2.3</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div id="accentDots" class="accent-dots" aria-label="Accent color"></div>
+        <button id="btnDensity" class="icon-toggle" type="button" title="Toggle compact / expanded density">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
+        <button id="btnSimulate" class="pill-btn pill-dark sim-toggle" type="button">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span id="simBtnText">Start</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- HERO ESTIMATED TIME READOUT & AUDIENCE TOGGLE -->
+    <section class="hero-row">
+      <div class="hero-time-wrap">
+        <span id="heroTime" class="hero-value">0:02:15</span>
+        <span class="hero-meta">to finish</span>
+      </div>
+      <div id="audiencePills" class="audience-pills" role="group" aria-label="Target audience">
+        <button class="aud-pill active" data-aud="Students" type="button">Students</button>
+        <button class="aud-pill" data-aud="Instructors" type="button">Instructors</button>
+        <button class="aud-pill" data-aud="Evaluators" type="button">Evaluators</button>
+      </div>
+    </section>
+
+    <!-- NORMAL BUILDER MODE -->
+    <div id="builderWrap" style="display:flex;flex-direction:column;gap:12px;">
+      <!-- SEGMENTED NAVIGATION TABS -->
+      <nav class="segmented-tabs" role="tablist" aria-label="Survey Engine Tabs">
+        <button class="seg-tab active" data-tab="feed" role="tab" aria-selected="true">Feed <span id="feedBadge" class="tab-badge">4</span></button>
+        <button class="seg-tab" data-tab="review" role="tab" aria-selected="false">Questions</button>
+        <button class="seg-tab" data-tab="dag" role="tab" aria-selected="false">Flow</button>
+        <button class="seg-tab" data-tab="results" role="tab" aria-selected="false">Results <span id="resultsBadge" class="tab-badge">24</span></button>
+        <button class="seg-tab" data-tab="sources" role="tab" aria-selected="false">Sources</button>
+        <button class="seg-tab" data-tab="schema" role="tab" aria-selected="false">Export</button>
+      </nav>
+
+      <!-- TAB 0: SURVEY FEED -->
+      <section id="pane-feed" class="tab-pane active" role="tabpanel">
+        <div class="feed-filters" role="group" aria-label="Filter survey feed">
+          <button type="button" class="feed-filter-pill active" data-filter="all" onclick="setFeedFilter('all')">All</button>
+          <button type="button" class="feed-filter-pill" data-filter="change" onclick="setFeedFilter('change')">From Changes</button>
+          <button type="button" class="feed-filter-pill" data-filter="result" onclick="setFeedFilter('result')">From Results</button>
+          <button type="button" class="feed-filter-pill" data-filter="quick" onclick="setFeedFilter('quick')">Quick Checks</button>
+        </div>
+        <div id="surveyFeedList" class="feed-list"></div>
+      </section>
+
+      <!-- TAB 1: QUESTIONS -->
+      <section id="pane-review" class="tab-pane" role="tabpanel">
+        <div class="timeline-card">
+          <div class="tl-head">
+            <span id="tlPlayheadTime">0:00:00 / 0:07:00</span>
+            <span id="tlBranchPreview" class="tl-branch-preview">Slide to check each question</span>
+          </div>
+          <div id="tlTrack" class="tl-track"></div>
+          <div class="tl-ruler">
+            <span>0:00</span>
+            <span>1:45</span>
+            <span>3:30</span>
+            <span>5:15</span>
+            <span>7:00</span>
+            <span>10:00</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="review-header" style="margin-bottom:7px;">
+            <span class="review-title">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+              <span id="reviewCountText">2 tips to improve</span>
+            </span>
+            <button id="btnAcceptAll" class="pill-btn pill-emerald" style="height:26px;padding:0 10px;font-size:11px;" type="button">Apply All Fixes</button>
+          </div>
+          <div id="diffStack" class="diff-stack"></div>
+        </div>
+
+        <div id="questionList" class="q-list"></div>
+      </section>
+
+      <!-- TAB 2: FLOW WITH EDGE HEATMAP OVERLAY -->
+      <section id="pane-dag" class="tab-pane" role="tabpanel">
+        <div class="dag-bar">
+          <span id="dagValidBadge" style="display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--emerald);">
+            <span id="dagValidDot" style="width:7px;height:7px;border-radius:50%;background:var(--emerald);"></span>
+            Paths look good (no loops)
+          </span>
+          <span style="font-family:var(--font-mono);font-size:10px;color:var(--text-secondary);">Click START to edit welcome · % shows traffic</span>
+        </div>
+
+        <div id="dagCanvas" class="dag-canvas"></div>
+
+        <div class="inspector-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span id="inspectorTitle" style="font-size:12px;font-weight:600;">Edit Rule</span>
+            <span id="inspectorHint" style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted);">click any line badge or START</span>
+          </div>
+          <div id="edgeInspectorBody"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: AGGREGATE RESULTS -->
+      <section id="pane-results" class="tab-pane" role="tabpanel">
+        <div id="resultsScroll" class="results-scroll">
+          <div id="kpiGrid" class="kpi-grid"></div>
+          <div id="distCards" style="display:flex;flex-direction:column;gap:9px;"></div>
+          <div id="realityCheckCard" class="res-card"></div>
+          <div class="export-strip">
+            <button id="btnExportCsv" class="pill-btn pill-dark" type="button">Save CSV</button>
+            <button id="btnExportJson" class="pill-btn pill-dark" type="button">Save JSON</button>
+            <button id="btnCopySummary" class="pill-btn pill-accent" type="button">Copy Summary</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SOURCES -->
+      <section id="pane-sources" class="tab-pane" role="tabpanel">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <span style="font-size:12px;font-weight:600;color:var(--text-secondary);">Connected Info</span>
+          <button id="btnRescanDelta" class="pill-btn pill-accent" style="height:28px;padding:0 11px;font-size:11px;" type="button">Check for Updates</button>
+        </div>
+        <div id="sourcesGrid" class="sources-grid"></div>
+        <div class="topics-box">
+          <span style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Suggested Topics</span>
+          <div id="detectedTopics" class="topic-chips"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: EXPORT / CODE -->
+      <section id="pane-schema" class="tab-pane" role="tabpanel">
+        <div class="schema-tabs">
+          <button class="schema-tab active" data-schema="definition" type="button">Survey Blueprint</button>
+          <button class="schema-tab" data-schema="session" type="button">Sample Answers</button>
+        </div>
+        <pre id="schemaCode" class="code-card"></pre>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="btnCopyJson" class="pill-btn pill-dark" type="button">Copy Code</button>
+          <button id="btnDownloadJson" class="pill-btn pill-accent" type="button">Save File</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- PREVIEW MODE + END-OF-RUN SUMMARY CARD -->
+    <section id="simView" class="sim-view" aria-label="Live Survey Preview">
+      <div class="sim-card" id="simCard"></div>
+    </section>
+
+    <!-- FOOTER WITH AI TELEMETRY & QUICK ACTIONS -->
+    <footer class="footer-bar">
+      <button id="btnAiTelemetry" class="ai-pill" type="button" title="Toggle simulated AI provider">
+        <span class="pulse-dot"></span>
+        <span id="aiTelemetryText">ollama · ready</span>
+      </button>
+      <div class="footer-actions">
+        <span id="footerCount">5 questions</span>
+        <span>·</span>
+        <span id="footerSessions">24 runs</span>
+        <button id="btnQuickCopy" class="mini-icon-btn" type="button" title="Copy Summary Payload">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+        </button>
+        <button id="btnQuickResults" class="mini-icon-btn" type="button" title="Open Results Tab">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        </button>
+      </div>
+    </footer>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    /* ============================================================
+       CONSTANTS & DESIGN TOKENS
+    ============================================================ */
+    const ACCENTS = [
+      { name: 'Indigo',  hex: '#7c8cff', soft: 'rgba(124,140,255,0.16)', glow: 'rgba(124,140,255,0.28)' },
+      { name: 'Emerald', hex: '#34d399', soft: 'rgba(52,211,153,0.16)',  glow: 'rgba(52,211,153,0.28)' },
+      { name: 'Amber',   hex: '#fbbf24', soft: 'rgba(251,191,36,0.16)',  glow: 'rgba(251,191,36,0.28)' },
+      { name: 'Rose',    hex: '#fb7185', soft: 'rgba(251,113,133,0.16)', glow: 'rgba(251,113,133,0.28)' },
+      { name: 'Coral',   hex: '#ff6b4a', soft: 'rgba(255,107,74,0.16)',  glow: 'rgba(255,107,74,0.28)' },
+    ];
+
+    const TYPE_META = {
+      'likert':          { label: 'LIK', name: 'Likert',          sec: 15, color: '#34d399', soft: 'rgba(52,211,153,0.16)' },
+      'rating':          { label: 'RTG', name: 'Rating 1–5',      sec: 15, color: '#38bdf8', soft: 'rgba(56,189,248,0.16)' },
+      'multiple-choice': { label: 'MC',  name: 'Multiple Choice', sec: 25, color: '#7c8cff', soft: 'rgba(124,140,255,0.16)' },
+      'text':            { label: 'TXT', name: 'Open-Ended',      sec: 45, color: '#ff6b4a', soft: 'rgba(255,107,74,0.16)' },
+    };
+
+    const LIKERT_COLORS = ['#fb7185', '#ff9b54', '#fbbf24', '#38bdf8', '#34d399'];
+    const AI_PROVIDERS = ['ollama · ready', 'gemini · 1.2s'];
+
+    /* ============================================================
+       SEED 24 REALISTIC RESPONDENT SESSIONS
+    ============================================================ */
+    function buildSeedSessions() {
+      const rows = [
+        // q1<=2 -> q4 -> q3 -> q5 -> END (9 completed friction runs)
+        { a: { q1: 2, q4: 'Navigation between register tabs is confusing.', q3: 4, q5: 4 }, d: { q1: 18, q4: 58, q3: 16, q5: 14 }, s: 'completed' },
+        { a: { q1: 1, q4: 'Error messages do not explain which opcode failed.', q3: 3, q5: 3 }, d: { q1: 21, q4: 64, q3: 18, q5: 15 }, s: 'completed' },
+        { a: { q1: 2, q4: 'Pacing moved too fast during memory hex setup.', q3: 2, q5: 4 }, d: { q1: 16, q4: 55, q3: 19, q5: 16 }, s: 'completed' },
+        { a: { q1: 2, q4: 'Sidebar navigation hides the step debugger button.', q3: 3, q5: 5 }, d: { q1: 19, q4: 61, q3: 14, q5: 13 }, s: 'completed' },
+        { a: { q1: 1, q4: 'Stack trace error messages feel cryptic.', q3: 3, q5: 3 }, d: { q1: 22, q4: 70, q3: 17, q5: 16 }, s: 'completed' },
+        { a: { q1: 2, q4: 'Navigation back to syllabus breaks simulator state.', q3: 4, q5: 4 }, d: { q1: 17, q4: 59, q3: 15, q5: 14 }, s: 'completed' },
+        { a: { q1: 2, q4: 'Hard to follow the lesson pacing with live labs.', q3: 2, q5: 4 }, d: { q1: 15, q4: 52, q3: 20, q5: 15 }, s: 'completed' },
+        { a: { q1: 2, q4: 'Wish the reset control and navigation were clearer.', q3: 4, q5: 5 }, d: { q1: 16, q4: 60, q3: 14, q5: 12 }, s: 'completed' },
+        { a: { q1: 1, q4: 'Parser error messages need line numbers.', q3: 3, q5: 3 }, d: { q1: 20, q4: 68, q3: 17, q5: 15 }, s: 'completed' },
+        // q1>=3 -> q2 -> q3 -> q5 -> END (12 completed positive runs)
+        { a: { q1: 4, q2: 'Daily', q3: 4, q5: 5 }, d: { q1: 13, q2: 20, q3: 14, q5: 13 }, s: 'completed' },
+        { a: { q1: 5, q2: 'Daily', q3: 5, q5: 5 }, d: { q1: 11, q2: 18, q3: 12, q5: 11 }, s: 'completed' },
+        { a: { q1: 4, q2: 'Weekly', q3: 4, q5: 4 }, d: { q1: 14, q2: 22, q3: 15, q5: 14 }, s: 'completed' },
+        { a: { q1: 3, q2: 'Weekly', q3: 3, q5: 4 }, d: { q1: 16, q2: 24, q3: 16, q5: 15 }, s: 'completed' },
+        { a: { q1: 5, q2: 'Daily', q3: 5, q5: 4 }, d: { q1: 12, q2: 19, q3: 13, q5: 12 }, s: 'completed' },
+        { a: { q1: 4, q2: 'Before exams', q3: 4, q5: 5 }, d: { q1: 14, q2: 23, q3: 14, q5: 13 }, s: 'completed' },
+        { a: { q1: 3, q2: 'Weekly', q3: 3, q5: 3 }, d: { q1: 15, q2: 25, q3: 15, q5: 16 }, s: 'completed' },
+        { a: { q1: 4, q2: 'Daily', q3: 4, q5: 4 }, d: { q1: 13, q2: 20, q3: 13, q5: 13 }, s: 'completed' },
+        { a: { q1: 5, q2: 'Before exams', q3: 5, q5: 5 }, d: { q1: 12, q2: 21, q3: 12, q5: 12 }, s: 'completed' },
+        { a: { q1: 3, q2: 'Rarely', q3: 2, q5: 3 }, d: { q1: 17, q2: 27, q3: 18, q5: 17 }, s: 'completed' },
+        { a: { q1: 4, q2: 'Weekly', q3: 4, q5: 4 }, d: { q1: 13, q2: 22, q3: 14, q5: 14 }, s: 'completed' },
+        { a: { q1: 5, q2: 'Daily', q3: 4, q5: 5 }, d: { q1: 11, q2: 17, q3: 13, q5: 12 }, s: 'completed' },
+        // 3 realistic drop-offs (2 at q4, 1 at q2)
+        { a: { q1: 2 }, d: { q1: 19, q4: 34 }, s: 'abandoned', dropAt: 'q4' },
+        { a: { q1: 1 }, d: { q1: 22, q4: 29 }, s: 'abandoned', dropAt: 'q4' },
+        { a: { q1: 4 }, d: { q1: 15, q2: 18 }, s: 'abandoned', dropAt: 'q2' },
+      ];
+
+      return rows.map((r, i) => {
+        const wentQ4 = r.a.q1 <= 2;
+        let path;
+        if (r.s === 'completed') {
+          path = wentQ4 ? ['START', 'q1', 'q4', 'q3', 'q5', 'END'] : ['START', 'q1', 'q2', 'q3', 'q5', 'END'];
+        } else {
+          path = ['START', 'q1', r.dropAt];
+        }
+        return {
+          session_id: `sess_seed_${String(i + 1).padStart(2, '0')}`,
+          survey_definition_id: '9f3c1e74-6b2a-48d0-a5e1-2d8b4c9f7a11',
+          survey_version: 2.3,
+          status: r.s,
+          currentNodeId: path[path.length - 1],
+          visitedNodeIds: path,
+          answers: r.a,
+          durationsSec: r.d,
+          totalSec: Object.values(r.d).reduce((acc, v) => acc + v, 0),
+          completedAt: r.s === 'completed' ? '2026-12-20T18:10:00Z' : null,
+        };
+      });
+    }
+
+    /* ============================================================
+       APPLICATION STATE
+    ============================================================ */
+    const state = {
+      surveyId: '9f3c1e74-6b2a-48d0-a5e1-2d8b4c9f7a11',
+      version: 2.3,
+      audience: 'Students',
+      activeTab: 'feed',
+      feedFilter: 'all',
+      activeFeedId: 'feed_cpu_usability',
+      schemaMode: 'definition',
+      accentIdx: 0,
+      compact: false,
+      aiIdx: 0,
+      highlightedQId: 'q1',
+      expandedQId: null,
+      editingDiffQId: null,
+      selectedNodeId: 'q1',
+      selectedEdgeId: 'e_q1_q4',
+      selectedCluster: 'ALL',
+      simActive: false,
+      simNodeId: 'START',
+      simNodeStartMs: Date.now(),
+      summarySelectedQId: null,
+      lastSessionSaved: false,
+      startScreen: {
+        title: 'CPU Simulator Build — Usability Check',
+        whyStatement: "Your feedback helps tighten next week's lab instructions and flashcard decks.",
+        privacyLabel: 'Anonymous',
+        ctaLabel: 'Start Survey →',
+      },
+      sources: [
+        { id: 'node_syllabus_01', name: 'Course Syllabus',  subtitle: 'CPU Simulator Build',  active: true, status: 'synced', topics: ['CPU Simulator Build'] },
+        { id: 'node_apps_02',     name: 'App Library',      subtitle: 'Digital Flashcards',   active: true, status: 'synced', topics: ['Digital Flashcards'] },
+        { id: 'node_ai_03',       name: 'Slate AI Teacher', subtitle: 'Lesson pacing logs',   active: true, status: 'edited', topics: ['AI Lesson Pacing'] },
+        { id: 'node_scraper_04',  name: 'Web Scraper',      subtitle: 'Pipeline reliability', active: true, status: 'synced', topics: ['Web Scraping Pipeline'] },
+      ],
+      questions: [
+        {
+          id: 'q1',
+          sourceId: 'node_syllabus_01',
+          topicTag: 'CPU Simulator Build',
+          type: 'likert',
+          prompt: 'How clear and engaging was the CPU Simulator usability?',
+          originalPrompt: 'How clear and engaging was the CPU Simulator usability?',
+          lintType: 'double-barreled',
+          lintReason: 'Contains "and" — asks two concepts in one item.',
+          suggestedFix: 'How clear was the CPU Simulator usability?',
+          status: 'flagged',
+        },
+        {
+          id: 'q2',
+          sourceId: 'node_apps_02',
+          topicTag: 'Digital Flashcards',
+          type: 'multiple-choice',
+          prompt: 'How frequently do you use Digital Flashcards to review?',
+          options: ['Daily', 'Weekly', 'Before exams', 'Rarely'],
+          status: 'clean',
+        },
+        {
+          id: 'q3',
+          sourceId: 'node_ai_03',
+          topicTag: 'AI Lesson Pacing',
+          type: 'likert',
+          prompt: 'How excellent was the Slate AI Teacher pacing during lessons?',
+          originalPrompt: 'How excellent was the Slate AI Teacher pacing during lessons?',
+          lintType: 'leading',
+          lintReason: 'Loaded word "excellent" biases responses positively.',
+          suggestedFix: 'How well-paced was the Slate AI Teacher during lessons?',
+          status: 'flagged',
+        },
+        {
+          id: 'q4',
+          sourceId: 'node_syllabus_01',
+          topicTag: 'CPU Simulator Friction',
+          type: 'text',
+          prompt: 'What caused the most friction inside the CPU Simulator?',
+          status: 'clean',
+        },
+        {
+          id: 'q5',
+          sourceId: 'node_scraper_04',
+          topicTag: 'Web Scraping Pipeline',
+          type: 'rating',
+          prompt: 'Rate the Web Scraping pipeline reliability for your data runs.',
+          status: 'clean',
+        },
+      ],
+      edges: [
+        { id: 'e_start_q1', source: 'START', target: 'q1', operator: 'always', value: '' },
+        { id: 'e_q1_q4',    source: 'q1',    target: 'q4', operator: 'lte',    value: '2' },
+        { id: 'e_q1_q2',    source: 'q1',    target: 'q2', operator: 'gte',    value: '3' },
+        { id: 'e_q4_q3',    source: 'q4',    target: 'q3', operator: 'always', value: '' },
+        { id: 'e_q2_q3',    source: 'q2',    target: 'q3', operator: 'always', value: '' },
+        { id: 'e_q3_q5',    source: 'q3',    target: 'q5', operator: 'always', value: '' },
+        { id: 'e_q5_end',   source: 'q5',    target: 'END', operator: 'always', value: '' },
+      ],
+      sessions: buildSeedSessions(),
+      session: {
+        session_id: 'sess_live_01',
+        survey_definition_id: '9f3c1e74-6b2a-48d0-a5e1-2d8b4c9f7a11',
+        survey_version: 2.3,
+        status: 'in-progress',
+        currentNodeId: 'START',
+        visitedNodeIds: ['START'],
+        answers: {},
+        durationsSec: {},
+        totalSec: 0,
+        completedAt: null,
+      },
+    };
+
+    /* ============================================================
+       UTILITIES
+    ============================================================ */
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2300);
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function fmtHMS(totalSec) {
+      const sec = Math.max(0, Math.round(totalSec));
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function fmtMS(totalSec) {
+      const sec = Math.max(0, Math.round(totalSec));
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${m}:${String(s).padStart(2, '0')}`;
+    }
+
+    function median(arr) {
+      if (!arr.length) return 0;
+      const sorted = [...arr].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    }
+
+    function getActiveSources() {
+      return state.sources.filter(s => s.active);
+    }
+
+    function getActiveQuestions() {
+      const activeIds = new Set(getActiveSources().map(s => s.id));
+      return state.questions.filter(q => activeIds.has(q.sourceId));
+    }
+
+    function getEdgeLabel(edge) {
+      if (edge.operator === 'always') return 'Default';
+      if (edge.operator === 'lte') return `≤ ${edge.value}`;
+      if (edge.operator === 'gte') return `≥ ${edge.value}`;
+      if (edge.operator === 'eq') return `${edge.value || 'Yes'}`;
+      return 'Rule';
+    }
+
+    function evalCondition(edge, answer) {
+      if (edge.operator === 'always') return true;
+      if (answer === undefined || answer === null || answer === '') return false;
+      const numAns = Number(answer);
+      const numVal = Number(edge.value);
+      if (edge.operator === 'lte' && !isNaN(numAns) && !isNaN(numVal)) return numAns <= numVal;
+      if (edge.operator === 'gte' && !isNaN(numAns) && !isNaN(numVal)) return numAns >= numVal;
+      if (edge.operator === 'eq') return String(answer).toLowerCase() === String(edge.value).toLowerCase();
+      return false;
+    }
+
+    /* AI Inductive Qualitative Coding Tagging for q4 Open-Ended Responses */
+    function classifyTheme(text) {
+      const t = String(text || '').toLowerCase();
+      if (/navigat|sidebar|tab|button|hide|back|layout|menu/.test(t)) return 'Navigation';
+      if (/error|opcode|stack|cryptic|line number|crash|bug|fail/.test(t)) return 'Error Messages';
+      if (/pac|fast|slow|speed|time|follow/.test(t)) return 'Pacing';
+      return 'General UX';
+    }
+
+    /* Compute edge traffic counts & percentages from state.sessions */
+    function computeEdgeTraffic() {
+      const total = Math.max(1, state.sessions.length);
+      const counts = {};
+      state.edges.forEach(e => { counts[e.id] = 0; });
+
+      state.sessions.forEach(sess => {
+        const path = sess.visitedNodeIds || [];
+        for (let i = 0; i < path.length - 1; i++) {
+          const from = path[i];
+          const to = path[i + 1];
+          const edge = state.edges.find(e => e.source === from && e.target === to);
+          if (edge) counts[edge.id] = (counts[edge.id] || 0) + 1;
+        }
+      });
+
+      const pcts = {};
+      Object.keys(counts).forEach(id => {
+        pcts[id] = Math.round((counts[id] / total) * 100);
+      });
+      return { counts, pcts, total: state.sessions.length };
+    }
+
+    /* DFS Cycle Detection */
+    function detectCycles(nodeIds, edges) {
+      const adj = new Map();
+      nodeIds.forEach(id => adj.set(id, []));
+      edges.forEach(e => { if (adj.has(e.source) && adj.has(e.target)) adj.get(e.source).push(e.target); });
+      const visiting = new Set();
+      const visited = new Set();
+      let loops = 0;
+      function dfs(u) {
+        visiting.add(u);
+        for (const v of (adj.get(u) || [])) {
+          if (visiting.has(v)) loops++;
+          else if (!visited.has(v)) dfs(v);
+        }
+        visiting.delete(u);
+        visited.add(u);
+      }
+      nodeIds.forEach(id => { if (!visited.has(id)) dfs(id); });
+      return loops;
+    }
+
+    function findReachable(edges) {
+      const reach = new Set(['START']);
+      const queue = ['START'];
+      while (queue.length) {
+        const cur = queue.shift();
+        edges.forEach(e => {
+          if (e.source === cur && !reach.has(e.target)) { reach.add(e.target); queue.push(e.target); }
+        });
+      }
+      return reach;
+    }
+
+    function getConnectedPath(targetId, edges) {
+      const nodes = new Set([targetId]);
+      const edgeIds = new Set();
+      const upQ = [targetId];
+      while (upQ.length) {
+        const c = upQ.shift();
+        edges.forEach(e => {
+          if (e.target === c) { edgeIds.add(e.id); if (!nodes.has(e.source)) { nodes.add(e.source); upQ.push(e.source); } }
+        });
+      }
+      const downQ = [targetId];
+      while (downQ.length) {
+        const c = downQ.shift();
+        edges.forEach(e => {
+          if (e.source === c) { edgeIds.add(e.id); if (!nodes.has(e.target)) { nodes.add(e.target); downQ.push(e.target); } }
+        });
+      }
+      return { nodes, edgeIds };
+    }
+
+    function buildSurveyDefinition() {
+      const qs = getActiveQuestions();
+      const validIds = new Set(['START', 'END', ...qs.map(q => q.id)]);
+      return {
+        id: state.surveyId,
+        name: 'Foundry Node-Driven Survey',
+        audience: state.audience,
+        version: state.version,
+        sourceNodeIds: getActiveSources().map(s => s.id),
+        topicTag: qs[0] ? qs[0].topicTag : 'General',
+        startScreen: {
+          title: state.startScreen.title,
+          whyStatement: state.startScreen.whyStatement,
+          privacyLabel: state.startScreen.privacyLabel,
+          ctaLabel: state.startScreen.ctaLabel,
+        },
+        nodes: [
+          { id: 'START', type: 'startNode', position: { x: 16, y: 74 }, data: { label: state.startScreen.title, ...state.startScreen } },
+          ...qs.map((q, i) => ({
+            id: q.id,
+            type: 'questionNode',
+            position: { x: 108 + Math.floor(i / 2) * 116, y: i % 2 === 0 ? 28 : 118 },
+            data: {
+              label: q.prompt,
+              questionType: q.type,
+              topicTag: q.topicTag,
+              estSec: TYPE_META[q.type].sec,
+              ...(q.options ? { options: q.options } : {}),
+            }
+          })),
+          { id: 'END', type: 'endNode', position: { x: 458, y: 74 }, data: { label: 'End' } },
+        ],
+        edges: state.edges
+          .filter(e => validIds.has(e.source) && validIds.has(e.target))
+          .map(e => ({
+            id: e.id,
+            source: e.source,
+            target: e.target,
+            data: { condition: { operator: e.operator, value: e.value }, label: getEdgeLabel(e) },
+          })),
+      };
+    }
+
+    function buildSummaryPayload() {
+      const sessions = state.sessions;
+      const completed = sessions.filter(s => s.status === 'completed');
+      const drops = {};
+      sessions.filter(s => s.status !== 'completed').forEach(s => {
+        drops[s.currentNodeId] = (drops[s.currentNodeId] || 0) + 1;
+      });
+      const dropEntry = Object.entries(drops).sort((a, b) => b[1] - a[1])[0];
+
+      const scoresByNode = {};
+      ['q1', 'q3', 'q5'].forEach(qid => {
+        const vals = sessions.map(s => s.answers[qid]).filter(v => typeof v === 'number');
+        if (vals.length) scoresByNode[qid] = Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2));
+      });
+
+      const themes = {};
+      sessions.map(s => s.answers.q4).filter(Boolean).forEach(txt => {
+        const th = classifyTheme(txt);
+        themes[th] = (themes[th] || 0) + 1;
+      });
+
+      return {
+        surveyId: state.surveyId,
+        version: state.version,
+        audience: state.audience,
+        sourceNodeIds: getActiveSources().map(s => s.id),
+        topicTag: 'CPU Simulator & Course Feedback',
+        totalResponses: sessions.length,
+        completionRatePct: Math.round((completed.length / Math.max(1, sessions.length)) * 100),
+        medianTimeSec: Math.round(median(completed.map(s => s.totalSec))),
+        dropoffNodeId: dropEntry ? dropEntry[0] : null,
+        scoresByNode,
+        topThemes: Object.entries(themes).sort((a, b) => b[1] - a[1]).map(([theme, count]) => ({ theme, count })),
+      };
+    }
+
+    function highlightJSON(obj) {
+      const raw = escapeHtml(JSON.stringify(obj, null, 2));
+      return raw.replace(
+        /(&quot;(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\&]|&(?!quot;))*&quot;(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
+        m => {
+          let cls = 'tk-num';
+          if (/^&quot;/.test(m)) cls = /:$/.test(m) ? 'tk-key' : 'tk-str';
+          else if (/true|false/.test(m)) cls = 'tk-bool';
+          else if (/null/.test(m)) cls = 'tk-null';
+          return `<span class="${cls}">${m}</span>`;
+        }
+      );
+    }
+
+    function copyText(str) {
+      const ta = document.createElement('textarea');
+      ta.value = str;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+
+    function downloadFile(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded ${filename}`);
+    }
+
+    /* ============================================================
+       RENDERERS
+    ============================================================ */
+    function renderHeaderAndHero() {
+      const activeSrcs = getActiveSources();
+      const editedCount = activeSrcs.filter(s => s.status === 'edited').length;
+      document.getElementById('headerStatus').textContent =
+        editedCount > 0 ? `${activeSrcs.length} linked · ${editedCount} edited` : `${activeSrcs.length} sources synced`;
+
+      const qs = getActiveQuestions();
+      const totalSec = qs.reduce((sum, q) => sum + TYPE_META[q.type].sec, 0);
+      document.getElementById('heroTime').textContent = fmtHMS(totalSec);
+      document.getElementById('footerCount').textContent = `${qs.length} questions`;
+      document.getElementById('footerSessions').textContent = `${state.sessions.length} runs`;
+      document.getElementById('resultsBadge').textContent = String(state.sessions.length);
+
+      document.getElementById('accentDots').innerHTML = ACCENTS.map((a, i) => `
+        <button type="button" class="accent-dot ${state.accentIdx === i ? 'active' : ''}" style="background:${a.hex};" title="${a.name}" onclick="setAccent(${i})"></button>
+      `).join('');
+    }
+
+    function buildSurveyFeed() {
+      const editedSrc = state.sources.find(s => s.active && s.status === 'edited');
+      const drops = {};
+      state.sessions.filter(s => s.status !== 'completed').forEach(s => {
+        drops[s.currentNodeId] = (drops[s.currentNodeId] || 0) + 1;
+      });
+      const q4Drops = drops.q4 || 0;
+
+      const themeCounts = {};
+      state.sessions.map(s => s.answers.q4).filter(Boolean).forEach(txt => {
+        const th = classifyTheme(txt);
+        themeCounts[th] = (themeCounts[th] || 0) + 1;
+      });
+      const topTheme = Object.entries(themeCounts).sort((a, b) => b[1] - a[1])[0] || ['Error Messages', 0];
+
+      return [
+        {
+          id: 'feed_cpu_usability',
+          category: 'quick',
+          badgeClass: 'quick',
+          badgeLabel: 'Current · Active',
+          title: 'CPU Simulator Build — Usability Check',
+          why: 'Matches all 4 of your connected sources for a balanced check-in.',
+          questionsCount: getActiveQuestions().length,
+          estLabel: '~2 min',
+          startTitle: 'CPU Simulator Build — Usability Check',
+          startWhy: "Your feedback helps tighten next week's lab instructions and flashcard decks.",
+          targetQId: 'q1',
+        },
+        {
+          id: 'feed_ai_pacing',
+          category: 'change',
+          badgeClass: 'change',
+          badgeLabel: editedSrc ? 'Edited Source' : 'Recent Update',
+          title: 'Quick Check: Slate AI Teacher Pacing',
+          why: editedSrc
+            ? `${editedSrc.name} was edited recently — check if the new pacing feels right.`
+            : 'Keep tabs on lesson pacing after your latest teacher update.',
+          questionsCount: 2,
+          estLabel: '~1 min',
+          startTitle: 'Slate AI Teacher — Quick Pacing Check',
+          startWhy: 'Tell us if the updated lesson speed feels too fast, too slow, or just right.',
+          targetQId: 'q3',
+        },
+        {
+          id: 'feed_theme_errors',
+          category: 'result',
+          badgeClass: 'theme',
+          badgeLabel: 'Top Theme',
+          title: `Deep Dive: ${topTheme[0]}`,
+          why: `Suggested because ${topTheme[1]} recent open-ended quotes mentioned ${topTheme[0]}.`,
+          questionsCount: 3,
+          estLabel: '~1 min',
+          startTitle: `Quick Fix Check: ${topTheme[0]}`,
+          startWhy: `Several people brought up ${topTheme[0]} — help us spot what to fix first.`,
+          targetQId: 'q4',
+        },
+        {
+          id: 'feed_short_dropoff',
+          category: 'result',
+          badgeClass: 'result',
+          badgeLabel: 'Shorter Version',
+          title: 'Express Pulse Check (Drop-off Rescue)',
+          why: q4Drops > 0
+            ? `${q4Drops} people quit at q4 — try a shorter version without long typing.`
+            : 'A fast tap-only survey when people are short on time.',
+          questionsCount: 3,
+          estLabel: '~45 sec',
+          startTitle: 'Fast 45-Second Pulse Check',
+          startWhy: 'Three quick taps to share how the tools are working for you this week.',
+          targetQId: 'q2',
+        },
+      ];
+    }
+
+    function renderFeed() {
+      const allItems = buildSurveyFeed();
+      const badge = document.getElementById('feedBadge');
+      if (badge) badge.textContent = String(allItems.length);
+
+      const items = state.feedFilter === 'all'
+        ? allItems
+        : allItems.filter(item => item.category === state.feedFilter);
+
+      const list = document.getElementById('surveyFeedList');
+      if (!list) return;
+
+      list.innerHTML = items.map(item => {
+        const isCurrent = state.activeFeedId === item.id;
+        return `
+          <article class="feed-card ${isCurrent ? 'active-feed' : ''}">
+            <div class="feed-card-top">
+              <span class="feed-reason-badge ${item.badgeClass}">${escapeHtml(item.badgeLabel)}</span>
+              <span class="feed-meta">${escapeHtml(state.audience)}</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:3px;">
+              <h3 class="feed-title">${escapeHtml(item.title)}</h3>
+              <p class="feed-why">${escapeHtml(item.why)}</p>
+            </div>
+            <div class="feed-meta-row">
+              <span class="feed-meta">${item.questionsCount} questions · ${item.estLabel}</span>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="pill-btn pill-dark" style="height:26px;padding:0 10px;font-size:11px;" onclick="useFeedSurvey('${item.id}', false)">${isCurrent ? 'Open' : 'Use This'}</button>
+                <button type="button" class="pill-btn pill-accent" style="height:26px;padding:0 11px;font-size:11px;" onclick="useFeedSurvey('${item.id}', true)">Start →</button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderTimeline() {
+      const qs = getActiveQuestions();
+      const scaleSec = 600;
+      const track = document.getElementById('tlTrack');
+      let cum = 0;
+
+      const segs = qs.map(q => {
+        const meta = TYPE_META[q.type];
+        const wPct = Math.max(3.5, (meta.sec / scaleSec) * 100);
+        cum += meta.sec;
+        const isAct = state.highlightedQId === q.id;
+        return `<div class="tl-seg ${isAct ? 'active' : ''}" data-qid="${q.id}" style="width:${wPct}%;background:${meta.color};" title="${q.id} · ${meta.name} · ${meta.sec}s"></div>`;
+      }).join('');
+
+      const activeQ = qs.find(q => q.id === state.highlightedQId) || qs[0];
+      let playPct = 0;
+      if (activeQ) {
+        let acc = 0;
+        for (const q of qs) {
+          if (q.id === activeQ.id) { playPct = ((acc + TYPE_META[q.type].sec * 0.5) / scaleSec) * 100; break; }
+          acc += TYPE_META[q.type].sec;
+        }
+        const outEdge = state.edges.find(e => e.source === activeQ.id);
+        const inEdge = state.edges.find(e => e.target === activeQ.id);
+        document.getElementById('tlBranchPreview').textContent =
+          `${inEdge ? inEdge.source : '—'} → ${activeQ.id} → ${outEdge ? `${outEdge.target} (${getEdgeLabel(outEdge)})` : 'END'}`;
+        document.getElementById('tlPlayheadTime').textContent = `${fmtHMS(acc)} / 0:07:00`;
+      }
+
+      track.innerHTML = `${segs}
+        <div class="tl-threshold" style="left:70%;"><span class="tl-threshold-label">7:00</span></div>
+        <div id="tlPlayhead" class="tl-playhead" style="left:${Math.min(98, playPct)}%;"></div>`;
+    }
+
+    function renderReviewInbox() {
+      const qs = getActiveQuestions();
+      const flagged = qs.filter(q => q.status === 'flagged');
+      document.getElementById('reviewCountText').textContent =
+        flagged.length === 0 ? 'All questions look good' : `${flagged.length} tip${flagged.length === 1 ? '' : 's'} to improve`;
+      document.getElementById('btnAcceptAll').style.display = flagged.length > 0 ? 'inline-flex' : 'none';
+
+      const stack = document.getElementById('diffStack');
+      if (flagged.length === 0) {
+        stack.innerHTML = `
+          <div class="diff-card clean">
+            <span style="display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--emerald);">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              All questions are clear and fair!
+            </span>
+            <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--text-secondary);">ready</span>
+          </div>
+        `;
+        return;
+      }
+
+      stack.innerHTML = flagged.map(q => {
+        const isEdit = state.editingDiffQId === q.id;
+        return `
+          <div class="diff-card">
+            <div class="diff-meta">
+              <span>${q.id} · ${escapeHtml(q.topicTag)}</span>
+              <span class="diff-badge">${escapeHtml(q.lintType)}</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--text-secondary);">${escapeHtml(q.lintReason)}</div>
+            <div class="diff-box">
+              <div class="diff-old">${escapeHtml(q.prompt)}</div>
+              ${isEdit
+                ? `<input id="manualDiff-${q.id}" class="field-input" type="text" value="${escapeHtml(q.suggestedFix)}" />`
+                : `<div class="diff-new">${escapeHtml(q.suggestedFix)}</div>`}
+            </div>
+            <div class="diff-actions">
+              <button type="button" class="pill-btn pill-ghost" style="height:26px;font-size:11px;" onclick="toggleManualDiff('${q.id}')">${isEdit ? 'Cancel' : 'Edit'}</button>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="pill-btn pill-ghost" style="height:26px;font-size:11px;" onclick="dismissDiff('${q.id}')">Keep Old</button>
+                <button type="button" class="pill-btn pill-emerald" style="height:26px;font-size:11px;" onclick="acceptDiff('${q.id}')">Use Fix</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderQuestionCards() {
+      const qs = getActiveQuestions();
+      document.getElementById('questionList').innerHTML = qs.map(q => {
+        const meta = TYPE_META[q.type];
+        const isHi = state.highlightedQId === q.id;
+        const isExp = state.expandedQId === q.id;
+        const outs = state.edges.filter(e => e.source === q.id);
+        return `
+          <div class="q-card ${isHi ? 'highlighted' : ''} ${q.status === 'flagged' ? 'flagged' : ''} ${isExp ? 'expanded' : ''}" onclick="selectQuestionCard('${q.id}')">
+            <div class="q-card-top">
+              <div class="q-left">
+                <span class="q-type-tag" style="background:${meta.soft};color:${meta.color};">${meta.label}</span>
+                <span class="q-prompt">${escapeHtml(q.prompt)}</span>
+              </div>
+              <span class="q-dur">${meta.sec}s</span>
+            </div>
+            <div class="q-branch-line">
+              <span>${q.id} · ${escapeHtml(q.topicTag)}</span>
+              <span>${outs.map(e => `${getEdgeLabel(e)} → ${e.target}`).join('  |  ') || '→ END'}</span>
+            </div>
+            ${q.status === 'accepted' ? `
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="button" class="pill-btn pill-rose" style="height:22px;padding:0 8px;font-size:10px;" onclick="event.stopPropagation(); revertFix('${q.id}')">Revert to original</button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderDAG() {
+      const qs = getActiveQuestions();
+      const nodeIds = ['START', ...qs.map(q => q.id), 'END'];
+      const validSet = new Set(nodeIds);
+      const edges = state.edges.filter(e => validSet.has(e.source) && validSet.has(e.target));
+
+      const loops = detectCycles(nodeIds, edges);
+      const reachable = findReachable(edges);
+      const path = getConnectedPath(state.selectedNodeId, edges);
+      const traffic = computeEdgeTraffic();
+      const accent = ACCENTS[state.accentIdx].hex;
+
+      const badge = document.getElementById('dagValidBadge');
+      const dot = document.getElementById('dagValidDot');
+      if (loops === 0) {
+        badge.style.color = 'var(--emerald)';
+        dot.style.background = 'var(--emerald)';
+        badge.lastChild.textContent = ' Paths look good (no loops)';
+      } else {
+        badge.style.color = 'var(--rose)';
+        dot.style.background = 'var(--rose)';
+        badge.lastChild.textContent = ` Loop found · ${loops} circle${loops === 1 ? '' : 's'}`;
+      }
+
+      // Structured layout: START -> q1 -> (q4 / q2) -> q3 -> q5 -> END
+      const pos = {
+        START: { x: 10,  y: 74 },
+        q1:    { x: 96,  y: 74 },
+        q4:    { x: 196, y: 26 },
+        q2:    { x: 196, y: 122 },
+        q3:    { x: 298, y: 74 },
+        q5:    { x: 392, y: 74 },
+        END:   { x: 484, y: 74 },
+      };
+      const nw = 66, nh = 34;
+      const svgW = 562, svgH = 182;
+
+      const edgeSvgs = edges.map(e => {
+        const a = pos[e.source], b = pos[e.target];
+        if (!a || !b) return '';
+        const x1 = a.x + nw, y1 = a.y + nh / 2;
+        const x2 = b.x, y2 = b.y + nh / 2;
+        const cx = (x1 + x2) / 2;
+        const d = `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`;
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        const onPath = path.edgeIds.has(e.id);
+        const isSel = state.selectedEdgeId === e.id;
+
+        const pct = traffic.pcts[e.id] || 0;
+        const baseLabel = getEdgeLabel(e);
+        const pillText = `${baseLabel} · ${pct}%`;
+        const pillW = Math.max(46, pillText.length * 5.2 + 12);
+        const strokeW = Math.min(4.8, Math.max(1.4, 1.3 + (pct / 100) * 3.4));
+
+        return `
+          <g class="dag-edge-g" style="opacity:${onPath ? 1 : 0.25};" onclick="selectEdge('${e.id}')">
+            <path d="${d}" fill="none" stroke="${isSel || onPath ? accent : '#6b7280'}" stroke-width="${isSel ? strokeW + 0.6 : strokeW}" marker-end="url(#${onPath ? 'arrA' : 'arrG'})"/>
+            <rect x="${mx - pillW/2}" y="${my - 9}" width="${pillW}" height="18" rx="9" fill="${isSel ? accent : '#25262b'}" stroke="${isSel ? accent : 'rgba(255,255,255,0.18)'}" stroke-width="1"/>
+            <text x="${mx}" y="${my + 3}" text-anchor="middle" fill="${isSel ? '#111318' : '#e5e7eb'}" font-size="8.2" font-weight="700" font-family="ui-monospace, monospace">${escapeHtml(pillText)}</text>
+          </g>
+        `;
+      }).join('');
+
+      const nodeSvgs = nodeIds.map(id => {
+        const p = pos[id] || { x: 100, y: 10 };
+        const q = qs.find(x => x.id === id);
+        const isOrphan = !reachable.has(id);
+        const onPath = path.nodes.has(id);
+        const isSel = state.selectedNodeId === id;
+
+        if (id === 'START') {
+          return `
+            <g class="dag-node-g" transform="translate(${p.x},${p.y})" style="opacity:${onPath ? 1 : 0.45};" onclick="selectDagNode('START')">
+              <title>Start Screen — click to edit title, why statement & CTA</title>
+              <rect width="${nw}" height="${nh}" rx="17" fill="${isSel ? 'var(--accent-soft)' : '#25262b'}" stroke="${accent}" stroke-width="${isSel ? 2.4 : 1.7}"/>
+              <polygon points="15,12 15,22 24,17" fill="${accent}"/>
+              <text x="30" y="${nh/2 + 4}" fill="#f3f4f6" font-size="9.8" font-weight="700" font-family="ui-monospace, monospace">START</text>
+            </g>
+          `;
+        }
+
+        const dotCol = id === 'END' ? '#34d399' : TYPE_META[q.type].color;
+        const strokeCol = isOrphan ? '#fbbf24' : (isSel ? accent : 'rgba(255,255,255,0.14)');
+
+        return `
+          <g class="dag-node-g" transform="translate(${p.x},${p.y})" style="opacity:${onPath || isOrphan ? 1 : 0.34};" onclick="selectDagNode('${id}')">
+            <title>${isOrphan ? 'Orphan node: unreachable from START' : (q ? q.prompt : id)}</title>
+            <rect width="${nw}" height="${nh}" rx="10" fill="#37383e" stroke="${strokeCol}" stroke-width="${isSel || isOrphan ? 2 : 1}"/>
+            <circle cx="12" cy="${nh/2}" r="4" fill="${dotCol}"/>
+            <text x="22" y="${nh/2 + 4}" fill="#f3f4f6" font-size="10.5" font-weight="600" font-family="ui-monospace, monospace">${id}</text>
+            ${isOrphan ? `<text x="${nw/2}" y="-5" text-anchor="middle" fill="#fbbf24" font-size="8.5" font-weight="700">ORPHAN</text>` : ''}
+          </g>
+        `;
+      }).join('');
+
+      document.getElementById('dagCanvas').innerHTML = `
+        <svg width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
+          <defs>
+            <marker id="arrG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6b7280"/></marker>
+            <marker id="arrA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="${accent}"/></marker>
+          </defs>
+          ${edgeSvgs}
+          ${nodeSvgs}
+        </svg>
+      `;
+
+      const insp = document.getElementById('edgeInspectorBody');
+      if (state.selectedNodeId === 'START') {
+        document.getElementById('inspectorTitle').textContent = 'Welcome Card Editor';
+        document.getElementById('inspectorHint').textContent = 'shows first when you press Start';
+        insp.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <div class="start-editor-field">
+              <span class="start-editor-label">Survey Title</span>
+              <input class="field-input" type="text" value="${escapeHtml(state.startScreen.title)}" oninput="updateStartScreen('title', this.value)" />
+            </div>
+            <div class="start-editor-field">
+              <span class="start-editor-label">Why this matters</span>
+              <input class="field-input" type="text" value="${escapeHtml(state.startScreen.whyStatement)}" oninput="updateStartScreen('whyStatement', this.value)" />
+            </div>
+            <div class="start-editor-grid">
+              <div class="start-editor-field">
+                <span class="start-editor-label">Privacy badge</span>
+                <input class="field-input" type="text" value="${escapeHtml(state.startScreen.privacyLabel)}" oninput="updateStartScreen('privacyLabel', this.value)" />
+              </div>
+              <div class="start-editor-field">
+                <span class="start-editor-label">Button text</span>
+                <input class="field-input" type="text" value="${escapeHtml(state.startScreen.ctaLabel)}" oninput="updateStartScreen('ctaLabel', this.value)" />
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:2px;">
+              <button type="button" class="pill-btn pill-dark" style="height:28px;font-size:11px;" onclick="autoDraftStartFromSources()">✨ Write It For Me</button>
+              <button type="button" class="pill-btn pill-accent" style="height:28px;font-size:11px;" onclick="previewStartCard()">See Welcome Card →</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const selEdge = state.edges.find(e => e.id === state.selectedEdgeId) || edges[0];
+      document.getElementById('inspectorHint').textContent = 'click any line badge or START';
+      if (!selEdge) { insp.innerHTML = `<div style="font-size:11.5px;color:var(--text-muted);">No rule selected.</div>`; return; }
+      document.getElementById('inspectorTitle').textContent = `Edit Rule · ${selEdge.source} → ${selEdge.target} (${traffic.counts[selEdge.id] || 0} people)`;
+      insp.innerHTML = `
+        <div class="edge-edit-row">
+          <select class="field-select" style="padding:5px 6px;font-size:11px;" onchange="updateEdge('${selEdge.id}','source',this.value)">
+            ${['START', ...qs.map(q => q.id)].map(id => `<option value="${id}" ${selEdge.source === id ? 'selected' : ''}>${id}</option>`).join('')}
+          </select>
+          <select class="field-select" style="padding:5px 6px;font-size:11px;" onchange="updateEdge('${selEdge.id}','operator',this.value)">
+            <option value="always" ${selEdge.operator === 'always' ? 'selected' : ''}>Default (always)</option>
+            <option value="lte" ${selEdge.operator === 'lte' ? 'selected' : ''}>Less or equal (≤)</option>
+            <option value="gte" ${selEdge.operator === 'gte' ? 'selected' : ''}>Greater or equal (≥)</option>
+            <option value="eq" ${selEdge.operator === 'eq' ? 'selected' : ''}>Equals (=)</option>
+          </select>
+          <input class="field-input" style="padding:5px 6px;font-size:11px;" type="text" value="${escapeHtml(selEdge.value)}" ${selEdge.operator === 'always' ? 'disabled placeholder="—"' : 'placeholder="val"'} onchange="updateEdge('${selEdge.id}','value',this.value)" />
+          <select class="field-select" style="padding:5px 6px;font-size:11px;" onchange="updateEdge('${selEdge.id}','target',this.value)">
+            ${[...qs.map(q => q.id), 'END'].map(id => `<option value="${id}" ${selEdge.target === id ? 'selected' : ''}>${id}</option>`).join('')}
+          </select>
+        </div>
+      `;
+    }
+
+    /* NEW v2.2: Aggregate Results Renderer */
+    function renderResults() {
+      const sessions = state.sessions;
+      const total = sessions.length;
+      const completed = sessions.filter(s => s.status === 'completed');
+      const compRate = Math.round((completed.length / Math.max(1, total)) * 100);
+      const medSec = median(completed.map(s => s.totalSec));
+
+      const drops = {};
+      sessions.filter(s => s.status !== 'completed').forEach(s => {
+        drops[s.currentNodeId] = (drops[s.currentNodeId] || 0) + 1;
+      });
+      const topDrop = Object.entries(drops).sort((a, b) => b[1] - a[1])[0];
+      const dropQ = topDrop ? state.questions.find(q => q.id === topDrop[0]) : null;
+
+      document.getElementById('kpiGrid').innerHTML = `
+        <div class="kpi-card">
+          <span class="kpi-label">Responses</span>
+          <span class="kpi-value">${total}</span>
+          <span class="kpi-sub">${completed.length} complete</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Completion</span>
+          <span class="kpi-value" style="color:var(--emerald);">${compRate}%</span>
+          <span class="kpi-sub">${total - completed.length} dropped</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Median Time</span>
+          <span class="kpi-value">${fmtMS(medSec)}</span>
+          <span class="kpi-sub">vs 7:00 cap</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Drop-off Node</span>
+          <span class="kpi-value" style="color:var(--rose);">${topDrop ? topDrop[0] : '—'}</span>
+          <span class="kpi-sub">${dropQ ? escapeHtml(dropQ.topicTag) : 'None'}</span>
+        </div>
+      `;
+
+      const qs = getActiveQuestions();
+      document.getElementById('distCards').innerHTML = qs.map(q => {
+        const meta = TYPE_META[q.type];
+        if (q.type === 'likert' || q.type === 'rating') {
+          const vals = sessions.map(s => Number(s.answers[q.id])).filter(v => v >= 1 && v <= 5);
+          const counts = [0, 0, 0, 0, 0];
+          vals.forEach(v => { counts[v - 1]++; });
+          const mean = vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2) : '—';
+          return `
+            <div class="res-card">
+              <div class="res-card-head">
+                <div>
+                  <span style="font-family:var(--font-mono);font-size:10px;color:${meta.color};font-weight:700;">${q.id} · ${meta.name}</span>
+                  <div class="res-title">${escapeHtml(q.prompt)}</div>
+                </div>
+                <span class="res-stat">μ ${mean} (n=${vals.length})</span>
+              </div>
+              <div class="stacked-bar">
+                ${counts.map((c, idx) => {
+                  const pct = vals.length ? Math.round((c / vals.length) * 100) : 0;
+                  return pct > 0 ? `<div class="stack-seg" style="width:${pct}%;background:${LIKERT_COLORS[idx]};" title="Score ${idx+1}: ${c} (${pct}%)">${pct >= 11 ? pct + '%' : ''}</div>` : '';
+                }).join('')}
+              </div>
+              <div class="legend-row">
+                ${counts.map((c, idx) => {
+                  const pct = vals.length ? Math.round((c / vals.length) * 100) : 0;
+                  return `<span class="leg-item"><span class="leg-dot" style="background:${LIKERT_COLORS[idx]};"></span>${idx+1}: ${pct}%</span>`;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }
+
+        if (q.type === 'multiple-choice') {
+          const vals = sessions.map(s => s.answers[q.id]).filter(Boolean);
+          const counts = {};
+          (q.options || []).forEach(o => { counts[o] = 0; });
+          vals.forEach(v => { counts[v] = (counts[v] || 0) + 1; });
+          const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+          return `
+            <div class="res-card">
+              <div class="res-card-head">
+                <div>
+                  <span style="font-family:var(--font-mono);font-size:10px;color:${meta.color};font-weight:700;">${q.id} · ${meta.name}</span>
+                  <div class="res-title">${escapeHtml(q.prompt)}</div>
+                </div>
+                <span class="res-stat">n=${vals.length}</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:7px;">
+                ${sorted.map(([opt, cnt]) => {
+                  const pct = vals.length ? Math.round((cnt / vals.length) * 100) : 0;
+                  return `
+                    <div class="mc-bar-row">
+                      <div class="mc-bar-meta"><span>${escapeHtml(opt)}</span><span style="font-family:var(--font-mono);color:var(--text-secondary);">n=${cnt} (${pct}%)</span></div>
+                      <div class="mc-bar-track"><div class="mc-bar-fill" style="width:${pct}%;"></div></div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }
+
+        // Open-Ended AI Inductive Coding Cluster Tags + Quotes Accordion
+        const quotes = sessions
+          .map(s => s.answers[q.id])
+          .filter(v => typeof v === 'string' && v.trim())
+          .map(text => ({ text, theme: classifyTheme(text) }));
+        const clusterCounts = {};
+        quotes.forEach(item => { clusterCounts[item.theme] = (clusterCounts[item.theme] || 0) + 1; });
+        const clusters = Object.entries(clusterCounts).sort((a, b) => b[1] - a[1]);
+        const filtered = state.selectedCluster === 'ALL' ? quotes : quotes.filter(x => x.theme === state.selectedCluster);
+
+        return `
+          <div class="res-card">
+            <div class="res-card-head">
+              <div>
+                <span style="font-family:var(--font-mono);font-size:10px;color:${meta.color};font-weight:700;">${q.id} · AI Coded Themes</span>
+                <div class="res-title">${escapeHtml(q.prompt)}</div>
+              </div>
+              <span class="res-stat">${quotes.length} quotes</span>
+            </div>
+            <div class="cluster-row">
+              <button type="button" class="cluster-pill ${state.selectedCluster === 'ALL' ? 'active' : ''}" onclick="setClusterFilter('ALL')">All · ${quotes.length}</button>
+              ${clusters.map(([th, cnt]) => `
+                <button type="button" class="cluster-pill ${state.selectedCluster === th ? 'active' : ''}" onclick="setClusterFilter('${th}')">${escapeHtml(th)} · ${cnt}</button>
+              `).join('')}
+            </div>
+            <div class="quotes-list">
+              ${filtered.slice(0, 5).map(item => `
+                <div class="quote-item">
+                  <span>“${escapeHtml(item.text)}”</span>
+                  <span style="font-family:var(--font-mono);font-size:9.5px;color:var(--accent);flex-shrink:0;">${escapeHtml(item.theme)}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Linter vs. Reality Check Table
+      const realityRows = qs.map(q => {
+        const est = TYPE_META[q.type].sec;
+        const durs = sessions.map(s => s.durationsSec && s.durationsSec[q.id]).filter(v => typeof v === 'number');
+        const med = durs.length ? Math.round(median(durs)) : est;
+        const dropCount = sessions.filter(s => s.status !== 'completed' && s.currentNodeId === q.id).length;
+        const isSlow = med > est * 1.25;
+        let statusHtml = `<span class="flag-chip flag-ok">On target</span>`;
+        if (dropCount >= 2) statusHtml = `<span class="flag-chip flag-drop">${dropCount} drops</span>`;
+        else if (isSlow) statusHtml = `<span class="flag-chip flag-warn">+${Math.round(((med - est) / est) * 100)}% slow</span>`;
+
+        return `
+          <tr>
+            <td><strong>${q.id}</strong></td>
+            <td>${est}s</td>
+            <td>${med}s</td>
+            <td>${dropCount}</td>
+            <td>${statusHtml}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('realityCheckCard').innerHTML = `
+        <div class="res-card-head">
+          <span class="res-title">Time Check (Guess vs. Real)</span>
+          <span class="res-stat">Per Question</span>
+        </div>
+        <table class="reality-table">
+          <thead>
+            <tr><th>Question</th><th>Guess</th><th>Real</th><th>Quit</th><th>Status</th></tr>
+          </thead>
+          <tbody>${realityRows}</tbody>
+        </table>
+      `;
+    }
+
+    function renderSources() {
+      const grid = document.getElementById('sourcesGrid');
+      grid.innerHTML = state.sources.map(s => `
+        <div class="source-card">
+          <div class="source-top">
+            <div style="min-width:0;">
+              <div style="font-size:12.5px;font-weight:600;color:var(--text-primary);">${escapeHtml(s.name)}</div>
+              <div style="font-size:11px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.subtitle)}</div>
+            </div>
+            <button type="button" class="switch ${s.active ? 'on' : ''}" aria-label="Toggle ${escapeHtml(s.name)}" onclick="toggleSource('${s.id}')"></button>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span class="freshness-badge">
+              <span class="f-dot ${s.status === 'edited' ? 'edited' : 'synced'}"></span>
+              ${s.status === 'edited' ? 'edited' : 'synced'}
+            </span>
+            <span style="font-family:var(--font-mono);font-size:9.5px;color:var(--text-muted);">${escapeHtml(s.id)}</span>
+          </div>
+        </div>
+      `).join('');
+
+      const topics = getActiveSources().flatMap(s => s.topics);
+      document.getElementById('detectedTopics').innerHTML = topics.length
+        ? topics.map(t => `<span class="topic-chip">${escapeHtml(t)}</span>`).join('')
+        : `<span style="font-size:11px;color:var(--text-muted);">Enable at least one source node.</span>`;
+    }
+
+    function renderSchema() {
+      const payload = state.schemaMode === 'definition' ? buildSurveyDefinition() : state.session;
+      document.getElementById('schemaCode').innerHTML = highlightJSON(payload);
+    }
+
+    /* NEW v2.3: Simulate Mode with Dedicated Start Entry Card + End-of-Run Summary */
+    function renderSimulate() {
+      const card = document.getElementById('simCard');
+      const qs = getActiveQuestions();
+
+      if (state.simNodeId === 'START') {
+        const activeSrcs = getActiveSources();
+        const topicSummary = activeSrcs.slice(0, 2).map(s => s.subtitle).join(' & ') || 'Course Workspace';
+        const totalEstSec = qs.reduce((sum, q) => sum + TYPE_META[q.type].sec, 0);
+        const estMin = Math.max(1, Math.round(totalEstSec / 60));
+
+        card.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span class="start-eyebrow">
+              <span style="width:7px;height:7px;border-radius:50%;background:var(--accent);"></span>
+              Foundry · ${escapeHtml(topicSummary)}
+            </span>
+            <span style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted);">${escapeHtml(state.audience)}</span>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:6px;padding:4px 0;">
+            <h2 style="font-size:19px;font-weight:700;letter-spacing:-0.02em;line-height:1.25;color:var(--text-primary);">${escapeHtml(state.startScreen.title)}</h2>
+            <p style="font-size:13px;color:var(--text-secondary);line-height:1.45;">${escapeHtml(state.startScreen.whyStatement)}</p>
+          </div>
+
+          <div class="start-expect-strip">
+            <span class="expect-pill">🔒 ${escapeHtml(state.startScreen.privacyLabel)}</span>
+            <span class="expect-pill">${qs.length} questions</span>
+            <span class="expect-pill">~${estMin} min (${fmtMS(totalEstSec)})</span>
+          </div>
+
+          <div class="start-cta-row">
+            <span class="kbd-hint">Press <span class="kbd-key">Enter</span> to begin</span>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--text-muted);">~${estMin} min · ${qs.length} questions</span>
+              <button type="button" class="pill-btn pill-accent" style="height:34px;padding:0 16px;font-size:12.5px;" onclick="beginSimulation()">${escapeHtml(state.startScreen.ctaLabel)}</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.simNodeId === 'END') {
+        const answeredIds = state.session.visitedNodeIds.filter(id => id !== 'START' && id !== 'END');
+        if (!state.summarySelectedQId || !answeredIds.includes(state.summarySelectedQId)) {
+          state.summarySelectedQId = answeredIds[0] || null;
+        }
+        const totalRunSec = Math.max(1, Object.values(state.session.durationsSec).reduce((a, b) => a + b, 0));
+        const selQ = qs.find(q => q.id === state.summarySelectedQId);
+        const selAns = selQ ? state.session.answers[selQ.id] : null;
+        const q1Low = Number(state.session.answers.q1) <= 2;
+
+        const pathHtml = state.session.visitedNodeIds.map((id, i) =>
+          `<span class="path-pill">${id}</span>${i < state.session.visitedNodeIds.length - 1 ? '<span class="path-arrow">→</span>' : ''}`
+        ).join('');
+
+        const stripHtml = answeredIds.map(id => {
+          const q = qs.find(x => x.id === id);
+          if (!q) return '';
+          const meta = TYPE_META[q.type];
+          const dur = state.session.durationsSec[id] || meta.sec;
+          const pct = Math.max(14, (dur / totalRunSec) * 100);
+          return `<div class="resp-seg ${state.summarySelectedQId === id ? 'active' : ''}" style="width:${pct}%;background:${meta.color};" onclick="selectSummaryNode('${id}')" title="${id}: ${dur}s">${id}</div>`;
+        }).join('');
+
+        card.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:9px;">
+              <span style="width:30px;height:30px;border-radius:50%;background:var(--emerald-soft);color:var(--emerald);display:inline-flex;align-items:center;justify-content:center;font-weight:700;">✓</span>
+              <div>
+                <h2 style="font-size:15px;font-weight:600;line-height:1.2;">All Done!</h2>
+                <div style="font-family:var(--font-mono);font-size:11px;color:var(--text-secondary);">${fmtMS(totalRunSec)} spent of 7:00 goal · ${answeredIds.length} answered</div>
+              </div>
+            </div>
+            <span class="diff-badge" style="background:var(--emerald-soft);color:var(--emerald);">Saved to Results</span>
+          </div>
+
+          <div class="path-trail">${pathHtml}</div>
+
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <span style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em;">Click a block to inspect response</span>
+            <div class="resp-strip">${stripHtml}</div>
+            ${selQ ? `
+              <div class="resp-detail-box">
+                <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10.5px;color:var(--text-secondary);">
+                  <span>${selQ.id} · ${escapeHtml(selQ.topicTag)}</span>
+                  <span>${state.session.durationsSec[selQ.id] || 1}s</span>
+                </div>
+                <div style="font-size:12.5px;color:var(--text-primary);">${escapeHtml(selQ.prompt)}</div>
+                <div style="font-family:var(--font-mono);font-size:12px;color:var(--accent);font-weight:600;">Answer: ${escapeHtml(selAns !== undefined && selAns !== '' ? selAns : '(skipped)')}</div>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="loopback-card">
+            <span style="font-size:16px;">${q1Low ? '🛠️' : '🚀'}</span>
+            <div>
+              <div style="font-size:12px;font-weight:600;color:var(--text-primary);">${q1Low ? 'Helpful Tip' : 'Nice Work!'}</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">${q1Low ? 'Link to CPU Simulator Troubleshooting Guide (detected low q1 rating).' : 'Ready for Advanced Assembly Module.'}</div>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:2px;">
+            <div style="display:flex;gap:7px;">
+              <button type="button" class="pill-btn pill-dark" onclick="restartSimulation()">Try Again</button>
+              <button type="button" class="pill-btn pill-dark" onclick="copyText(JSON.stringify(state.session,null,2));showToast('Copied Answers')">Copy Answers</button>
+            </div>
+            <div style="display:flex;gap:7px;">
+              <button type="button" class="pill-btn pill-emerald" onclick="sendToFoundryOutput()">Share Summary</button>
+              <button type="button" class="pill-btn pill-accent" onclick="jumpToResults()">See Results</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const q = qs.find(x => x.id === state.simNodeId) || qs[0];
+      if (!q) { state.simNodeId = 'END'; renderSimulate(); return; }
+      const idx = qs.indexOf(q);
+      const pct = Math.round(((idx + 1) / Math.max(1, qs.length)) * 100);
+      const curAns = state.session.answers[q.id];
+
+      let inputHtml = '';
+      if (q.type === 'likert' || q.type === 'rating') {
+        inputHtml = `<div class="sim-likert-row">${[1,2,3,4,5].map(n => `<button type="button" class="sim-likert-btn ${String(curAns) === String(n) ? 'selected' : ''}" onclick="setSimAnswer('${q.id}', ${n})">${n}</button>`).join('')}</div>`;
+      } else if (q.type === 'multiple-choice') {
+        inputHtml = `<div class="sim-mc-list">${(q.options || ['Yes', 'No']).map(o => `<button type="button" class="sim-mc-btn ${curAns === o ? 'selected' : ''}" onclick="setSimAnswer('${q.id}', '${escapeHtml(o)}')">${escapeHtml(o)}</button>`).join('')}</div>`;
+      } else {
+        inputHtml = `<textarea id="simTextAns" class="field-textarea" rows="3" placeholder="Type your feedback (e.g., navigation or error messages)..." oninput="state.session.answers['${q.id}']=this.value">${escapeHtml(curAns || '')}</textarea>`;
+      }
+
+      card.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;font-family:var(--font-mono);font-size:11px;color:var(--text-secondary);">
+          <span>${q.id} · ${escapeHtml(q.topicTag)}</span>
+          <span>Step ${idx + 1} · ${TYPE_META[q.type].name}</span>
+        </div>
+        <div class="sim-progress-track"><div class="sim-progress-fill" style="width:${pct}%;"></div></div>
+        <div style="font-size:14.5px;font-weight:500;color:var(--text-primary);line-height:1.4;">${escapeHtml(q.prompt)}</div>
+        ${inputHtml}
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px;">
+          <button type="button" class="pill-btn pill-ghost" style="font-size:11.5px;" onclick="restartSimulation()">Restart</button>
+          <button type="button" class="pill-btn pill-accent" onclick="advanceSimulation('${q.id}')">Next →</button>
+        </div>
+      `;
+    }
+
+    function renderAll() {
+      renderHeaderAndHero();
+      renderFeed();
+      renderTimeline();
+      renderReviewInbox();
+      renderQuestionCards();
+      renderDAG();
+      renderResults();
+      renderSources();
+      renderSchema();
+      if (state.simActive) renderSimulate();
+    }
+
+    /* ============================================================
+       ACTIONS
+    ============================================================ */
+    function setFeedFilter(filter) {
+      state.feedFilter = filter;
+      document.querySelectorAll('.feed-filter-pill').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.filter === filter);
+      });
+      renderFeed();
+    }
+
+    function useFeedSurvey(feedId, startNow) {
+      const item = buildSurveyFeed().find(x => x.id === feedId);
+      if (!item) return;
+      state.activeFeedId = feedId;
+      state.startScreen.title = item.startTitle;
+      state.startScreen.whyStatement = item.startWhy;
+      state.highlightedQId = item.targetQId || 'q1';
+      renderAll();
+      if (startNow) {
+        state.simNodeId = 'START';
+        toggleSimulate(true);
+      } else {
+        switchTab('review');
+        showToast(`Loaded: ${item.title}`);
+      }
+    }
+
+    function setAccent(idx) {
+      state.accentIdx = idx;
+      const a = ACCENTS[idx];
+      document.documentElement.style.setProperty('--accent', a.hex);
+      document.documentElement.style.setProperty('--accent-soft', a.soft);
+      document.documentElement.style.setProperty('--accent-glow', a.glow);
+      renderAll();
+      showToast(`Accent: ${a.name}`);
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.seg-tab').forEach(b => {
+        const on = b.dataset.tab === tab;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `pane-${tab}`));
+      if (tab === 'feed') renderFeed();
+      if (tab === 'results') renderResults();
+      if (tab === 'dag') renderDAG();
+    }
+
+    function selectQuestionCard(id) {
+      state.highlightedQId = id;
+      state.expandedQId = state.expandedQId === id ? null : id;
+      renderTimeline();
+      renderQuestionCards();
+    }
+
+    function toggleManualDiff(qId) {
+      state.editingDiffQId = state.editingDiffQId === qId ? null : qId;
+      renderReviewInbox();
+    }
+
+    function acceptDiff(qId) {
+      const q = state.questions.find(x => x.id === qId);
+      if (!q) return;
+      const manual = document.getElementById(`manualDiff-${qId}`);
+      q.prompt = (manual && manual.value.trim()) ? manual.value.trim() : q.suggestedFix;
+      q.status = 'accepted';
+      state.editingDiffQId = null;
+      renderAll();
+      showToast(`Accepted fix for ${qId}`);
+    }
+
+    function dismissDiff(qId) {
+      const q = state.questions.find(x => x.id === qId);
+      if (!q) return;
+      q.status = 'dismissed';
+      state.editingDiffQId = null;
+      renderAll();
+      showToast(`Dismissed warning on ${qId}`);
+    }
+
+    function revertFix(qId) {
+      const q = state.questions.find(x => x.id === qId);
+      if (!q || !q.originalPrompt) return;
+      q.prompt = q.originalPrompt;
+      q.status = 'flagged';
+      renderAll();
+      showToast(`Reverted ${qId}`);
+    }
+
+    function selectDagNode(id) { state.selectedNodeId = id; renderDAG(); }
+    function selectEdge(id) {
+      state.selectedEdgeId = id;
+      if (state.selectedNodeId === 'START') state.selectedNodeId = 'q1';
+      renderDAG();
+    }
+
+    function updateEdge(edgeId, field, value) {
+      const edge = state.edges.find(e => e.id === edgeId);
+      if (!edge) return;
+      edge[field] = value;
+      if (field === 'operator' && value === 'always') edge.value = '';
+      renderDAG();
+      renderTimeline();
+      renderQuestionCards();
+      renderSchema();
+    }
+
+    function toggleSource(id) {
+      const src = state.sources.find(s => s.id === id);
+      if (!src) return;
+      src.active = !src.active;
+      renderAll();
+      showToast(`${src.name}: ${src.active ? 'linked' : 'unlinked'}`);
+    }
+
+    function setClusterFilter(theme) {
+      state.selectedCluster = theme;
+      renderResults();
+    }
+
+    function setSimAnswer(qId, val) {
+      state.session.answers[qId] = val;
+      renderSimulate();
+    }
+
+    function toggleSimulate(force) {
+      state.simActive = typeof force === 'boolean' ? force : !state.simActive;
+      document.getElementById('builderWrap').style.display = state.simActive ? 'none' : 'flex';
+      document.getElementById('simView').classList.toggle('active', state.simActive);
+      document.getElementById('btnSimulate').classList.toggle('active', state.simActive);
+      document.getElementById('simBtnText').textContent = state.simActive ? 'Back to Edit' : 'Start';
+      if (state.simActive) {
+        if (!state.simNodeId) state.simNodeId = 'START';
+        renderSimulate();
+      }
+    }
+
+    function updateStartScreen(field, value) {
+      state.startScreen[field] = value;
+      renderSchema();
+    }
+
+    function autoDraftStartFromSources() {
+      const active = getActiveSources();
+      if (!active.length) {
+        showToast('Enable at least 1 source to auto-draft');
+        return;
+      }
+      const primary = active[0];
+      const secondary = active[1];
+      state.startScreen.title = secondary
+        ? `${primary.subtitle} & ${secondary.subtitle} — Check-in`
+        : `${primary.subtitle} — Usability Check`;
+      state.startScreen.whyStatement = `Your feedback on ${active.map(s => s.name).slice(0, 2).join(' and ')} helps tighten next week's materials and workflow.`;
+      renderDAG();
+      renderSchema();
+      showToast('Drafted Start Screen from active sources');
+    }
+
+    function previewStartCard() {
+      state.simNodeId = 'START';
+      toggleSimulate(true);
+    }
+
+    function beginSimulation() {
+      const qs = getActiveQuestions();
+      const firstId = qs[0] ? qs[0].id : 'END';
+      state.simNodeId = firstId;
+      state.simNodeStartMs = Date.now();
+      state.summarySelectedQId = null;
+      state.lastSessionSaved = false;
+      state.session = {
+        session_id: 'sess_live_' + Math.floor(10 + Math.random() * 89),
+        survey_definition_id: state.surveyId,
+        survey_version: state.version,
+        status: 'in-progress',
+        currentNodeId: firstId,
+        visitedNodeIds: ['START', firstId],
+        answers: {},
+        durationsSec: {},
+        totalSec: 0,
+        completedAt: null,
+      };
+      renderSimulate();
+      renderSchema();
+    }
+
+    function advanceSimulation(qId) {
+      const elapsedSec = Math.max(1, Math.round((Date.now() - state.simNodeStartMs) / 1000));
+      state.session.durationsSec[qId] = elapsedSec;
+      state.session.totalSec = Object.values(state.session.durationsSec).reduce((a, b) => a + b, 0);
+
+      const ans = state.session.answers[qId];
+      const outs = state.edges.filter(e => e.source === qId);
+      const matched = outs.find(e => evalCondition(e, ans)) || outs.find(e => e.operator === 'always');
+      const nextId = matched ? matched.target : 'END';
+
+      state.simNodeId = nextId;
+      state.simNodeStartMs = Date.now();
+      state.session.currentNodeId = nextId;
+      state.session.visitedNodeIds.push(nextId);
+
+      if (nextId === 'END') {
+        state.session.status = 'completed';
+        state.session.completedAt = new Date().toISOString();
+        if (!state.lastSessionSaved) {
+          state.sessions.push(JSON.parse(JSON.stringify(state.session)));
+          state.lastSessionSaved = true;
+          renderHeaderAndHero();
+          renderDAG();
+          renderResults();
+          showToast('Completed run added to aggregate Results');
+        }
+      }
+      renderSimulate();
+      renderSchema();
+    }
+
+    function selectSummaryNode(id) {
+      state.summarySelectedQId = id;
+      renderSimulate();
+    }
+
+    function sendToFoundryOutput() {
+      const payload = buildSummaryPayload();
+      copyText(JSON.stringify(payload, null, 2));
+      // Hand the summary to Foundry so a linked Choice Board can show and use it.
+      try {
+        window.parent.postMessage({ type: 'foundry:survey-summary', source: 'survey-engine', payload: Object.assign({ title: state.startScreen.title }, payload) }, '*');
+      } catch (e) { /* standalone preview */ }
+      showToast('Summary sent to Choice Board (and copied)');
+    }
+
+    function jumpToResults() {
+      toggleSimulate(false);
+      switchTab('results');
+    }
+
+    function restartSimulation() {
+      state.simNodeId = 'START';
+      state.simNodeStartMs = Date.now();
+      state.summarySelectedQId = null;
+      state.lastSessionSaved = false;
+      state.session = {
+        session_id: 'sess_live_' + Math.floor(10 + Math.random() * 89),
+        survey_definition_id: state.surveyId,
+        survey_version: state.version,
+        status: 'in-progress',
+        currentNodeId: 'START',
+        visitedNodeIds: ['START'],
+        answers: {},
+        durationsSec: {},
+        totalSec: 0,
+        completedAt: null,
+      };
+      renderSimulate();
+      renderSchema();
+      showToast('Returned to Start card');
+    }
+
+    /* ============================================================
+       EVENT LISTENERS
+    ============================================================ */
+    document.querySelectorAll('.seg-tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+    document.querySelectorAll('.aud-pill').forEach(b => {
+      b.addEventListener('click', () => {
+        state.audience = b.dataset.aud;
+        document.querySelectorAll('.aud-pill').forEach(x => x.classList.toggle('active', x === b));
+        renderFeed();
+        renderSchema();
+        showToast(`Audience: ${state.audience}`);
+      });
+    });
+
+    document.querySelectorAll('.schema-tab').forEach(b => {
+      b.addEventListener('click', () => {
+        state.schemaMode = b.dataset.schema;
+        document.querySelectorAll('.schema-tab').forEach(x => x.classList.toggle('active', x === b));
+        renderSchema();
+      });
+    });
+
+    document.getElementById('btnDensity').addEventListener('click', () => {
+      state.compact = !state.compact;
+      document.getElementById('widgetShell').classList.toggle('compact', state.compact);
+      showToast(state.compact ? 'Compact density' : 'Expanded density');
+    });
+
+    document.getElementById('btnSimulate').addEventListener('click', () => toggleSimulate());
+
+    document.getElementById('btnAcceptAll').addEventListener('click', () => {
+      let count = 0;
+      getActiveQuestions().forEach(q => {
+        if (q.status === 'flagged') { q.prompt = q.suggestedFix; q.status = 'accepted'; count++; }
+      });
+      state.editingDiffQId = null;
+      renderAll();
+      showToast(`Accepted ${count} fix${count === 1 ? '' : 'es'}`);
+    });
+
+    document.getElementById('btnRescanDelta').addEventListener('click', () => {
+      state.sources.forEach(s => { if (s.active) s.status = 'synced'; });
+      renderAll();
+      showToast('All connected sources are up to date');
+    });
+
+    document.getElementById('btnAiTelemetry').addEventListener('click', () => {
+      state.aiIdx = (state.aiIdx + 1) % AI_PROVIDERS.length;
+      document.getElementById('aiTelemetryText').textContent = AI_PROVIDERS[state.aiIdx];
+      showToast(`AI provider: ${AI_PROVIDERS[state.aiIdx]}`);
+    });
+
+    document.getElementById('btnCopyJson').addEventListener('click', () => {
+      const payload = state.schemaMode === 'definition' ? buildSurveyDefinition() : state.session;
+      copyText(JSON.stringify(payload, null, 2));
+      showToast('Copied JSON to clipboard');
+    });
+
+    document.getElementById('btnDownloadJson').addEventListener('click', () => {
+      const payload = state.schemaMode === 'definition' ? buildSurveyDefinition() : state.session;
+      downloadFile(JSON.stringify(payload, null, 2), `${state.schemaMode === 'definition' ? 'survey-definition' : 'respondent-session'}-v2.3.json`, 'application/json');
+    });
+
+    document.getElementById('btnExportCsv').addEventListener('click', () => {
+      const headers = ['session_id', 'status', 'totalSec', 'path', 'q1', 'q2', 'q3', 'q4', 'q5'];
+      const lines = [headers.join(',')];
+      state.sessions.forEach(s => {
+        const vals = [
+          s.session_id,
+          s.status,
+          s.totalSec,
+          `"${(s.visitedNodeIds || []).join(' -> ')}"`,
+          s.answers.q1 ?? '',
+          `"${String(s.answers.q2 ?? '').replace(/"/g, '""')}"`,
+          s.answers.q3 ?? '',
+          `"${String(s.answers.q4 ?? '').replace(/"/g, '""')}"`,
+          s.answers.q5 ?? '',
+        ];
+        lines.push(vals.join(','));
+      });
+      downloadFile(lines.join('\n'), 'survey-results-v2.2.csv', 'text/csv');
+    });
+
+    document.getElementById('btnExportJson').addEventListener('click', () => {
+      downloadFile(JSON.stringify(state.sessions, null, 2), 'survey-sessions-v2.2.json', 'application/json');
+    });
+
+    document.getElementById('btnCopySummary').addEventListener('click', sendToFoundryOutput);
+    document.getElementById('btnQuickCopy').addEventListener('click', sendToFoundryOutput);
+    document.getElementById('btnQuickResults').addEventListener('click', () => { toggleSimulate(false); switchTab('results'); });
+
+    /* Interactive Timeline Scrubbing */
+    const tlTrack = document.getElementById('tlTrack');
+    let scrubbing = false;
+    function scrubTimeline(clientX) {
+      const rect = tlTrack.getBoundingClientRect();
+      const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const sec = pct * 600;
+      const qs = getActiveQuestions();
+      let acc = 0;
+      for (const q of qs) {
+        acc += TYPE_META[q.type].sec;
+        if (sec <= acc) {
+          if (state.highlightedQId !== q.id) {
+            state.highlightedQId = q.id;
+            renderTimeline();
+            renderQuestionCards();
+          }
+          break;
+        }
+      }
+      const ph = document.getElementById('tlPlayhead');
+      if (ph) ph.style.left = `${Math.min(98, pct * 100)}%`;
+    }
+
+    tlTrack.addEventListener('pointerdown', e => {
+      scrubbing = true;
+      tlTrack.setPointerCapture(e.pointerId);
+      scrubTimeline(e.clientX);
+    });
+    tlTrack.addEventListener('pointermove', e => {
+      if (scrubbing) scrubTimeline(e.clientX);
+    });
+    tlTrack.addEventListener('pointerup', () => { scrubbing = false; });
+    tlTrack.addEventListener('pointercancel', () => { scrubbing = false; });
+
+    /* Keyboard shortcuts: Enter on Start screen & Arrow keys inside Flow DAG */
+    window.addEventListener('keydown', e => {
+      if (state.simActive && state.simNodeId === 'START' && e.key === 'Enter') {
+        if (!['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(document.activeElement.tagName)) {
+          e.preventDefault();
+          beginSimulation();
+        }
+        return;
+      }
+      if (state.activeTab !== 'dag' || state.simActive) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      const ids = ['START', ...getActiveQuestions().map(q => q.id), 'END'];
+      const cur = Math.max(0, ids.indexOf(state.selectedNodeId));
+      const step = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+      state.selectedNodeId = ids[(cur + step + ids.length) % ids.length];
+      renderDAG();
+    });
+
+    // Phase 5A: connected typed inputs replace only the editable draft model;
+    // they never publish, assign, or send a survey automatically.
+    window.addEventListener('message', event => {
+      if (event.data?.type !== 'foundry:connected-data' || !Array.isArray(event.data.envelopes)) return;
+      const inputs = event.data.envelopes.filter(e => e && e.processingStatus === 'received' && !e.stale);
+      if (!inputs.length) return;
+      const ordered = inputs.slice().sort((a, b) => `${a.sourcePanelId}:${a.sourcePort}:${a.transferId}`.localeCompare(`${b.sourcePanelId}:${b.sourcePort}:${b.transferId}`));
+      const objectives = [...new Set(ordered.flatMap(e => Array.isArray(e.inlinePayload?.objectives) ? e.inlinePayload.objectives : []))].slice(0, 12);
+      const topic = ordered.map(e => e.inlinePayload?.topic || e.inlinePayload?.lessonTitle).find(Boolean) || 'Connected lesson';
+      const types = ['multiple-choice', 'likert', 'text', 'rating'];
+      state.sources = ordered.map(e => ({ id: e.sourcePanelId, name: e.sourcePanelId, subtitle: e.sourcePort, active: true, status: 'synced', topics: [topic] }));
+      state.questions = Array.from({ length: Math.max(3, Math.min(12, objectives.length || 3)) }, (_, index) => {
+        const objective = objectives[index % Math.max(1, objectives.length)] || topic;
+        return { id: `connected_q_${index + 1}`, sourceId: ordered[index % ordered.length].sourcePanelId, topicTag: topic, type: types[index % types.length], prompt: `Check your understanding of ${objective}.`, options: index % 2 === 0 ? ['Strongly supported', 'Partially supported', 'Not yet supported'] : undefined, status: 'clean', sourceReferences: ordered.flatMap(e => e.provenance?.sourceRecordRefs || []) };
+      });
+      state.startScreen.title = `${topic} — Connected survey draft`;
+      state.activeTab = 'dag';
+      renderAll();
+      showToast(`Generated editable draft from ${ordered.length} connected source${ordered.length === 1 ? '' : 's'}`);
+    });
+    window.addEventListener('load', renderAll);
+  </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "Student Notebook",
+  "description": "A workspace for notes, structured pages, and multi-column block editing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

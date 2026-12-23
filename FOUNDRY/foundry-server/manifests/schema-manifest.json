@@ -1,0 +1,388 @@
+{
+  "manifestVersion": "1.0.0",
+  "generatedAt": "2026-11-28T00:00:00.000Z",
+  "serverVersion": "1.0.0-rc.1",
+  "databaseEngine": "sqlite_wal",
+  "plannedDatabaseEngine": "postgres_pool",
+  "migrationCount": 5,
+  "tableCount": 69,
+  "migrations": [
+    {
+      "file": "001_initial_schema.sql",
+      "tables": [
+        "organizations",
+        "users",
+        "roles",
+        "permissions",
+        "role_permissions",
+        "user_roles",
+        "student_profiles",
+        "educator_profiles",
+        "administrator_profiles",
+        "sessions",
+        "academic_terms",
+        "audit_logs"
+      ],
+      "indexes": 8
+    },
+    {
+      "file": "002_stage_b_schema.sql",
+      "tables": [
+        "campuses",
+        "departments",
+        "account_invitations",
+        "institution_policies"
+      ],
+      "indexes": 6
+    },
+    {
+      "file": "003_stage_c_schema.sql",
+      "tables": [
+        "academic_years",
+        "grading_periods",
+        "academic_programs",
+        "student_programs",
+        "courses",
+        "course_prerequisites",
+        "class_sections",
+        "section_educators",
+        "enrollments",
+        "class_schedules",
+        "curriculum_modules"
+      ],
+      "indexes": 14
+    },
+    {
+      "file": "004_stage_d_schema.sql",
+      "tables": [
+        "assignments",
+        "assignment_extensions",
+        "submissions",
+        "grading_policies",
+        "grading_categories",
+        "gradebook_entries",
+        "grade_revisions",
+        "rubrics",
+        "rubric_evaluations",
+        "academic_feedback",
+        "question_banks",
+        "questions",
+        "assessments",
+        "assessment_attempts",
+        "assessment_accommodations"
+      ],
+      "indexes": 24
+    },
+    {
+      "file": "005_stage_e_schema.sql",
+      "tables": [
+        "attendance_records",
+        "attendance_revisions",
+        "learning_resources",
+        "resource_versions",
+        "resource_permissions",
+        "media_resources",
+        "media_transcripts",
+        "media_captions",
+        "announcements",
+        "announcement_audiences",
+        "announcement_reads",
+        "calendar_events",
+        "conversations",
+        "conversation_participants",
+        "messages",
+        "message_attachments",
+        "discussion_boards",
+        "discussion_topics",
+        "discussion_posts",
+        "notifications",
+        "notification_preferences",
+        "notification_delivery_attempts",
+        "student_services",
+        "service_providers",
+        "appointments",
+        "synchronization_events",
+        "synchronization_cursors"
+      ],
+      "indexes": 30
+    }
+  ],
+  "tables": [
+    {
+      "name": "organizations",
+      "migration": "001_initial_schema.sql"
+    },
+    {
+      "name": "users",
+      "migration": "001_initial_schema.sql"
+    },
+    {
+      "name": "roles",
+      "migration": "001_initial_schema.sql"
+    },
+    {
+      "name": "permissions",
+      "migration": "001_initial_schema.sql"
+    },
+    {
+      "name": "role_permissions",
+      "migration": "001_initial_schema.sql"
+    },
+    {
+      "name": "user_roles",
+      "migration": "001_initial_schema.sql"
+    },
+    {
+      "name": "student_profiles",
+      "migration": "001_initial_schema.sql"
+    },
+    {
+      "name": "educator_profiles",
+      "migration": "001_initial_schema.sql"
+    },
+    {
+      "name": "administrator_profiles",
+      "migration": "001_initial_schema.sql"
+    },
+    {
+      "name": "sessions",
+      "migration": "001_initial_schema.sql"
+    },
+    {
+      "name": "academic_terms",
+      "migration": "001_initial_schema.sql"
+    },
+    {
+      "name": "audit_logs",
+      "migration": "001_initial_schema.sql"
+    },
+    {
+      "name": "campuses",
+      "migration": "002_stage_b_schema.sql"
+    },
+    {
+      "name": "departments",
+      "migration": "002_stage_b_schema.sql"
+    },
+    {
+      "name": "account_invitations",
+      "migration": "002_stage_b_schema.sql"
+    },
+    {
+      "name": "institution_policies",
+      "migration": "002_stage_b_schema.sql"
+    },
+    {
+      "name": "academic_years",
+      "migration": "003_stage_c_schema.sql"
+    },
+    {
+      "name": "grading_periods",
+      "migration": "003_stage_c_schema.sql"
+    },
+    {
+      "name": "academic_programs",
+      "migration": "003_stage_c_schema.sql"
+    },
+    {
+      "name": "student_programs",
+      "migration": "003_stage_c_schema.sql"
+    },
+    {
+      "name": "courses",
+      "migration": "003_stage_c_schema.sql"
+    },
+    {
+      "name": "course_prerequisites",
+      "migration": "003_stage_c_schema.sql"
+    },
+    {
+      "name": "class_sections",
+      "migration": "003_stage_c_schema.sql"
+    },
+    {
+      "name": "section_educators",
+      "migration": "003_stage_c_schema.sql"
+    },
+    {
+      "name": "enrollments",
+      "migration": "003_stage_c_schema.sql"
+    },
+    {
+      "name": "class_schedules",
+      "migration": "003_stage_c_schema.sql"
+    },
+    {
+      "name": "curriculum_modules",
+      "migration": "003_stage_c_schema.sql"
+    },
+    {
+      "name": "assignments",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "assignment_extensions",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "submissions",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "grading_policies",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "grading_categories",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "gradebook_entries",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "grade_revisions",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "rubrics",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "rubric_evaluations",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "academic_feedback",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "question_banks",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "questions",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "assessments",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "assessment_attempts",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "assessment_accommodations",
+      "migration": "004_stage_d_schema.sql"
+    },
+    {
+      "name": "attendance_records",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "attendance_revisions",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "learning_resources",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "resource_versions",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "resource_permissions",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "media_resources",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "media_transcripts",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "media_captions",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "announcements",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "announcement_audiences",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "announcement_reads",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "calendar_events",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "conversations",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "conversation_participants",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "messages",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "message_attachments",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "discussion_boards",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "discussion_topics",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "discussion_posts",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "notifications",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "notification_preferences",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "notification_delivery_attempts",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "student_services",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "service_providers",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "appointments",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "synchronization_events",
+      "migration": "005_stage_e_schema.sql"
+    },
+    {
+      "name": "synchronization_cursors",
+      "migration": "005_stage_e_schema.sql"
+    }
+  ]
+}

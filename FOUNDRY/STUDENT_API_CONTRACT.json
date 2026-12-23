@@ -1,0 +1,735 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Foundry School Platform — Student Client API Contract",
+    "version": "1.1.0",
+    "description": "Standardized REST API contract connecting the student-facing Foundry 1.1 client to the authoritative external Foundry Education Server."
+  },
+  "servers": [
+    {
+      "url": "https://edu.internal-university.edu/api/v1",
+      "description": "Configurable Institution Education Server Production Endpoint"
+    },
+    {
+      "url": "http://localhost:4000/api/v1",
+      "description": "Local Development & Testing Education Server"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "OAuth2 / OIDC JSON Web Token issued by the Education Server."
+      }
+    },
+    "schemas": {
+      "StandardResponse": {
+        "type": "object",
+        "required": ["ok"],
+        "properties": {
+          "ok": { "type": "boolean" },
+          "error": { "type": "string" },
+          "timestamp": { "type": "integer" }
+        }
+      },
+      "StudentProfile": {
+        "type": "object",
+        "required": ["id", "institutionId", "studentNumber", "firstName", "lastName", "displayName", "email", "enrollmentStatus"],
+        "properties": {
+          "id": { "type": "string" },
+          "institutionId": { "type": "string" },
+          "studentNumber": { "type": "string" },
+          "firstName": { "type": "string" },
+          "lastName": { "type": "string" },
+          "displayName": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "avatarUrl": { "type": "string", "format": "uri" },
+          "enrollmentStatus": { "type": "string", "enum": ["active", "suspended", "graduated", "leave_of_absence"] },
+          "program": { "type": "string" },
+          "gradeLevel": { "type": "string" },
+          "academicTerm": { "type": "string" }
+        }
+      },
+      "InstitutionInfo": {
+        "type": "object",
+        "required": ["id", "name", "code", "serverUrl"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "code": { "type": "string" },
+          "serverUrl": { "type": "string", "format": "uri" },
+          "contactEmail": { "type": "string", "format": "email" },
+          "timezone": { "type": "string" },
+          "status": { "type": "string", "enum": ["active", "maintenance", "unverified"] }
+        }
+      },
+      "EnrolledCourse": {
+        "type": "object",
+        "required": ["id", "code", "name", "term", "credits", "active"],
+        "properties": {
+          "id": { "type": "string" },
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "term": { "type": "string" },
+          "credits": { "type": "number" },
+          "department": { "type": "string" },
+          "description": { "type": "string" },
+          "syllabusUrl": { "type": "string", "format": "uri" },
+          "color": { "type": "string" },
+          "active": { "type": "boolean" },
+          "instructorName": { "type": "string" }
+        }
+      },
+      "ClassSection": {
+        "type": "object",
+        "required": ["id", "courseId", "sectionCode", "term", "instructorId", "scheduleText"],
+        "properties": {
+          "id": { "type": "string" },
+          "courseId": { "type": "string" },
+          "sectionCode": { "type": "string" },
+          "term": { "type": "string" },
+          "instructorId": { "type": "string" },
+          "instructorName": { "type": "string" },
+          "scheduleText": { "type": "string" },
+          "roomLocation": { "type": "string" }
+        }
+      },
+      "EducatorProfile": {
+        "type": "object",
+        "required": ["id", "name", "email", "department"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "department": { "type": "string" },
+          "officeHours": { "type": "string" },
+          "title": { "type": "string" }
+        }
+      },
+      "PublishedGrade": {
+        "type": "object",
+        "required": ["id", "courseId", "assignmentId", "title", "score", "maxPoints", "percentage", "gradedAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "studentId": { "type": "string" },
+          "courseId": { "type": "string" },
+          "assignmentId": { "type": "string" },
+          "title": { "type": "string" },
+          "score": { "type": "number" },
+          "maxPoints": { "type": "number" },
+          "percentage": { "type": "number" },
+          "letterGrade": { "type": "string" },
+          "weight": { "type": "number" },
+          "gradedAt": { "type": "integer" },
+          "educatorFeedback": { "type": "string" }
+        }
+      },
+      "OfficialAssignment": {
+        "type": "object",
+        "required": ["id", "courseId", "sectionId", "title", "dueAt", "maxPoints", "status"],
+        "properties": {
+          "id": { "type": "string" },
+          "courseId": { "type": "string" },
+          "sectionId": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "dueAt": { "type": "integer" },
+          "maxPoints": { "type": "number" },
+          "weight": { "type": "number" },
+          "submissionAllowed": { "type": "boolean" },
+          "status": { "type": "string", "enum": ["assigned", "submitted", "graded", "late", "missing"] },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": { "type": "string" },
+                "url": { "type": "string", "format": "uri" },
+                "mimeType": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "SubmissionRecord": {
+        "type": "object",
+        "required": ["id", "assignmentId", "studentId", "submittedAt", "version", "status"],
+        "properties": {
+          "id": { "type": "string" },
+          "assignmentId": { "type": "string" },
+          "studentId": { "type": "string" },
+          "submittedAt": { "type": "integer" },
+          "version": { "type": "integer" },
+          "status": { "type": "string", "enum": ["draft", "submitted", "accepted", "revision_requested"] },
+          "textContent": { "type": "string" },
+          "fileUrls": { "type": "array", "items": { "type": "string", "format": "uri" } },
+          "receiptHash": { "type": "string" },
+          "gradeId": { "type": "string" }
+        }
+      },
+      "AttendanceRecord": {
+        "type": "object",
+        "required": ["id", "courseId", "date", "status"],
+        "properties": {
+          "id": { "type": "string" },
+          "studentId": { "type": "string" },
+          "courseId": { "type": "string" },
+          "sectionId": { "type": "string" },
+          "date": { "type": "string", "format": "date" },
+          "status": { "type": "string", "enum": ["present", "absent", "excused", "tardy"] },
+          "notes": { "type": "string" }
+        }
+      },
+      "AcademicFeedback": {
+        "type": "object",
+        "required": ["id", "courseId", "educatorId", "educatorName", "comments", "createdAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "studentId": { "type": "string" },
+          "courseId": { "type": "string" },
+          "educatorId": { "type": "string" },
+          "educatorName": { "type": "string" },
+          "topic": { "type": "string" },
+          "comments": { "type": "string" },
+          "createdAt": { "type": "integer" }
+        }
+      },
+      "LearningMaterial": {
+        "type": "object",
+        "required": ["id", "courseId", "title", "materialType", "url", "publishedAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "courseId": { "type": "string" },
+          "sectionId": { "type": "string" },
+          "title": { "type": "string" },
+          "materialType": { "type": "string", "enum": ["pdf", "link", "video", "document"] },
+          "url": { "type": "string", "format": "uri" },
+          "fileSizeBytes": { "type": "integer" },
+          "publishedAt": { "type": "integer" }
+        }
+      },
+      "SchoolCalendarEvent": {
+        "type": "object",
+        "required": ["id", "title", "startAt", "endAt", "eventType"],
+        "properties": {
+          "id": { "type": "string" },
+          "courseId": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "startAt": { "type": "integer" },
+          "endAt": { "type": "integer" },
+          "location": { "type": "string" },
+          "eventType": { "type": "string", "enum": ["class", "exam", "deadline", "holiday", "office_hours"] }
+        }
+      },
+      "SchoolAnnouncement": {
+        "type": "object",
+        "required": ["id", "title", "body", "priority", "authorName", "publishedAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "institutionId": { "type": "string" },
+          "courseId": { "type": "string" },
+          "title": { "type": "string" },
+          "body": { "type": "string" },
+          "priority": { "type": "string", "enum": ["normal", "urgent"] },
+          "authorName": { "type": "string" },
+          "publishedAt": { "type": "integer" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health check and handshake endpoint",
+        "description": "Used by the Institution Connection Manager to verify connectivity without requiring authentication.",
+        "responses": {
+          "200": {
+            "description": "Service is healthy and ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "version": { "type": "string" },
+                    "institution": { "type": "string" },
+                    "timestamp": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "summary": "Authenticate student via credentials or SSO token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string" },
+                  "ssoToken": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authenticated successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "accessToken": { "type": "string" },
+                    "refreshToken": { "type": "string" },
+                    "expiresIn": { "type": "integer" },
+                    "student": { "$ref": "#/components/schemas/StudentProfile" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Invalid credentials or unauthorized" }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "summary": "Rotate access token using refresh token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["refreshToken"],
+                "properties": {
+                  "refreshToken": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "New access token granted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "accessToken": { "type": "string" },
+                    "refreshToken": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/student/profile": {
+      "get": {
+        "summary": "Get authenticated student profile",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Student profile record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "profile": { "$ref": "#/components/schemas/StudentProfile" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/institution/info": {
+      "get": {
+        "summary": "Get institution metadata and policy info",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Institution info",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "institution": { "$ref": "#/components/schemas/InstitutionInfo" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/courses": {
+      "get": {
+        "summary": "List all active enrolled courses for student",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Array of enrolled courses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "courses": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/EnrolledCourse" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/courses/{id}/sections": {
+      "get": {
+        "summary": "Get enrolled class sections for a course",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Class sections array",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "sections": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/ClassSection" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/grades": {
+      "get": {
+        "summary": "List officially published grades for student",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "courseId", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of published grades",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "grades": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/PublishedGrade" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assignments": {
+      "get": {
+        "summary": "List assignments for student courses",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "courseId", "in": "query", "schema": { "type": "string" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of official assignments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "assignments": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/OfficialAssignment" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assignments/{id}/submissions": {
+      "get": {
+        "summary": "Get submissions for a specific assignment",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array of submission records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "submissions": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/SubmissionRecord" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Submit student work for an assignment",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "textContent": { "type": "string" },
+                  "fileUrls": { "type": "array", "items": { "type": "string" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Submission accepted and receipt generated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "submission": { "$ref": "#/components/schemas/SubmissionRecord" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attendance": {
+      "get": {
+        "summary": "Get attendance history for student",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "courseId", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Attendance records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "records": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/AttendanceRecord" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/feedback": {
+      "get": {
+        "summary": "Get official educator academic feedback",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Array of feedback items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "feedback": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/AcademicFeedback" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/materials": {
+      "get": {
+        "summary": "Get published course learning materials",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "courseId", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of learning materials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "materials": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/LearningMaterial" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/calendar/events": {
+      "get": {
+        "summary": "Get school calendar events and deadlines",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "startAt", "in": "query", "schema": { "type": "integer" } },
+          { "name": "endAt", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of calendar events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "events": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/SchoolCalendarEvent" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/announcements": {
+      "get": {
+        "summary": "Get institution and course announcements",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "List of announcements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "announcements": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/SchoolAnnouncement" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sync/delta": {
+      "get": {
+        "summary": "Fetch incremental updates since last sync timestamp",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "since", "in": "query", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delta feed containing changed records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "syncTimestamp": { "type": "integer" },
+                    "hasMore": { "type": "boolean" },
+                    "changes": {
+                      "type": "object",
+                      "properties": {
+                        "courses": { "type": "array", "items": { "$ref": "#/components/schemas/EnrolledCourse" } },
+                        "grades": { "type": "array", "items": { "$ref": "#/components/schemas/PublishedGrade" } },
+                        "assignments": { "type": "array", "items": { "$ref": "#/components/schemas/OfficialAssignment" } },
+                        "announcements": { "type": "array", "items": { "$ref": "#/components/schemas/SchoolAnnouncement" } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

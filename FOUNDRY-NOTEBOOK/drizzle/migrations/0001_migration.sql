@@ -1,0 +1,1 @@
+alter table public.pages add column fav boolean not null default false;

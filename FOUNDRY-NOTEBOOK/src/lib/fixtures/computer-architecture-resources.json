@@ -1,0 +1,24 @@
+{
+  "resources": [
+    {
+      "id": "resource-ca-textbook", "schemaVersion": "1.0.0", "packageId": "edu-pkg-computer-architecture-01", "packageRevision": 1,
+      "title": "Instruction cycle article", "description": "Structured fixture article.", "resourceType": "reading", "format": "article", "owningApplication": "foundry-class",
+      "courseRefs": ["course-computer-architecture"], "moduleRefs": ["module-ca-foundations"], "lessonRefs": ["lesson-ca-01"], "learningObjectiveRefs": ["obj-ca-cycle"], "collectionRef": "collection-ca-core", "folderRef": "folder-ca-foundations", "tags": ["cpu", "instruction-cycle"], "citations": [{"label":"Fixture source","source":"Deterministic fixture"}], "provenance":{"source":"fixture","createdBy":"deterministic-fixture","createdAt":"2026-12-04T00:00:00.000Z"}, "revision": 1, "availability": "available", "access": "public", "validationStatus": "valid", "content": [{"heading":"Instruction cycle","paragraphs":["Fetch, decode, and execute are package-defined reading content."]}]
+    },
+    {
+      "id": "resource-ca-unsafe-html", "schemaVersion": "1.0.0", "packageId": "edu-pkg-computer-architecture-01", "packageRevision": 1,
+      "title": "Pipeline hazard note", "description": "Sanitized HTML fixture.", "resourceType": "reading", "format": "sanitized-html", "owningApplication": "foundry-class",
+      "courseRefs": ["course-computer-architecture"], "moduleRefs": ["module-ca-foundations"], "lessonRefs": ["lesson-ca-03"], "learningObjectiveRefs": ["obj-ca-hazards"], "tags": ["pipeline"], "citations": [], "provenance":{"source":"fixture","createdBy":"deterministic-fixture","createdAt":"2026-12-04T00:00:00.000Z"}, "revision": 1, "availability": "available", "access": "public", "validationStatus": "valid", "content": "<h2>Pipeline hazards</h2><script>window.bad=true</script><p onclick=\"alert(1)\">Safe note.</p>"
+    },
+    {
+      "id": "resource-ca-missing", "schemaVersion": "1.0.0", "packageId": "edu-pkg-computer-architecture-01", "packageRevision": 1,
+      "title": "Missing hardware appendix", "description": "Missing fixture.", "resourceType": "document", "format": "pdf", "owningApplication": "foundry-notebook",
+      "courseRefs": ["course-computer-architecture"], "moduleRefs": ["module-ca-foundations"], "lessonRefs": ["lesson-ca-02"], "learningObjectiveRefs": [], "tags": ["missing"], "citations": [], "provenance":{"source":"fixture","createdBy":"deterministic-fixture","createdAt":"2026-12-04T00:00:00.000Z"}, "revision": 1, "availability": "missing", "access": "public", "validationStatus": "valid"
+    },
+    {
+      "id": "resource-ca-unsupported", "schemaVersion": "1.0.0", "packageId": "edu-pkg-computer-architecture-01", "packageRevision": 1,
+      "title": "Hardware simulation package", "description": "Unsupported fixture.", "resourceType": "interactive", "format": "unsupported", "owningApplication": "foundry-class",
+      "courseRefs": ["course-computer-architecture"], "moduleRefs": ["module-ca-foundations"], "lessonRefs": ["lesson-ca-03"], "learningObjectiveRefs": [], "tags": ["unsupported"], "citations": [], "provenance":{"source":"fixture","createdBy":"deterministic-fixture","createdAt":"2026-12-04T00:00:00.000Z"}, "revision": 1, "availability": "available", "access": "public", "validationStatus": "valid"
+    }
+  ]
+}

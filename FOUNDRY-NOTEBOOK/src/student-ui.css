@@ -1,0 +1,307 @@
+/*
+ * Student UI Foundation (Phase 6) — shared design tokens and opt-in primitives.
+ *
+ * SINGLE SOURCE: E:\slate\FOUNDRY\src\styles\student-ui.css
+ * Copies (byte-identical, checked by FOUNDRY/scripts/check-student-ui-sync.mjs):
+ *   E:\slate\FOUNDRY-CLASS\src\student-ui.css
+ *   E:\slate\FOUNDRY-NOTEBOOK\src\student-ui.css
+ * Edit the FOUNDRY file, then run: node FOUNDRY/scripts/check-student-ui-sync.mjs --write
+ *
+ * Rules of this file:
+ *  - Tokens are namespaced --su-* so they never collide with Tailwind / shadcn variables.
+ *  - Primitives are opt-in classes (.su-*) except a small set of zero-specificity global
+ *    accessibility defaults (focus ring, scrollbar, reduced motion) wrapped in :where().
+ *  - The dark theme is the default (FOUNDRY identity). Apply .su-light on a root for light apps.
+ */
+
+:root {
+  /* ---- Background / surface layers (FOUNDRY identity, unchanged values) ---- */
+  --su-bg-canvas: #0b0d0f;
+  --su-bg-nav: #17191c;
+  --su-bg-panel: #222427;
+  --su-bg-surface: #292c30;
+  --su-bg-elevated: #30343a;
+  --su-bg-overlay: rgba(8, 11, 16, 0.72);
+
+  /* ---- Text hierarchy (AA on every bg layer above) ---- */
+  --su-text-primary: #e8eaed;
+  --su-text-secondary: #a9b0ba;
+  --su-text-muted: #9aa1ab;
+  --su-text-on-accent: #0b0d0f;
+  --su-text-link: #bce5f8;
+
+  /* ---- Accent and status ---- */
+  --su-accent: #bce5f8;
+  --su-accent-strong: #8fd0ee;
+  --su-accent-soft: rgba(188, 229, 248, 0.14);
+  --su-success: #39e58c;
+  --su-success-soft: rgba(57, 229, 140, 0.14);
+  --su-warning: #f2c14e;
+  --su-warning-soft: rgba(242, 193, 78, 0.14);
+  --su-error: #f87171;
+  --su-error-soft: rgba(248, 113, 113, 0.14);
+  --su-info: #7dd3fc;
+  --su-info-soft: rgba(125, 211, 252, 0.14);
+
+  /* ---- Borders, focus, shadows ---- */
+  --su-border: #35383c;
+  --su-border-strong: #4d5258;
+  --su-focus-ring: #bce5f8;
+  --su-focus-width: 2px;
+  --su-focus-offset: 2px;
+  --su-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --su-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --su-shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.55);
+
+  /* ---- Spacing (4px base) ---- */
+  --su-space-1: 4px;
+  --su-space-2: 8px;
+  --su-space-3: 12px;
+  --su-space-4: 16px;
+  --su-space-5: 24px;
+  --su-space-6: 32px;
+  --su-space-7: 48px;
+
+  /* ---- Radii ---- */
+  --su-radius-sm: 6px;
+  --su-radius-md: 8px;
+  --su-radius-lg: 12px;
+  --su-radius-xl: 16px;
+  --su-radius-pill: 999px;
+
+  /* ---- Typography ---- */
+  --su-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --su-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --su-text-xs: 11px;
+  --su-text-sm: 12px;
+  --su-text-base: 14px;
+  --su-text-md: 16px;
+  --su-text-lg: 20px;
+  --su-text-xl: 28px;
+  --su-leading-tight: 1.2;
+  --su-leading-base: 1.5;
+  --su-weight-regular: 400;
+  --su-weight-medium: 500;
+  --su-weight-semibold: 600;
+  --su-weight-bold: 700;
+
+  /* ---- Controls, icons, touch ---- */
+  --su-control-h: 32px;
+  --su-control-h-touch: 44px;
+  --su-icon-sm: 14px;
+  --su-icon-md: 16px;
+  --su-icon-lg: 20px;
+  --su-icon-xl: 24px;
+
+  /* ---- Motion ---- */
+  --su-motion-fast: 120ms;
+  --su-motion-base: 180ms;
+  --su-motion-slow: 280ms;
+  --su-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---- Layer order (documented; existing components keep their z-index until migrated) ---- */
+  --su-z-shell: 10;
+  --su-z-panel: 100;
+  --su-z-drawer: 160;
+  --su-z-modal: 200;
+  --su-z-toast: 300;
+  --su-z-tooltip: 400;
+}
+
+/* Light variant for apps whose identity is light (FOUNDRY Class). Same names, same roles. */
+.su-light {
+  --su-bg-canvas: #f5f5f5;
+  --su-bg-nav: #ffffff;
+  --su-bg-panel: #ffffff;
+  --su-bg-surface: #f3f1f2;
+  --su-bg-elevated: #ffffff;
+  --su-bg-overlay: rgba(20, 20, 24, 0.45);
+  --su-text-primary: #111214;
+  --su-text-secondary: #4a4e55;
+  --su-text-muted: #636872;
+  --su-text-on-accent: #ffffff;
+  --su-text-link: #0b5fa5;
+  --su-accent: #0b5fa5;
+  --su-accent-strong: #084b84;
+  --su-accent-soft: rgba(11, 95, 165, 0.1);
+  --su-success: #17724a;
+  --su-success-soft: rgba(23, 114, 74, 0.12);
+  --su-warning: #8a5300;
+  --su-warning-soft: rgba(138, 83, 0, 0.12);
+  --su-error: #b42318;
+  --su-error-soft: rgba(180, 35, 24, 0.1);
+  --su-info: #0b5fa5;
+  --su-info-soft: rgba(11, 95, 165, 0.1);
+  --su-border: #dedbdc;
+  --su-border-strong: #bdb9bb;
+  --su-focus-ring: #0b5fa5;
+  --su-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --su-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --su-shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.2);
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Global accessibility defaults. :where() keeps specificity at zero, so any component that
+ * already styles its own focus state keeps it; everything else gets a visible ring.
+ * ---------------------------------------------------------------------------------------- */
+:where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [role="button"], [role="tab"], [role="menuitem"]):focus-visible {
+  outline: var(--su-focus-width) solid var(--su-focus-ring);
+  outline-offset: var(--su-focus-offset);
+}
+
+:where(html) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--su-border-strong) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.su-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Opt-in primitives
+ * ---------------------------------------------------------------------------------------- */
+
+/* Buttons: one primary per area, secondary for the rest, danger only for destructive actions. */
+.su-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--su-space-2);
+  min-height: var(--su-control-h);
+  padding: 0 var(--su-space-4);
+  border-radius: var(--su-radius-md);
+  border: 1px solid var(--su-border);
+  background: var(--su-bg-surface);
+  color: var(--su-text-primary);
+  font: var(--su-weight-semibold) var(--su-text-base) / 1 var(--su-font-sans);
+  cursor: pointer;
+  transition: background-color var(--su-motion-fast) var(--su-ease), border-color var(--su-motion-fast) var(--su-ease);
+}
+.su-btn:hover:not(:disabled) { background: var(--su-bg-elevated); border-color: var(--su-border-strong); }
+.su-btn:disabled, .su-btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+.su-btn--primary { background: var(--su-accent); border-color: var(--su-accent); color: var(--su-text-on-accent); }
+.su-btn--primary:hover:not(:disabled) { background: var(--su-accent-strong); border-color: var(--su-accent-strong); }
+.su-btn--danger { background: transparent; border-color: var(--su-error); color: var(--su-error); }
+.su-btn--danger:hover:not(:disabled) { background: var(--su-error-soft); }
+.su-btn--ghost { background: transparent; border-color: transparent; color: var(--su-text-secondary); }
+.su-btn--ghost:hover:not(:disabled) { background: var(--su-accent-soft); color: var(--su-text-primary); border-color: transparent; }
+.su-btn--block { width: 100%; }
+.su-btn--touch { min-height: var(--su-control-h-touch); }
+
+.su-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--su-control-h);
+  height: var(--su-control-h);
+  flex-shrink: 0;
+  border-radius: var(--su-radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--su-text-secondary);
+  cursor: pointer;
+}
+.su-icon-btn:hover { background: var(--su-accent-soft); color: var(--su-text-primary); }
+
+/* Fields */
+.su-field {
+  width: 100%;
+  min-height: var(--su-control-h-touch);
+  padding: 0 var(--su-space-3);
+  border-radius: var(--su-radius-md);
+  border: 1px solid var(--su-border-strong);
+  background: var(--su-bg-canvas);
+  color: var(--su-text-primary);
+  font: var(--su-weight-regular) var(--su-text-base) / var(--su-leading-base) var(--su-font-sans);
+}
+.su-field::placeholder { color: var(--su-text-muted); }
+.su-field:hover { border-color: var(--su-text-muted); }
+.su-field[aria-invalid="true"] { border-color: var(--su-error); }
+.su-label { display: block; margin-bottom: var(--su-space-1); color: var(--su-text-secondary); font-size: var(--su-text-sm); font-weight: var(--su-weight-semibold); }
+
+/* Cards / panels */
+.su-card {
+  background: var(--su-bg-panel);
+  border: 1px solid var(--su-border);
+  border-radius: var(--su-radius-lg);
+  box-shadow: var(--su-shadow-sm);
+}
+.su-card--elevated { background: var(--su-bg-surface); box-shadow: var(--su-shadow-md); }
+.su-panel-header { display: flex; align-items: center; gap: var(--su-space-2); min-height: 40px; padding: 0 var(--su-space-3); border-bottom: 1px solid var(--su-border); }
+.su-panel-title { margin: 0; font-size: var(--su-text-base); font-weight: var(--su-weight-semibold); color: var(--su-text-primary); }
+.su-meta { color: var(--su-text-muted); font-size: var(--su-text-sm); }
+
+/* Badges / status — always icon or text, never color alone */
+.su-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--su-radius-pill);
+  background: var(--su-accent-soft);
+  color: var(--su-text-primary);
+  font-size: var(--su-text-xs);
+  font-weight: var(--su-weight-semibold);
+  line-height: 1.4;
+}
+.su-badge--success { background: var(--su-success-soft); color: var(--su-success); }
+.su-badge--warning { background: var(--su-warning-soft); color: var(--su-warning); }
+.su-badge--error { background: var(--su-error-soft); color: var(--su-error); }
+.su-badge--info { background: var(--su-info-soft); color: var(--su-info); }
+
+/* System states: loading, empty, offline, unavailable, unauthorized, expired, stale, syncing, success, warning, error */
+.su-state {
+  --su-state-color: var(--su-info);
+  --su-state-bg: var(--su-info-soft);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--su-space-3);
+  padding: var(--su-space-3) var(--su-space-4);
+  border: 1px solid var(--su-state-color);
+  border-left-width: 4px;
+  border-radius: var(--su-radius-md);
+  background: var(--su-state-bg);
+  color: var(--su-text-primary);
+  font-size: var(--su-text-base);
+  line-height: var(--su-leading-base);
+}
+.su-state__icon { flex: 0 0 auto; width: var(--su-icon-lg); height: var(--su-icon-lg); color: var(--su-state-color); margin-top: 1px; }
+.su-state__body { min-width: 0; flex: 1; }
+.su-state__title { margin: 0; font-weight: var(--su-weight-semibold); }
+.su-state__text { margin: 2px 0 0; color: var(--su-text-secondary); font-size: var(--su-text-sm); overflow-wrap: anywhere; }
+.su-state__action { flex: 0 0 auto; align-self: center; }
+.su-state--success { --su-state-color: var(--su-success); --su-state-bg: var(--su-success-soft); }
+.su-state--warning, .su-state--stale, .su-state--expired, .su-state--offline { --su-state-color: var(--su-warning); --su-state-bg: var(--su-warning-soft); }
+.su-state--error, .su-state--unauthorized, .su-state--unavailable { --su-state-color: var(--su-error); --su-state-bg: var(--su-error-soft); }
+.su-state--loading, .su-state--syncing { --su-state-color: var(--su-info); --su-state-bg: var(--su-info-soft); }
+.su-state--empty { --su-state-color: var(--su-border-strong); --su-state-bg: transparent; border-style: dashed; border-left-width: 1px; justify-content: center; text-align: center; padding: var(--su-space-6) var(--su-space-4); }
+.su-state--empty .su-state__body { flex: 0 1 auto; }
+.su-state--empty .su-state__icon { color: var(--su-text-muted); }
+.su-spin { animation: su-spin 900ms linear infinite; }
+@keyframes su-spin { to { transform: rotate(360deg); } }
+
+/* Responsive guard: clickable controls reach 44px on coarse pointers (tablets/touch). */
+@media (pointer: coarse) {
+  .su-btn, .su-icon-btn { min-height: var(--su-control-h-touch); }
+  .su-icon-btn { min-width: var(--su-control-h-touch); }
+}

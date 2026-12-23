@@ -1,0 +1,72 @@
+{
+  "manifestVersion": "1.0.0",
+  "generatedAt": "2026-11-28T00:00:00.000Z",
+  "roles": [
+    {
+      "id": "role_admin",
+      "name": "institution_admin",
+      "description": "Institution Administrator with full governance within tenant boundary",
+      "permissions": [
+        "institution:manage",
+        "institution:read",
+        "users:manage",
+        "users:read",
+        "academic:grades:manage",
+        "academic:grades:read",
+        "academic:assignments:manage",
+        "academic:assignments:read",
+        "academic:attendance:manage",
+        "academic:attendance:read",
+        "academic:courses:manage",
+        "academic:courses:read",
+        "audit:read"
+      ]
+    },
+    {
+      "id": "role_educator",
+      "name": "educator",
+      "description": "Faculty educator scoped to assigned class sections for grading, attendance, and coursework mutations",
+      "permissions": [
+        "institution:read",
+        "users:read",
+        "academic:grades:manage",
+        "academic:grades:read",
+        "academic:assignments:manage",
+        "academic:assignments:read",
+        "academic:attendance:manage",
+        "academic:attendance:read",
+        "academic:courses:manage",
+        "academic:courses:read"
+      ]
+    },
+    {
+      "id": "role_student",
+      "name": "student",
+      "description": "Enrolled student scoped strictly to own records, enrolled sections, and published academic outputs",
+      "permissions": [
+        "institution:read",
+        "academic:grades:read",
+        "academic:assignments:read",
+        "academic:assignments:submit",
+        "academic:attendance:read",
+        "academic:courses:read"
+      ]
+    },
+    {
+      "id": "role_auditor",
+      "name": "system_auditor",
+      "description": "Read-only compliance auditor for audit logs, diagnostics, and institutional reports",
+      "permissions": [
+        "institution:read",
+        "audit:read"
+      ]
+    }
+  ],
+  "enforcementLayers": [
+    "JWT signature + key-rotation window + live database session revocation check",
+    "Live user status, organization status, and live role lookup from user_roles",
+    "Tenant boundary filtering (organization_id = req.user.organizationId)",
+    "Classroom educator assignment check (sectionService.isEducatorAssigned)",
+    "Student self-ownership + enrollment + publication status filters"
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "name": "foundry-education-server",
+  "version": "1.0.0-rc.1",
+  "description": "Foundry Education Server — Authoritative Academic Platform for the Foundry School Ecosystem",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/server.ts",
+    "build": "tsc",
+    "build:sdk": "tsc -p sdk/tsconfig.json",
+    "start": "node dist/src/server.js",
+    "test": "tsx tests/stage_a_integration.test.ts",
+    "test:stage-b": "tsx tests/stage_b_integration.test.ts",
+    "test:stage-c": "tsx tests/stage_c_integration.test.ts",
+    "test:stage-d": "tsx tests/stage_d_integration.test.ts",
+    "test:stage-e": "tsx tests/stage_e_integration.test.ts",
+    "test:stage-f": "tsx tests/stage_f_integration.test.ts",
+    "test:all": "tsx tests/stage_a_integration.test.ts && tsx tests/stage_b_integration.test.ts && tsx tests/stage_c_integration.test.ts && tsx tests/stage_d_integration.test.ts && tsx tests/stage_e_integration.test.ts && tsx tests/stage_f_integration.test.ts",
+    "db:migrate": "tsx src/database/migrations/migrator.ts",
+    "db:seed": "tsx src/database/seed/demo_seed.ts",
+    "db:reset": "tsx src/database/seed/reset_demo.ts",
+    "db:backup": "tsx src/scripts/db_backup.ts",
+    "db:restore": "tsx src/scripts/db_restore.ts",
+    "benchmark": "tsx scripts/benchmark.ts"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "tsx": "^4.21.0",
+    "typescript": "~5.8.2"
+  }
+}

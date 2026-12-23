@@ -1,0 +1,42 @@
+/*
+ * Phase 8A: touch targets (WCAG 2.5.8 minimum 24 x 24 CSS px).
+ * Applies only to coarse pointers (touch screens), so the desktop layout is unchanged.
+ * Visual design is not altered: only the hit size of undersized controls is raised.
+ */
+@media (pointer: coarse) {
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="switch"],
+  summary,
+  input[type="checkbox"],
+  input[type="radio"] {
+    min-width: 24px;
+    min-height: 24px;
+  }
+
+  input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    min-height: 24px;
+  }
+
+  /* Primary touch controls (submit buttons and primary-filled buttons): 44 px preferred size. */
+  button[type="submit"],
+  button[class*="bg-primary"],
+  .phase8a-primary {
+    min-height: 44px;
+  }
+}
+
+/*
+ * Phase 8A: the floating HTML-upload control sits under the two-row top bar on narrow screens, so the SHARE
+ * control covered it. Below 768 px it is moved below the top bar. Desktop placement is unchanged.
+ */
+@media (max-width: 767px) {
+  .phase8a-hud {
+    top: 6.25rem;
+  }
+}

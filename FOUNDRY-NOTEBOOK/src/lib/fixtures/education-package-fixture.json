@@ -1,0 +1,237 @@
+{
+  "packageId": "edu-pkg-eco-01",
+  "schemaVersion": "1.0.0",
+  "title": "Ecology Fundamentals",
+  "description": "Deterministic fixture package for the ecology unit. Not authoritative course material.",
+  "courseRef": "seed-bio-101",
+  "lessonRef": "lesson-eco-01",
+  "revision": 1,
+  "components": [
+    {
+      "id": "comp-eco-q01",
+      "schemaVersion": "1.0.0",
+      "type": "question",
+      "title": "Energy source in ecosystems",
+      "description": "Multiple-choice question on producers and energy conversion.",
+      "configuration": {},
+      "content": {
+        "id": "fix-eco-01",
+        "type": "multiple-choice",
+        "prompt": "In an ecosystem, which group converts light energy into chemical energy?",
+        "answers": ["Producers"],
+        "hints": ["Think about the organisms that begin most food chains."],
+        "explanation": "Producers such as plants and algae capture light energy through photosynthesis.",
+        "branches": { "correct": "fix-eco-02" },
+        "revision": 1
+      },
+      "courseRef": "seed-bio-101",
+      "lessonRef": "lesson-eco-01",
+      "objectiveRefs": ["obj-eco-producers"],
+      "engineRequirements": { "questionEngine": true },
+      "provenance": {
+        "createdBy": "foundry",
+        "createdAt": "2026-12-04T00:00:00.000Z",
+        "source": "fixture"
+      },
+      "revision": 1,
+      "availability": "available",
+      "validationStatus": "valid"
+    },
+    {
+      "id": "comp-eco-q05",
+      "schemaVersion": "1.0.0",
+      "type": "question",
+      "title": "Primary producers (multiple-selection)",
+      "description": "Multiple-selection question identifying producers from a mixed list.",
+      "configuration": {},
+      "content": {
+        "id": "fix-eco-05",
+        "type": "multiple-selection",
+        "prompt": "Which of the following organisms are primary producers?",
+        "answers": ["Algae", "Grasses"],
+        "hints": ["Primary producers make their own food using sunlight."],
+        "explanation": "Algae and grasses perform photosynthesis; wolves and vultures do not.",
+        "revision": 1
+      },
+      "courseRef": "seed-bio-101",
+      "lessonRef": "lesson-eco-01",
+      "objectiveRefs": ["obj-eco-producers"],
+      "engineRequirements": { "questionEngine": true },
+      "provenance": {
+        "createdBy": "foundry",
+        "createdAt": "2026-12-04T00:00:00.000Z",
+        "source": "fixture"
+      },
+      "revision": 1,
+      "availability": "available",
+      "validationStatus": "valid"
+    },
+    {
+      "id": "comp-eco-q10",
+      "schemaVersion": "1.0.0",
+      "type": "question",
+      "title": "Food chain ordering",
+      "description": "Ordering question — arrange organisms from base to apex.",
+      "configuration": {},
+      "content": {
+        "id": "fix-eco-10",
+        "type": "ordering",
+        "prompt": "Arrange these organisms in order from the base of the food chain to the apex predator.",
+        "answers": ["Sun", "Grass", "Grasshopper", "Frog", "Eagle"],
+        "hints": ["Start with the energy source."],
+        "explanation": "Energy flows from Sun → Grass → Grasshopper → Frog → Eagle.",
+        "revision": 1
+      },
+      "courseRef": "seed-bio-101",
+      "lessonRef": "lesson-eco-01",
+      "objectiveRefs": ["obj-eco-food-chains"],
+      "engineRequirements": { "questionEngine": true },
+      "provenance": {
+        "createdBy": "foundry",
+        "createdAt": "2026-12-04T00:00:00.000Z",
+        "source": "fixture"
+      },
+      "revision": 1,
+      "availability": "available",
+      "validationStatus": "valid"
+    },
+    {
+      "id": "comp-eco-quiz-01",
+      "schemaVersion": "1.0.0",
+      "type": "quiz",
+      "title": "Ecology Quiz",
+      "description": "5-question quiz covering trophic levels, energy transfer, and biodiversity.",
+      "configuration": { "completion": "all-questions" },
+      "content": {
+        "id": "act-eco-quiz-01",
+        "type": "quiz",
+        "title": "Ecology Quiz",
+        "instructions": "Answer all five questions about ecosystem ecology.",
+        "questions": [
+          {
+            "id": "fix-eco-01",
+            "type": "multiple-choice",
+            "prompt": "In an ecosystem, which group converts light energy into chemical energy?",
+            "answers": ["Producers"],
+            "revision": 1
+          },
+          {
+            "id": "fix-eco-02",
+            "type": "multiple-choice",
+            "prompt": "What happens to energy as it moves up each trophic level?",
+            "answers": ["It decreases"],
+            "revision": 1
+          },
+          {
+            "id": "fix-eco-04",
+            "type": "multiple-choice",
+            "prompt": "Which of the following best describes biodiversity?",
+            "answers": ["The variety of species in an ecosystem"],
+            "revision": 1
+          },
+          {
+            "id": "fix-eco-06",
+            "type": "true-false",
+            "prompt": "All decomposers are also primary consumers.",
+            "answers": ["False"],
+            "revision": 1
+          },
+          {
+            "id": "fix-eco-07",
+            "type": "numerical",
+            "prompt": "Approximately what percentage of energy transfers from one trophic level to the next?",
+            "answers": ["10"],
+            "tolerance": 2,
+            "revision": 1
+          }
+        ],
+        "completion": "all-questions",
+        "revision": 1,
+        "courseId": "seed-bio-101"
+      },
+      "courseRef": "seed-bio-101",
+      "lessonRef": "lesson-eco-01",
+      "objectiveRefs": ["obj-eco-producers", "obj-eco-food-chains"],
+      "engineRequirements": { "questionEngine": true, "activityEngine": true },
+      "provenance": {
+        "createdBy": "foundry",
+        "createdAt": "2026-12-04T00:00:00.000Z",
+        "source": "fixture"
+      },
+      "revision": 1,
+      "availability": "available",
+      "validationStatus": "valid"
+    },
+    {
+      "id": "comp-eco-flashcards-01",
+      "schemaVersion": "1.0.0",
+      "type": "flashcards",
+      "title": "Ecosystem Roles Flashcards",
+      "description": "Flashcard set reviewing key ecological roles and terms.",
+      "configuration": {},
+      "content": {
+        "id": "act-eco-flash-01",
+        "type": "flashcards",
+        "title": "Ecosystem Roles Flashcards",
+        "instructions": "Flip each card to reveal the answer.",
+        "questions": [
+          {
+            "id": "flash-eco-01",
+            "type": "true-false",
+            "prompt": "What is a producer?",
+            "answers": ["An organism that converts light energy into chemical energy via photosynthesis."],
+            "revision": 1
+          },
+          {
+            "id": "flash-eco-02",
+            "type": "true-false",
+            "prompt": "What is a decomposer?",
+            "answers": ["An organism that breaks down dead organic material and returns nutrients to the ecosystem."],
+            "revision": 1
+          },
+          {
+            "id": "flash-eco-03",
+            "type": "true-false",
+            "prompt": "What is the 10% rule?",
+            "answers": ["Only about 10% of energy from one trophic level transfers to the next; the rest is lost as heat."],
+            "revision": 1
+          }
+        ],
+        "completion": "manual",
+        "revision": 1,
+        "courseId": "seed-bio-101"
+      },
+      "courseRef": "seed-bio-101",
+      "lessonRef": "lesson-eco-01",
+      "objectiveRefs": ["obj-eco-producers"],
+      "engineRequirements": { "activityEngine": true },
+      "provenance": {
+        "createdBy": "foundry",
+        "createdAt": "2026-12-04T00:00:00.000Z",
+        "source": "fixture"
+      },
+      "revision": 1,
+      "availability": "available",
+      "validationStatus": "valid"
+    },
+    {
+      "id": "comp-eco-timeline-01",
+      "schemaVersion": "1.0.0",
+      "type": "timeline",
+      "title": "History of Ecology (unavailable)",
+      "description": "Timeline activity — not yet supported in the current release.",
+      "configuration": {},
+      "content": null,
+      "courseRef": "seed-bio-101",
+      "engineRequirements": { "activityEngine": true },
+      "provenance": {
+        "createdBy": "foundry",
+        "createdAt": "2026-12-04T00:00:00.000Z",
+        "source": "fixture"
+      },
+      "revision": 1,
+      "availability": "unavailable",
+      "validationStatus": "unchecked"
+    }
+  ]
+}

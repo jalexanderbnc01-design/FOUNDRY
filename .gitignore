@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.build-tmp/
+.tmp-build/
+test-results/
+output/
+data/
+*.log
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.local

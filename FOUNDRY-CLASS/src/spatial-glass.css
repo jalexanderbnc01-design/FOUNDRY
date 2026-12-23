@@ -1,0 +1,406 @@
+/*
+ * Spatial Glass component system (Phase 6A) — reusable translucent surfaces for floating UI.
+ *
+ * This is FOUNDRY's own visual language. It is NOT a reproduction of any vendor's headset UI and
+ * carries no vendor branding. Eye tracking is not used anywhere: the "gaze-like" presentation is
+ * a keyboard/pointer focus state only (see .sg-focus-ring[data-sg-gaze]).
+ *
+ * SINGLE SOURCE: E:\slate\FOUNDRY\src\styles\spatial-glass.css
+ * Copies (byte-identical, checked by FOUNDRY/scripts/check-student-ui-sync.mjs):
+ *   E:\slate\FOUNDRY-CLASS\src\spatial-glass.css
+ *   E:\slate\FOUNDRY-NOTEBOOK\src\spatial-glass.css
+ * Requires student-ui.css (Phase 6 tokens --su-*). Only --su-* tokens are referenced here.
+ *
+ * DEPTH MODEL (documented; every layer defines the same seven properties):
+ *   layer     elevation (shadow)     blur            tint (translucent / opaque fallback)  z-index        interaction
+ *   base      none                   none            none (page background)                 0             -
+ *   content   none                   none            solid --su-bg-panel                    --sg-z-content 10  reads, scrolls, edits
+ *   raised    --su-shadow-sm         --sg-blur-raised  --su-bg-surface ~92%                 --sg-z-raised  cards, headers
+ *   floating  --su-shadow-md         --sg-blur-floating --su-bg-nav ~88%                    --sg-z-floating toolbars, docks, status
+ *   popover   --su-shadow-md         --sg-blur-popover --su-bg-elevated ~94%                --sg-z-popover  menus, transient panels
+ *   modal     --su-shadow-lg         --sg-blur-modal   --su-bg-nav ~95% (scrim: no blur)    --sg-z-modal   dialogs
+ *   critical  --su-shadow-md         none (solid)      --su-bg-nav + error edge             --sg-z-critical alerts that must not be missed
+ *
+ * BLUR RULES: at most one blurred layer per point on screen is the target; never stack a full-screen
+ * blur (scrims use colour only). Content pages and reading surfaces are never glass.
+ * NO-BACKDROP FALLBACK: translucent tints are only defined inside @supports (backdrop-filter) and
+ * color-mix(); otherwise every layer uses an opaque token colour.
+ */
+
+/* ------------------------------------------------------------------------------------------
+ * Tokens
+ * ---------------------------------------------------------------------------------------- */
+:root {
+  /* Opaque defaults (used when translucency or backdrop-filter is unavailable). */
+  --sg-solid-content: var(--su-bg-panel);
+  --sg-solid-raised: var(--su-bg-surface);
+  --sg-solid-floating: var(--su-bg-nav);
+  --sg-solid-popover: var(--su-bg-elevated);
+  --sg-solid-modal: var(--su-bg-nav);
+  --sg-solid-critical: var(--su-bg-nav);
+
+  --sg-tint-raised: var(--sg-solid-raised);
+  --sg-tint-floating: var(--sg-solid-floating);
+  --sg-tint-popover: var(--sg-solid-popover);
+  --sg-tint-modal: var(--sg-solid-modal);
+  --sg-tint-critical: var(--sg-solid-critical);
+
+  /* Blur radii. Narrow screens reduce these (see @media max-width 768px). */
+  --sg-blur-raised: 8px;
+  --sg-blur-floating: 12px;
+  --sg-blur-popover: 14px;
+  --sg-blur-modal: 20px;
+
+  /* Edge lighting and soft internal highlight. */
+  --sg-edge: var(--su-border);
+  --sg-edge-strong: var(--su-border-strong);
+  --sg-highlight: transparent;
+
+  /* Z-index per layer (documented in the depth model above). */
+  --sg-z-content: 10;
+  --sg-z-raised: 20;
+  --sg-z-floating: 40;
+  --sg-z-popover: 150;
+  --sg-z-modal: 200;
+  --sg-z-critical: 260;
+
+  /* Radii: one consistent corner family for glass. */
+  --sg-radius: var(--su-radius-lg);
+  --sg-radius-control: var(--su-radius-md);
+}
+
+/* Translucent tints only where backdrop-filter and color-mix() both exist. */
+@supports (backdrop-filter: blur(1px)) and (background: color-mix(in srgb, red 50%, transparent)) {
+  :root {
+    --sg-tint-raised: color-mix(in srgb, var(--su-bg-surface) var(--sg-alpha-raised, 92%), transparent);
+    --sg-tint-floating: color-mix(in srgb, var(--su-bg-nav) var(--sg-alpha-floating, 88%), transparent);
+    --sg-tint-popover: color-mix(in srgb, var(--su-bg-elevated) var(--sg-alpha-popover, 94%), transparent);
+    --sg-tint-modal: color-mix(in srgb, var(--su-bg-nav) var(--sg-alpha-modal, 95%), transparent);
+    --sg-tint-critical: var(--sg-solid-critical);
+    --sg-highlight: color-mix(in srgb, var(--su-text-primary) 8%, transparent);
+  }
+}
+
+/* Narrow screens: more opaque (less transparency noise over small content), less blur. */
+@media (max-width: 768px) {
+  :root {
+    --sg-alpha-raised: 96%;
+    --sg-alpha-floating: 94%;
+    --sg-alpha-popover: 97%;
+    --sg-alpha-modal: 98%;
+    --sg-blur-raised: 4px;
+    --sg-blur-floating: 6px;
+    --sg-blur-popover: 8px;
+    --sg-blur-modal: 10px;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Base surface and the six elevated layers
+ * ---------------------------------------------------------------------------------------- */
+.sg-surface {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--sg-edge);
+  border-radius: var(--sg-radius);
+  color: var(--su-text-primary);
+  background: var(--sg-layer-bg, transparent);
+  backdrop-filter: var(--sg-layer-filter, none);
+  -webkit-backdrop-filter: var(--sg-layer-filter, none);
+  box-shadow: inset 0 1px 0 var(--sg-highlight), var(--sg-layer-shadow, none);
+  z-index: var(--sg-layer-z, auto);
+  transition: box-shadow var(--su-motion-base) var(--su-ease), border-color var(--su-motion-base) var(--su-ease);
+}
+.sg-surface::before {
+  /* Soft inner highlight along the top edge. Static: no animation, no pointer tracking. */
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--sg-highlight), transparent 40%);
+  opacity: 0.6;
+}
+
+.sg-layer-content {
+  --sg-layer-bg: var(--sg-solid-content);
+  --sg-layer-solid: var(--sg-solid-content);
+  --sg-layer-filter: none;
+  --sg-layer-shadow: none;
+  --sg-layer-z: var(--sg-z-content);
+}
+.sg-layer-raised {
+  --sg-layer-bg: var(--sg-tint-raised);
+  --sg-layer-solid: var(--sg-solid-raised);
+  --sg-layer-filter: blur(var(--sg-blur-raised));
+  --sg-layer-shadow: var(--su-shadow-sm);
+  --sg-layer-z: var(--sg-z-raised);
+}
+.sg-layer-floating {
+  --sg-layer-bg: var(--sg-tint-floating);
+  --sg-layer-solid: var(--sg-solid-floating);
+  --sg-layer-filter: blur(var(--sg-blur-floating));
+  --sg-layer-shadow: var(--su-shadow-md);
+  --sg-layer-z: var(--sg-z-floating);
+}
+.sg-layer-popover {
+  --sg-layer-bg: var(--sg-tint-popover);
+  --sg-layer-solid: var(--sg-solid-popover);
+  --sg-layer-filter: blur(var(--sg-blur-popover));
+  --sg-layer-shadow: var(--su-shadow-md);
+  --sg-layer-z: var(--sg-z-popover);
+  border-color: var(--sg-edge-strong);
+}
+.sg-layer-modal {
+  --sg-layer-bg: var(--sg-tint-modal);
+  --sg-layer-solid: var(--sg-solid-modal);
+  --sg-layer-filter: blur(var(--sg-blur-modal));
+  --sg-layer-shadow: var(--su-shadow-lg);
+  --sg-layer-z: var(--sg-z-modal);
+  border-color: var(--sg-edge-strong);
+}
+.sg-layer-critical {
+  --sg-layer-bg: var(--sg-tint-critical);
+  --sg-layer-solid: var(--sg-solid-critical);
+  --sg-layer-filter: none;
+  --sg-layer-shadow: var(--su-shadow-md);
+  --sg-layer-z: var(--sg-z-critical);
+  border-color: var(--su-error);
+  border-width: 1px;
+}
+
+/* Scrim behind modals. Colour only: a full-screen blur is deliberately not used. */
+.sg-scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--su-bg-overlay);
+  z-index: var(--sg-z-modal);
+}
+
+/* Depth wrapper: documents the layer and provides its stacking order without restyling children. */
+.sg-depth-base { z-index: 0; }
+.sg-depth-content { z-index: var(--sg-z-content); }
+.sg-depth-raised { z-index: var(--sg-z-raised); }
+.sg-depth-floating { z-index: var(--sg-z-floating); }
+.sg-depth-popover { z-index: var(--sg-z-popover); }
+.sg-depth-modal { z-index: var(--sg-z-modal); }
+.sg-depth-critical { z-index: var(--sg-z-critical); }
+.sg-depth-base, .sg-depth-content, .sg-depth-raised, .sg-depth-floating,
+.sg-depth-popover, .sg-depth-modal, .sg-depth-critical { position: relative; }
+
+/* ------------------------------------------------------------------------------------------
+ * Components
+ * ---------------------------------------------------------------------------------------- */
+
+/* Edge utilities for bars that sit against a window edge (headers, docks) */
+.sg-edge-bottom { border-width: 0 0 1px 0; border-radius: 0; }
+.sg-edge-top { border-width: 1px 0 0 0; border-radius: 0; }
+
+/* SpatialCard */
+.sg-card { padding: var(--su-space-4); border-radius: var(--sg-radius); }
+
+/* SpatialToolbar and SpatialDock */
+.sg-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--su-space-2);
+  padding: var(--su-space-2);
+}
+.sg-dock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--su-space-2);
+  padding: var(--su-space-2) var(--su-space-3);
+  border-radius: var(--sg-radius);
+}
+
+/* SpatialPopover */
+.sg-popover { padding: var(--su-space-2); min-width: 180px; max-width: min(360px, calc(100vw - 24px)); }
+
+/* SpatialModal */
+.sg-modal {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: var(--su-space-5);
+  border-radius: var(--su-radius-xl);
+}
+
+/* SpatialStatusPill: icon + text + tone. Colour is never the only signal. */
+.sg-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--su-space-1);
+  min-height: 24px;
+  padding: 2px var(--su-space-3);
+  border-radius: var(--su-radius-pill);
+  border: 1px solid var(--sg-edge);
+  background: var(--su-bg-surface);
+  color: var(--su-text-secondary);
+  font: var(--su-weight-semibold) var(--su-text-xs) / 1.2 var(--su-font-sans);
+  white-space: nowrap;
+}
+.sg-status--success { color: var(--su-success); border-color: var(--su-success); background: var(--su-success-soft); }
+.sg-status--warning { color: var(--su-warning); border-color: var(--su-warning); background: var(--su-warning-soft); }
+.sg-status--error { color: var(--su-error); border-color: var(--su-error); background: var(--su-error-soft); }
+.sg-status--info { color: var(--su-info); border-color: var(--su-info); background: var(--su-info-soft); }
+
+/* SpatialIconButton */
+.sg-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--su-control-h);
+  height: var(--su-control-h);
+  flex-shrink: 0;
+  padding: 0;
+  border-radius: var(--sg-radius-control);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--su-text-secondary);
+  cursor: pointer;
+  transition: background-color var(--su-motion-fast) var(--su-ease), color var(--su-motion-fast) var(--su-ease);
+}
+.sg-icon-button:hover:not(:disabled) { background: var(--su-accent-soft); color: var(--su-text-primary); }
+.sg-icon-button[aria-pressed="true"] { background: var(--su-accent-soft); color: var(--su-text-primary); border-color: var(--su-accent); }
+.sg-icon-button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* SpatialSegmentedControl */
+.sg-segmented {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--su-radius-pill);
+  border: 1px solid var(--sg-edge);
+  background: var(--su-bg-surface);
+}
+.sg-segmented__option {
+  min-height: 28px;
+  padding: 0 var(--su-space-3);
+  border: 0;
+  border-radius: var(--su-radius-pill);
+  background: transparent;
+  color: var(--su-text-secondary);
+  font: var(--su-weight-medium) var(--su-text-sm) / 1 var(--su-font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sg-segmented__option[aria-checked="true"] {
+  background: var(--su-bg-elevated);
+  color: var(--su-text-primary);
+  box-shadow: var(--su-shadow-sm);
+}
+
+/* SpatialWindowHeader */
+.sg-window-header {
+  display: flex;
+  align-items: center;
+  gap: var(--su-space-2);
+  min-height: 40px;
+  padding: var(--su-space-2) var(--su-space-3);
+  border-bottom: 1px solid var(--sg-edge);
+}
+.sg-window-header__drag { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--su-space-2); }
+.sg-window-header__drag[data-sg-draggable="true"] { cursor: grab; }
+.sg-window-header__title { font: var(--su-weight-semibold) var(--su-text-base) / var(--su-leading-tight) var(--su-font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg-window-header__meta { font: var(--su-weight-regular) var(--su-text-xs) / 1.2 var(--su-font-sans); color: var(--su-text-muted); }
+.sg-window-header__actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.sg-window[data-active="false"] .sg-window-header__title { color: var(--su-text-secondary); }
+.sg-window[data-active="true"] { border-color: var(--sg-edge-strong); }
+
+/* Focus elevation for windows: raising a window on focus-within, never by pointer proximity. */
+.sg-window:focus-within {
+  border-color: var(--su-focus-ring);
+  box-shadow: inset 0 1px 0 var(--sg-highlight), var(--su-shadow-lg);
+}
+
+/* SpatialFocusRing: visible ring for keyboard focus inside the wrapper. */
+.sg-focus-ring { border-radius: var(--sg-radius-control); }
+.sg-focus-ring:has(:focus-visible) {
+  outline: var(--su-focus-width) solid var(--su-focus-ring);
+  outline-offset: var(--su-focus-offset);
+}
+/* Optional gaze-like presentation: a lift on keyboard focus only. Not eye tracking. */
+.sg-focus-ring[data-sg-gaze="focus"]:has(:focus-visible) { transform: translateY(-1px); }
+
+/* ------------------------------------------------------------------------------------------
+ * Narrow screens: stable docks, no floating offsets, touch-sized controls
+ * ---------------------------------------------------------------------------------------- */
+@media (max-width: 768px) {
+  .sg-float-offset { transform: none !important; margin: 0 !important; }
+  .sg-dock { border-radius: var(--sg-radius) var(--sg-radius) 0 0; }
+  .sg-modal { width: calc(100vw - 16px); max-height: calc(100vh - 16px); padding: var(--su-space-4); }
+  .sg-icon-button { width: var(--su-control-h-touch); height: var(--su-control-h-touch); }
+  .sg-segmented__option { min-height: var(--su-control-h-touch); }
+}
+@media (pointer: coarse) {
+  .sg-icon-button { width: var(--su-control-h-touch); height: var(--su-control-h-touch); }
+  .sg-segmented__option { min-height: var(--su-control-h-touch); }
+}
+
+/* Bottom control dock (StatusBar) on narrow screens: a stable docked row instead of overlapping
+ * absolute groups. Only the three existing groups are reflowed; no control is hidden. */
+@media (max-width: 768px) {
+  #canvas-bottom-dock { flex-wrap: wrap; inset-inline: 8px !important; bottom: 8px !important; row-gap: 8px; column-gap: 8px; justify-content: space-between; }
+  #canvas-bottom-dock .sg-dock-center { position: static !important; transform: none !important; translate: none !important; order: 3; flex-basis: 100%; align-items: center; }
+  #canvas-bottom-dock > div:last-child > div { max-width: 100%; flex-wrap: wrap; justify-content: center; row-gap: 6px; }
+  #canvas-bottom-dock > div:last-child { width: 100%; max-width: 100%; flex-wrap: wrap; justify-content: center; row-gap: 6px; }
+  #canvas-bottom-dock button { min-width: 24px; min-height: 24px; }
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Accessibility modes
+ * ---------------------------------------------------------------------------------------- */
+
+/* Reduced transparency (media feature, plus an explicit attribute so it can be tested and forced).
+ * Blur is replaced with an opaque surface; borders, shadows and hierarchy are preserved. */
+@media (prefers-reduced-transparency: reduce) {
+  .sg-surface { background: var(--sg-layer-solid, var(--su-bg-nav)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+:root[data-sg-reduce-transparency] .sg-surface {
+  background: var(--sg-layer-solid, var(--su-bg-nav));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root[data-sg-reduce-transparency] .sg-scrim { background: var(--su-bg-overlay); }
+
+/* Reduced motion: short or no transitions. The global rule in student-ui.css also applies. */
+@media (prefers-reduced-motion: reduce) {
+  .sg-surface, .sg-icon-button, .sg-focus-ring { transition: none !important; }
+  .sg-focus-ring[data-sg-gaze="focus"]:has(:focus-visible) { transform: none; }
+}
+
+/* Higher contrast: stronger edges. */
+@media (prefers-contrast: more) {
+  .sg-surface { border-color: var(--su-border-strong); }
+  .sg-layer-raised, .sg-layer-floating, .sg-layer-popover, .sg-layer-modal { --sg-layer-bg: var(--sg-solid-floating); }
+}
+
+/* Forced colours (Windows High Contrast): system colours, no glass, no shadows. */
+@media (forced-colors: active) {
+  .sg-surface, .sg-status, .sg-segmented, .sg-window-header {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    forced-color-adjust: none;
+  }
+  .sg-surface::before { display: none; }
+  .sg-icon-button, .sg-segmented__option { color: ButtonText; border-color: transparent; background: Canvas; forced-color-adjust: none; }
+  .sg-icon-button[aria-pressed="true"], .sg-segmented__option[aria-checked="true"] { border-color: Highlight; color: Highlight; }
+  .sg-focus-ring:has(:focus-visible), .sg-icon-button:focus-visible, .sg-segmented__option:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .sg-scrim { background: Canvas; opacity: 0.85; }
+}
+
+/* No-backdrop-filter fallback: the translucent tint is kept only where backdrop-filter is supported
+ * (see the @supports block above), so this path needs no extra rules. Text contrast over busy
+ * backgrounds is verified by the no-backdrop-filter smoke test. */

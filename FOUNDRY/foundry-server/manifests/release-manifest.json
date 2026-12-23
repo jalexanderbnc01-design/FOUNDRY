@@ -1,0 +1,30 @@
+{
+  "name": "foundry-education-server",
+  "version": "1.0.0-rc.1",
+  "releaseStage": "Stage F — Release Candidate (ES-F01 through ES-F14)",
+  "openApiVersion": "1.5.0",
+  "sdkPackage": "@foundry/education-sdk",
+  "sdkVersion": "1.0.0-rc.1",
+  "generatedAt": "2026-11-28T00:00:00.000Z",
+  "database": {
+    "engine": "sqlite_wal",
+    "migrations": 5,
+    "tables": 69
+  },
+  "apiSurface": {
+    "routeModules": 36,
+    "endpoints": 251
+  },
+  "supportedClientApplications": [
+    "foundry-school-platform",
+    "foundry-administration-portal",
+    "foundry-educator-portal"
+  ],
+  "manifests": [
+    "schema-manifest.json",
+    "endpoint-inventory.json",
+    "permission-inventory.json",
+    "capabilities-manifest.json",
+    "release-manifest.json"
+  ]
+}
