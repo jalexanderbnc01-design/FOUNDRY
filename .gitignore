@@ -1,13 +1,30 @@
-node_modules/
-dist/
-.build-tmp/
-.tmp-build/
-test-results/
-output/
-data/
+# Build and install output (anchored so source folders named data/ or output/ are kept)
+/FOUNDRY/node_modules/
+/FOUNDRY-CLASS/node_modules/
+/FOUNDRY-NOTEBOOK/node_modules/
+/Slate/node_modules/
+/FOUNDRY/dist/
+/FOUNDRY-CLASS/dist/
+/FOUNDRY-NOTEBOOK/dist/
+/FOUNDRY/.build-tmp/
+/FOUNDRY/.tmp-build/
+/FOUNDRY/test-results/
+/FOUNDRY-CLASS/output/
+/FOUNDRY-NOTEBOOK/output/
+
+# Local runtime data (databases, uploads, backups) must never be committed
+/FOUNDRY/data/
+/FOUNDRY/foundry-server/data/
+/FOUNDRY-CLASS/data/
+/FOUNDRY-NOTEBOOK/data/
+
+# Secrets and logs
 *.log
 *.db
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 .env
 .env.local
