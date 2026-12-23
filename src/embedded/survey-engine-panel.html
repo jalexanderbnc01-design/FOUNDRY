@@ -1355,12 +1355,16 @@
       .seg-tab { font-size: 10.5px; }
     }
   </style>
+<style id="su-a11y">/* Phase 6 student UI foundation: visible keyboard focus + reduced motion (shared with the Education Controller). */
+:focus-visible{outline:2px solid #bce5f8!important;outline-offset:2px!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+</style>
 </head>
 <body>
 
   <main id="widgetShell" class="widget-shell" role="main">
     <!-- TOP HEADER -->
-    <header class="top-header">
+    <header class="top-header sg-surface sg-layer-raised sg-edge-bottom">
       <div class="brand-group">
         <span class="app-icon" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M8.6 7.5l6.8 9M9 6h6"/></svg>
@@ -3004,8 +3008,13 @@
     }
 
     function sendToFoundryOutput() {
-      copyText(JSON.stringify(buildSummaryPayload(), null, 2));
-      showToast('Emitted Summary Payload to Foundry Output');
+      const payload = buildSummaryPayload();
+      copyText(JSON.stringify(payload, null, 2));
+      // Hand the summary to Foundry so a linked Choice Board can show and use it.
+      try {
+        window.parent.postMessage({ type: 'foundry:survey-summary', source: 'survey-engine', payload: Object.assign({ title: state.startScreen.title }, payload) }, '*');
+      } catch (e) { /* standalone preview */ }
+      showToast('Summary sent to Choice Board (and copied)');
     }
 
     function jumpToResults() {
@@ -3182,6 +3191,26 @@
       renderDAG();
     });
 
+    // Phase 5A: connected typed inputs replace only the editable draft model;
+    // they never publish, assign, or send a survey automatically.
+    window.addEventListener('message', event => {
+      if (event.data?.type !== 'foundry:connected-data' || !Array.isArray(event.data.envelopes)) return;
+      const inputs = event.data.envelopes.filter(e => e && e.processingStatus === 'received' && !e.stale);
+      if (!inputs.length) return;
+      const ordered = inputs.slice().sort((a, b) => `${a.sourcePanelId}:${a.sourcePort}:${a.transferId}`.localeCompare(`${b.sourcePanelId}:${b.sourcePort}:${b.transferId}`));
+      const objectives = [...new Set(ordered.flatMap(e => Array.isArray(e.inlinePayload?.objectives) ? e.inlinePayload.objectives : []))].slice(0, 12);
+      const topic = ordered.map(e => e.inlinePayload?.topic || e.inlinePayload?.lessonTitle).find(Boolean) || 'Connected lesson';
+      const types = ['multiple-choice', 'likert', 'text', 'rating'];
+      state.sources = ordered.map(e => ({ id: e.sourcePanelId, name: e.sourcePanelId, subtitle: e.sourcePort, active: true, status: 'synced', topics: [topic] }));
+      state.questions = Array.from({ length: Math.max(3, Math.min(12, objectives.length || 3)) }, (_, index) => {
+        const objective = objectives[index % Math.max(1, objectives.length)] || topic;
+        return { id: `connected_q_${index + 1}`, sourceId: ordered[index % ordered.length].sourcePanelId, topicTag: topic, type: types[index % types.length], prompt: `Check your understanding of ${objective}.`, options: index % 2 === 0 ? ['Strongly supported', 'Partially supported', 'Not yet supported'] : undefined, status: 'clean', sourceReferences: ordered.flatMap(e => e.provenance?.sourceRecordRefs || []) };
+      });
+      state.startScreen.title = `${topic} — Connected survey draft`;
+      state.activeTab = 'dag';
+      renderAll();
+      showToast(`Generated editable draft from ${ordered.length} connected source${ordered.length === 1 ? '' : 's'}`);
+    });
     window.addEventListener('load', renderAll);
   </script>
 </body>

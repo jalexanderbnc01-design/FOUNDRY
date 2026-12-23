@@ -254,6 +254,7 @@ export class SharedDatabase {
   constructor(customPath?: string) {
     this.dbPath =
       customPath ||
+      process.env.FOUNDRY_SHARED_DB_PATH ||
       path.join(process.cwd(), "data", "foundry", "foundry_shared.sqlite");
   }
 
@@ -328,6 +329,14 @@ export class SharedDatabase {
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS record_owners (
+        table_name TEXT NOT NULL,
+        record_id TEXT NOT NULL,
+        owner_student_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (table_name, record_id)
       );
 
       CREATE TABLE IF NOT EXISTS tasks (
@@ -728,6 +737,580 @@ export class SharedDatabase {
     this.ensureColumn("flashcard_decks", "study_guide_id", "TEXT");
     // Provenance of AI generation (engine, model, sources, labelling). NULL for native generation.
     this.ensureColumn("study_guides", "generation_json", "TEXT");
+    this.createEducationalPackageTables();
+    this.createConnectedDataTables();
+    this.createContentArtifactTables();
+    this.createMindFeedTables();
+    this.createAiTeacherGenerationTables();
+  }
+
+  /** Phase 7 registry: canonical tool records remain the payload authorities. */
+  private createContentArtifactTables(): void {
+    if (!this.db) return;
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS content_artifacts (
+        artifact_id TEXT PRIMARY KEY, institution_id TEXT NOT NULL, owner_actor_id TEXT NOT NULL,
+        owner_student_id TEXT, artifact_type TEXT NOT NULL, visibility TEXT NOT NULL,
+        course_id TEXT, title TEXT NOT NULL, canonical_record_type TEXT, canonical_record_id TEXT,
+        revision INTEGER NOT NULL, content_hash TEXT NOT NULL, publication_state TEXT NOT NULL,
+        stale INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS content_artifact_revisions (
+        artifact_id TEXT NOT NULL, revision INTEGER NOT NULL, content_hash TEXT NOT NULL,
+        content_json TEXT NOT NULL, settings_json TEXT NOT NULL, provenance_json TEXT NOT NULL,
+        created_by TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (artifact_id, revision),
+        FOREIGN KEY (artifact_id) REFERENCES content_artifacts(artifact_id)
+      );
+      CREATE TABLE IF NOT EXISTS content_artifact_approvals (
+        artifact_id TEXT NOT NULL, revision INTEGER NOT NULL, content_hash TEXT NOT NULL,
+        approver_id TEXT NOT NULL, institution_id TEXT NOT NULL, approved_at INTEGER NOT NULL,
+        PRIMARY KEY (artifact_id, revision, content_hash),
+        FOREIGN KEY (artifact_id) REFERENCES content_artifacts(artifact_id)
+      );
+      CREATE TABLE IF NOT EXISTS content_artifact_sources (
+        artifact_id TEXT NOT NULL, revision INTEGER NOT NULL, transfer_id TEXT NOT NULL,
+        source_hash TEXT NOT NULL, created_at INTEGER NOT NULL,
+        PRIMARY KEY (artifact_id, revision, transfer_id)
+      );
+      CREATE TABLE IF NOT EXISTS content_artifact_exports (
+        export_id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL, revision INTEGER NOT NULL,
+        provider TEXT NOT NULL, external_id TEXT NOT NULL, status TEXT NOT NULL,
+        error_code TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+        UNIQUE (artifact_id, revision, provider)
+      );
+      CREATE TABLE IF NOT EXISTS content_artifact_audit (
+        audit_id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL, revision INTEGER NOT NULL,
+        action TEXT NOT NULL, actor_id TEXT NOT NULL, details_json TEXT NOT NULL, created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_content_artifacts_owner ON content_artifacts(institution_id, owner_student_id, updated_at);
+    `);
+  }
+
+  /** Phase 5B real Mind Feed authority. Separate from simulation_records demo data. */
+  private createMindFeedTables(): void {
+    if (!this.db) return;
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS mind_feed_posts (
+        post_id TEXT PRIMARY KEY,
+        institution_id TEXT NOT NULL,
+        course_id TEXT NOT NULL,
+        section_id TEXT,
+        author_type TEXT NOT NULL,
+        author_id TEXT NOT NULL,
+        author_display_name TEXT NOT NULL,
+        automation_disclosure TEXT,
+        category TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        media_preset_id TEXT,
+        media_alt_text TEXT,
+        media_json TEXT,
+        source_refs_json TEXT NOT NULL DEFAULT '[]',
+        visibility TEXT NOT NULL DEFAULT 'course',
+        target_student_id TEXT,
+        publication_state TEXT NOT NULL DEFAULT 'draft',
+        generation_key TEXT,
+        scheduled_at TEXT,
+        published_at TEXT,
+        expires_at TEXT,
+        revision INTEGER NOT NULL DEFAULT 1,
+        interaction_settings_json TEXT NOT NULL DEFAULT '{}',
+        provenance_json TEXT NOT NULL DEFAULT '{}',
+        created_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE (institution_id, generation_key)
+      );
+      CREATE TABLE IF NOT EXISTS mind_feed_post_revisions (
+        institution_id TEXT NOT NULL,
+        post_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        snapshot_json TEXT NOT NULL,
+        edited_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (institution_id, post_id, revision)
+      );
+      CREATE TABLE IF NOT EXISTS mind_feed_interactions (
+        institution_id TEXT NOT NULL,
+        post_id TEXT NOT NULL,
+        student_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        reaction TEXT,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (institution_id, post_id, student_id, kind, reaction)
+      );
+      CREATE TABLE IF NOT EXISTS mind_feed_comments (
+        comment_id TEXT PRIMARY KEY,
+        institution_id TEXT NOT NULL,
+        post_id TEXT NOT NULL,
+        student_id TEXT NOT NULL,
+        author_display_name TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS mind_feed_media_presets (
+        preset_id TEXT PRIMARY KEY,
+        file_path TEXT NOT NULL,
+        category TEXT NOT NULL,
+        alt_text TEXT NOT NULL,
+        aspect_ratio TEXT,
+        width INTEGER,
+        height INTEGER,
+        mime_type TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        allowed_categories_json TEXT NOT NULL DEFAULT '[]',
+        course_id TEXT,
+        theme TEXT,
+        attribution TEXT,
+        validated_at INTEGER,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS mind_feed_audit_events (
+        id TEXT PRIMARY KEY,
+        institution_id TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        subject_id TEXT,
+        detail TEXT,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_mind_feed_student ON mind_feed_posts(institution_id, publication_state, published_at);
+      CREATE INDEX IF NOT EXISTS idx_mind_feed_course ON mind_feed_posts(institution_id, course_id, publication_state);
+      CREATE INDEX IF NOT EXISTS idx_mind_feed_target ON mind_feed_posts(institution_id, target_student_id);
+      CREATE INDEX IF NOT EXISTS idx_mind_feed_comments ON mind_feed_comments(institution_id, post_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_mind_feed_audit ON mind_feed_audit_events(institution_id, created_at);
+    `);
+  }
+
+  /** Phase 8 Slate AI Teacher requests and immutable draft revisions. */
+  private createAiTeacherGenerationTables(): void {
+    if (!this.db) return;
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS ai_teacher_generation_requests (
+        request_id TEXT PRIMARY KEY,
+        institution_id TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        requested_output TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        package_revision INTEGER NOT NULL,
+        request_json TEXT NOT NULL,
+        draft_json TEXT,
+        draft_history_json TEXT NOT NULL DEFAULT '[]',
+        content_hash TEXT,
+        provider_mode TEXT NOT NULL,
+        provider_model TEXT,
+        state TEXT NOT NULL,
+        validation_json TEXT NOT NULL DEFAULT '{}',
+        approval_actor_id TEXT,
+        approved_at INTEGER,
+        import_operation_id TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        UNIQUE (institution_id, idempotency_key)
+      );
+      CREATE TABLE IF NOT EXISTS ai_teacher_generation_audit (
+        audit_id TEXT PRIMARY KEY,
+        request_id TEXT NOT NULL,
+        institution_id TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        detail_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_ai_teacher_generation_actor ON ai_teacher_generation_requests(institution_id, actor_id, created_at);
+    `);
+  }
+
+  /** Phase 2 package authority schema. Idempotent and owned by the shared DB. */
+  private createEducationalPackageTables(): void {
+    if (!this.db) return;
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS educational_packages (
+        institution_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        current_revision INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (institution_id, package_id)
+      );
+      CREATE TABLE IF NOT EXISTS educational_package_revisions (
+        institution_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        schema_version TEXT NOT NULL,
+        canonical_json TEXT NOT NULL,
+        canonical_sha256 TEXT NOT NULL,
+        source TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        acting_user TEXT NOT NULL,
+        approval_id TEXT,
+        application_at INTEGER,
+        PRIMARY KEY (institution_id, package_id, revision),
+        UNIQUE (institution_id, package_id, revision, canonical_sha256),
+        FOREIGN KEY (institution_id, package_id) REFERENCES educational_packages(institution_id, package_id)
+      );
+      CREATE TABLE IF NOT EXISTS educational_package_import_operations (
+        id TEXT PRIMARY KEY,
+        institution_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        canonical_json TEXT NOT NULL,
+        canonical_sha256 TEXT NOT NULL,
+        source TEXT NOT NULL,
+        state TEXT NOT NULL,
+        validation_report_json TEXT NOT NULL,
+        diff_report_json TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        approval_id TEXT,
+        approved_at INTEGER,
+        approved_by TEXT,
+        approval_note TEXT,
+        failure_code TEXT,
+        failure_reason TEXT,
+        applied_at INTEGER,
+        UNIQUE (institution_id, package_id, revision, canonical_sha256)
+      );
+      CREATE TABLE IF NOT EXISTS educational_package_approvals (
+        id TEXT PRIMARY KEY,
+        operation_id TEXT NOT NULL UNIQUE,
+        institution_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        canonical_sha256 TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        approved_at INTEGER NOT NULL,
+        note TEXT
+      );
+      CREATE TABLE IF NOT EXISTS educational_package_courses (
+        institution_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        entity_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        entity_json TEXT NOT NULL,
+        PRIMARY KEY (institution_id, package_id, revision, entity_id),
+        FOREIGN KEY (institution_id, package_id, revision) REFERENCES educational_package_revisions(institution_id, package_id, revision)
+      );
+      CREATE TABLE IF NOT EXISTS educational_package_modules (
+        institution_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        entity_id TEXT NOT NULL,
+        course_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        entity_json TEXT NOT NULL,
+        PRIMARY KEY (institution_id, package_id, revision, entity_id),
+        FOREIGN KEY (institution_id, package_id, revision) REFERENCES educational_package_revisions(institution_id, package_id, revision)
+      );
+      CREATE TABLE IF NOT EXISTS educational_package_chapters (
+        institution_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        entity_id TEXT NOT NULL,
+        module_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        entity_json TEXT NOT NULL,
+        PRIMARY KEY (institution_id, package_id, revision, entity_id),
+        FOREIGN KEY (institution_id, package_id, revision) REFERENCES educational_package_revisions(institution_id, package_id, revision)
+      );
+      CREATE TABLE IF NOT EXISTS educational_package_lessons (
+        institution_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        entity_id TEXT NOT NULL,
+        course_id TEXT NOT NULL,
+        module_id TEXT NOT NULL,
+        chapter_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        entity_json TEXT NOT NULL,
+        PRIMARY KEY (institution_id, package_id, revision, entity_id),
+        FOREIGN KEY (institution_id, package_id, revision) REFERENCES educational_package_revisions(institution_id, package_id, revision)
+      );
+      CREATE TABLE IF NOT EXISTS educational_package_objectives (
+        institution_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        entity_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        entity_json TEXT NOT NULL,
+        PRIMARY KEY (institution_id, package_id, revision, entity_id),
+        FOREIGN KEY (institution_id, package_id, revision) REFERENCES educational_package_revisions(institution_id, package_id, revision)
+      );
+      CREATE TABLE IF NOT EXISTS educational_package_components (
+        institution_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        entity_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        entity_json TEXT NOT NULL,
+        PRIMARY KEY (institution_id, package_id, revision, entity_id),
+        FOREIGN KEY (institution_id, package_id, revision) REFERENCES educational_package_revisions(institution_id, package_id, revision)
+      );
+      CREATE TABLE IF NOT EXISTS educational_package_resources (
+        institution_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        entity_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        entity_json TEXT NOT NULL,
+        PRIMARY KEY (institution_id, package_id, revision, entity_id),
+        FOREIGN KEY (institution_id, package_id, revision) REFERENCES educational_package_revisions(institution_id, package_id, revision)
+      );
+      CREATE TABLE IF NOT EXISTS educational_package_prerequisites (
+        institution_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        lesson_id TEXT NOT NULL,
+        prerequisite_lesson_id TEXT NOT NULL,
+        PRIMARY KEY (institution_id, package_id, revision, lesson_id, prerequisite_lesson_id),
+        FOREIGN KEY (institution_id, package_id, revision) REFERENCES educational_package_revisions(institution_id, package_id, revision)
+      );
+      CREATE TABLE IF NOT EXISTS educational_package_course_mappings (
+        institution_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        package_course_id TEXT NOT NULL,
+        course_id TEXT NOT NULL,
+        PRIMARY KEY (institution_id, package_id, revision, package_course_id),
+        FOREIGN KEY (institution_id, package_id, revision) REFERENCES educational_package_revisions(institution_id, package_id, revision)
+      );
+      CREATE TABLE IF NOT EXISTS educational_package_student_enrollments (
+        institution_id TEXT NOT NULL,
+        student_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        package_course_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (institution_id, student_id, package_id, package_course_id)
+      );
+      CREATE TABLE IF NOT EXISTS educational_package_audit_events (
+        id TEXT PRIMARY KEY,
+        operation_id TEXT,
+        institution_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        canonical_sha256 TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        result TEXT NOT NULL,
+        reason TEXT,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_edu_pkg_imports_status ON educational_package_import_operations(institution_id, state, created_at);
+      CREATE INDEX IF NOT EXISTS idx_edu_pkg_revisions_current ON educational_package_revisions(institution_id, package_id, revision);
+      CREATE INDEX IF NOT EXISTS idx_edu_pkg_audit_lookup ON educational_package_audit_events(institution_id, package_id, created_at);
+      CREATE TABLE IF NOT EXISTS educational_delegations (
+        delegation_id TEXT PRIMARY KEY,
+        parent_delegation_id TEXT,
+        correlation_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        institution_id TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        requesting_application TEXT NOT NULL,
+        source_agent TEXT NOT NULL,
+        target_agent TEXT NOT NULL,
+        requested_capability TEXT NOT NULL,
+        permission_snapshot_json TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        package_revision INTEGER NOT NULL,
+        context_json TEXT NOT NULL,
+        input_references_json TEXT NOT NULL,
+        expected_output_type TEXT NOT NULL,
+        timeout_ms INTEGER NOT NULL,
+        cancellation_policy TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        failure_reason TEXT,
+        result_references_json TEXT NOT NULL DEFAULT '[]',
+        execution_receipt_id TEXT,
+        rendering_status TEXT NOT NULL DEFAULT 'not_requested',
+        depth INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (institution_id, idempotency_key)
+      );
+      CREATE TABLE IF NOT EXISTS educational_execution_receipts (
+        receipt_id TEXT PRIMARY KEY,
+        delegation_id TEXT NOT NULL UNIQUE,
+        institution_id TEXT NOT NULL,
+        receipt_json TEXT NOT NULL,
+        output_references_json TEXT NOT NULL,
+        output_hashes_json TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        completed_at INTEGER NOT NULL,
+        status TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS educational_rendering_confirmations (
+        confirmation_id TEXT PRIMARY KEY,
+        delegation_id TEXT NOT NULL,
+        institution_id TEXT NOT NULL,
+        output_reference TEXT NOT NULL,
+        output_hash TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        package_revision INTEGER NOT NULL,
+        context_json TEXT NOT NULL,
+        renderer_identity TEXT NOT NULL,
+        render_surface TEXT NOT NULL,
+        rendered_at INTEGER NOT NULL,
+        rendering_result TEXT NOT NULL,
+        rejection_reason TEXT,
+        UNIQUE (institution_id, delegation_id, output_reference)
+      );
+      CREATE TABLE IF NOT EXISTS educational_delegation_audit_events (
+        id TEXT PRIMARY KEY,
+        delegation_id TEXT NOT NULL,
+        institution_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        result TEXT NOT NULL,
+        reason TEXT,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_edu_delegations_status ON educational_delegations(institution_id, status, created_at);
+      CREATE INDEX IF NOT EXISTS idx_edu_delegations_parent ON educational_delegations(institution_id, parent_delegation_id);
+      CREATE INDEX IF NOT EXISTS idx_edu_render_confirmations ON educational_rendering_confirmations(institution_id, delegation_id, rendered_at);
+
+      CREATE TABLE IF NOT EXISTS learning_evidence (
+        evidence_id TEXT PRIMARY KEY,
+        institution_id TEXT NOT NULL,
+        student_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        package_revision INTEGER NOT NULL,
+        course_id TEXT NOT NULL,
+        module_id TEXT,
+        chapter_id TEXT,
+        lesson_id TEXT,
+        component_id TEXT,
+        activity_type TEXT NOT NULL,
+        source TEXT NOT NULL,
+        attempt_number INTEGER NOT NULL,
+        result TEXT,
+        result_value REAL,
+        max_value REAL,
+        duration_ms INTEGER,
+        occurred_at TEXT NOT NULL,
+        received_at INTEGER NOT NULL,
+        confidence REAL,
+        provenance_json TEXT NOT NULL,
+        delegation_id TEXT,
+        metadata_json TEXT NOT NULL DEFAULT '{}',
+        UNIQUE (institution_id, student_id, idempotency_key)
+      );
+      CREATE TABLE IF NOT EXISTS learning_evidence_objectives (
+        institution_id TEXT NOT NULL,
+        student_id TEXT NOT NULL,
+        evidence_id TEXT NOT NULL,
+        objective_id TEXT NOT NULL,
+        PRIMARY KEY (institution_id, student_id, evidence_id, objective_id)
+      );
+      CREATE TABLE IF NOT EXISTS learning_objective_mastery (
+        institution_id TEXT NOT NULL,
+        student_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        objective_id TEXT NOT NULL,
+        state TEXT NOT NULL,
+        confidence REAL NOT NULL,
+        evidence_count INTEGER NOT NULL,
+        score REAL NOT NULL,
+        supporting_ids_json TEXT NOT NULL DEFAULT '[]',
+        last_activity_at TEXT,
+        reason_codes_json TEXT NOT NULL DEFAULT '[]',
+        package_revision INTEGER NOT NULL,
+        archived INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (institution_id, student_id, package_id, objective_id)
+      );
+      CREATE TABLE IF NOT EXISTS learning_study_recommendations (
+        recommendation_id TEXT PRIMARY KEY,
+        institution_id TEXT NOT NULL,
+        student_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        package_revision INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        target_kind TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        priority REAL NOT NULL,
+        reason_codes_json TEXT NOT NULL,
+        evidence_refs_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE (institution_id, student_id, package_id, type, target_kind, target_id)
+      );
+      CREATE TABLE IF NOT EXISTS learning_recommendation_events (
+        id TEXT PRIMARY KEY,
+        institution_id TEXT NOT NULL,
+        student_id TEXT NOT NULL,
+        recommendation_id TEXT NOT NULL,
+        action TEXT NOT NULL,
+        detail TEXT,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS learning_evidence_audit_events (
+        id TEXT PRIMARY KEY,
+        institution_id TEXT NOT NULL,
+        student_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        subject_id TEXT,
+        detail TEXT,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_learning_evidence_student ON learning_evidence(institution_id, student_id, occurred_at);
+      CREATE INDEX IF NOT EXISTS idx_learning_evidence_obj ON learning_evidence_objectives(institution_id, student_id, objective_id);
+      CREATE INDEX IF NOT EXISTS idx_learning_mastery_lookup ON learning_objective_mastery(institution_id, student_id, package_id, state);
+      CREATE INDEX IF NOT EXISTS idx_learning_recs_student ON learning_study_recommendations(institution_id, student_id, status, priority);
+      CREATE INDEX IF NOT EXISTS idx_learning_audit_lookup ON learning_evidence_audit_events(institution_id, student_id, created_at);
+    `);
+  }
+
+  /** Phase 5A typed transfers and draft provenance, in the existing shared DB. */
+  private createConnectedDataTables(): void {
+    if (!this.db) return;
+    this.ensureColumn("canvas_relationships", "source_port", "TEXT");
+    this.ensureColumn("canvas_relationships", "destination_port", "TEXT");
+    this.ensureColumn("canvas_relationships", "source_port_type", "TEXT");
+    this.ensureColumn("canvas_relationships", "destination_port_type", "TEXT");
+    this.ensureColumn("canvas_relationships", "connection_status", "TEXT NOT NULL DEFAULT 'idle'");
+      this.ensureColumn("canvas_relationships", "owner_institution_id", "TEXT");
+      this.ensureColumn("canvas_relationships", "owner_actor_id", "TEXT");
+      this.ensureColumn("canvas_relationships", "owner_student_id", "TEXT");
+    this.ensureColumn("connected_data_transfers", "payload_json", "TEXT");
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS connected_data_transfers (
+        transfer_id TEXT PRIMARY KEY, correlation_id TEXT NOT NULL, workspace_id TEXT NOT NULL, connection_id TEXT NOT NULL,
+        source_panel_id TEXT NOT NULL, source_port TEXT NOT NULL, source_port_type TEXT NOT NULL, destination_panel_id TEXT NOT NULL,
+        destination_port TEXT NOT NULL, destination_port_type TEXT NOT NULL, institution_id TEXT NOT NULL, actor_id TEXT NOT NULL,
+        data_type TEXT NOT NULL, payload_reference TEXT, payload_hash TEXT NOT NULL, package_id TEXT, package_revision INTEGER,
+        course_id TEXT, lesson_id TEXT, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, provenance_json TEXT NOT NULL,
+        permission_classification TEXT NOT NULL, stale INTEGER NOT NULL DEFAULT 0, processing_status TEXT NOT NULL, payload_json TEXT,
+        UNIQUE (connection_id, payload_hash)
+      );
+      CREATE TABLE IF NOT EXISTS connected_survey_drafts (
+        draft_id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, institution_id TEXT NOT NULL, actor_id TEXT NOT NULL,
+        package_id TEXT, package_revision INTEGER, definition_json TEXT NOT NULL, provenance_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'draft', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, published INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS idx_connected_transfer_connection ON connected_data_transfers(institution_id, connection_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_connected_drafts_workspace ON connected_survey_drafts(institution_id, workspace_id, updated_at);
+    `);
+  }
+
+  /** Run package persistence work in the shared DB's transaction boundary. */
+  public withTransaction<T>(fn: (db: DatabaseSync) => T): T {
+    if (!this.db) throw new Error("SHARED_DATABASE_NOT_INITIALIZED");
+    this.db.exec("BEGIN IMMEDIATE TRANSACTION;");
+    try {
+      const result = fn(this.db);
+      this.db.exec("COMMIT;");
+      return result;
+    } catch (error) {
+      try { this.db.exec("ROLLBACK;"); } catch {}
+      throw error;
+    }
   }
 
   private ensureColumn(table: string, column: string, definition: string): void {
@@ -1348,6 +1931,19 @@ export class SharedDatabase {
     const now = Date.now();
     this.db.prepare("UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?").run(status, now, id);
     return this.getTasks().find((t) => t.id === id) || null;
+  }
+
+  /** Owner of a student-created record, or null when no owner row exists (records that predate ownership). */
+  public getRecordOwner(tableName: string, recordId: string): string | null {
+    if (!this.db) return null;
+    const row = this.db.prepare("SELECT owner_student_id FROM record_owners WHERE table_name = ? AND record_id = ?").get(tableName, recordId) as { owner_student_id: string } | undefined;
+    return row?.owner_student_id ?? null;
+  }
+
+  /** Records the student who created a record. An existing owner is never replaced. */
+  public setRecordOwner(tableName: string, recordId: string, ownerStudentId: string): void {
+    if (!this.db) return;
+    this.db.prepare("INSERT INTO record_owners (table_name, record_id, owner_student_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(table_name, record_id) DO NOTHING").run(tableName, recordId, ownerStudentId, Date.now());
   }
 
   public deleteTask(id: string): boolean {
@@ -2408,6 +3004,14 @@ export class SharedDatabase {
       status: r.status || "approved",
       createdBy: r.created_by || "user",
       connectorId: r.connector_id || undefined,
+      sourcePort: r.source_port || undefined,
+      destinationPort: r.destination_port || undefined,
+      sourcePortType: r.source_port_type || undefined,
+      destinationPortType: r.destination_port_type || undefined,
+      connectionStatus: r.connection_status || "idle",
+      ownerInstitutionId: r.owner_institution_id || undefined,
+      ownerActorId: r.owner_actor_id || undefined,
+      ownerStudentId: r.owner_student_id || undefined,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     }));
@@ -2419,9 +3023,9 @@ export class SharedDatabase {
     this.db.prepare(`
       INSERT INTO canvas_relationships (
         id, board_id, from_id, to_id, relation_type, label, strength, evidence,
-        source_document_ids_json, status, created_by, connector_id, created_at, updated_at
+        source_document_ids_json, status, created_by, connector_id, source_port, destination_port, source_port_type, destination_port_type, connection_status, owner_institution_id, owner_actor_id, owner_student_id, created_at, updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         board_id=excluded.board_id,
         from_id=excluded.from_id,
@@ -2433,6 +3037,14 @@ export class SharedDatabase {
         source_document_ids_json=excluded.source_document_ids_json,
         status=excluded.status,
         connector_id=excluded.connector_id,
+        source_port=excluded.source_port,
+        destination_port=excluded.destination_port,
+        source_port_type=excluded.source_port_type,
+        destination_port_type=excluded.destination_port_type,
+        connection_status=excluded.connection_status,
+        owner_institution_id=excluded.owner_institution_id,
+        owner_actor_id=excluded.owner_actor_id,
+        owner_student_id=excluded.owner_student_id,
         updated_at=excluded.updated_at
     `).run(
       rel.id,
@@ -2447,6 +3059,14 @@ export class SharedDatabase {
       rel.status || "approved",
       rel.createdBy || "user",
       rel.connectorId || null,
+      rel.sourcePort || null,
+      rel.destinationPort || null,
+      rel.sourcePortType || null,
+      rel.destinationPortType || null,
+      rel.connectionStatus || "idle",
+      rel.ownerInstitutionId || rel.institutionId || null,
+      rel.ownerActorId || rel.actorId || null,
+      rel.ownerStudentId || rel.studentId || null,
       rel.createdAt || now,
       rel.updatedAt || now
     );

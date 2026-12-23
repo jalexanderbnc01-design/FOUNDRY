@@ -144,7 +144,7 @@ async function runStageDTests() {
     // D01 — Assignment creation
     const asgCreateRes = await requestJson(server, "POST", "/api/v1/sections/sec_cs101_a/assignments", { Authorization: `Bearer ${eduToken}` }, {
       title: "Lab 01: Compiler Syntax Trees",
-      dueDate: "2026-11-30",
+      dueDate: "2027-06-30",
       maxPoints: 100,
       description: "Build an AST for arithmetic expressions.",
       instructions: "Implement in C++ or Rust.",
@@ -204,10 +204,10 @@ async function runStageDTests() {
     // D08 — Authorized student extensions supported
     const extRes = await requestJson(server, "POST", `/api/v1/assignments/${testAsgId}/extensions`, { Authorization: `Bearer ${eduToken}` }, {
       studentId: "prof_stu_001",
-      extendedDueDate: "2026-12-05",
+      extendedDueDate: "2027-07-15",
       reason: "Medical leave approved by Dean",
     });
-    assert(extRes.status === 201 && extRes.data.extension.extendedDueDate === "2026-12-05", "D08: Authorized student extensions supported");
+    assert(extRes.status === 201 && extRes.data.extension.extendedDueDate === "2027-07-15", "D08: Authorized student extensions supported");
 
     // D09 — Archived assignment history preserved
     const archRes = await requestJson(server, "POST", `/api/v1/assignments/${testAsgId}/archive`, { Authorization: `Bearer ${eduToken}` });

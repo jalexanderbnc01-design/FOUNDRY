@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useEscapeToClose } from "../hooks/useEscapeToClose";
 import {
   Sparkles,
   X,
@@ -43,6 +44,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  useEscapeToClose(isOpen, onClose);
   if (!isOpen) return null;
 
   const handleExecute = async () => {

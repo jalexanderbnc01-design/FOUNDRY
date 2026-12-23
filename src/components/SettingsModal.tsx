@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useEscapeToClose } from "../hooks/useEscapeToClose";
 import {
   X,
   Settings,
@@ -445,6 +446,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   }, [isOpen, activeTab]);
 
+  useEscapeToClose(isOpen, onClose);
   if (!isOpen) return null;
 
   const handleCreateBackup = async () => {

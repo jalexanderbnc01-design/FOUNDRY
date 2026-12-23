@@ -21,12 +21,11 @@ import {
   AlertTriangle,
   Loader2,
   X,
-  Minimize2,
-  Maximize2,
   BookOpen,
 } from "lucide-react";
-import { windowManager, FoundryWindow } from "../services/WindowManager";
-import { FOUNDRY_Z_LAYERS } from "../theme";
+import { windowManager } from "../services/WindowManager";
+import { StateMessage } from "./ui/StateMessage";
+import { FloatingPanelFrame, useFloatingWindow } from "./FloatingPanelFrame";
 import {
   getProviders,
   getNotionTree,
@@ -97,9 +96,15 @@ function pushRecent(ref: SlateDocumentReference) {
 }
 
 export function SlateNotesLibraryPanel() {
-  const [winState, setWinState] = useState<FoundryWindow | null>(() =>
-    windowManager.getWindow(SLATE_LIBRARY_WINDOW_ID)
-  );
+  const winState = useFloatingWindow({
+    windowId: SLATE_LIBRARY_WINDOW_ID,
+    appId: "slate-notes-library",
+    title: "Slate Notes Library",
+    defaultPosition: () => ({ x: Math.max(20, window.innerWidth - 480), y: 80 }),
+    defaultSize: () => ({ width: 420, height: 660 }),
+    zOffset: 3,
+    metadata: (saved) => ({ autoPlacement: saved?.autoPlacement ?? true }),
+  });
 
   const [providers, setProviders] = useState<Record<string, SlateLibraryProvider>>({});
   const [mode, setMode] = useState<string>("standalone");
@@ -133,10 +138,6 @@ export function SlateNotesLibraryPanel() {
   const [recents, setRecents] = useState<SlateDocumentReference[]>([]);
   const [boardRefs, setBoardRefs] = useState<Set<string>>(new Set());
   const [toast, setToastMessage] = useState<string | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [isResizing, setIsResizing] = useState(false);
-  const dragOffsetRef = useRef({ x: 0, y: 0 });
-  const resizeStartRef = useRef({ w: 0, h: 0, x: 0, y: 0 });
   const toastTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -145,46 +146,8 @@ export function SlateNotesLibraryPanel() {
     toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 3200);
   }, []);
 
-  // ---- windowManager registration (same pattern as StickyNotesPanel) ----
   useEffect(() => {
-    if (!windowManager.getWindow(SLATE_LIBRARY_WINDOW_ID)) {
-      const savedBounds = windowManager.getSavedLayout()?.windows?.[SLATE_LIBRARY_WINDOW_ID];
-      windowManager.register({
-        windowId: SLATE_LIBRARY_WINDOW_ID,
-        appId: "slate-notes-library",
-        title: "Slate Notes Library",
-        displayMode: "floating",
-        position: savedBounds?.position ?? { x: Math.max(20, window.innerWidth - 480), y: 80 },
-        size: savedBounds?.size ?? { width: 420, height: 660 },
-        state: savedBounds?.state === "minimized" ? "minimized" : "normal",
-        visible: false,
-        zIndex: FOUNDRY_Z_LAYERS.floatingWorkspaceMin + 3,
-        resizable: true,
-        draggable: true,
-        metadata: { autoPlacement: savedBounds?.autoPlacement ?? true },
-      });
-    }
-
-    const syncState = () => {
-      const w = windowManager.getWindow(SLATE_LIBRARY_WINDOW_ID);
-      setWinState(w ? { ...w } : null);
-    };
-    windowManager.mount(SLATE_LIBRARY_WINDOW_ID, {
-      onShow: syncState,
-      onHide: syncState,
-      onFocus: syncState,
-      onMove: syncState,
-      onResize: syncState,
-      onMinimize: syncState,
-      onRestore: syncState,
-      onExpand: syncState,
-      onClose: syncState,
-    });
-    const unsub = windowManager.subscribe(syncState);
-    syncState();
     return () => {
-      unsub();
-      windowManager.unmount(SLATE_LIBRARY_WINDOW_ID);
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -456,54 +419,6 @@ export function SlateNotesLibraryPanel() {
   });
 
   // ---- window chrome drag/resize ----
-  const isExpanded = winState?.state === "expanded";
-  const renderLeft = isExpanded ? 12 : (winState?.position.x ?? 100);
-  const renderTop = isExpanded ? 58 : (winState?.position.y ?? 70);
-  const renderWidth = isExpanded ? Math.min(560, window.innerWidth - 24) : (winState?.size.width ?? 420);
-  const renderHeight = isExpanded ? Math.max(420, window.innerHeight - 70) : (winState?.size.height ?? 660);
-
-  const handleTitlebarMouseDown = (e: React.MouseEvent) => {
-    if (!winState || winState.state === "expanded" || e.button !== 0) return;
-    const win = windowManager.getWindow(SLATE_LIBRARY_WINDOW_ID);
-    if (!win) return;
-    setIsDragging(true);
-    dragOffsetRef.current = { x: e.clientX - win.position.x, y: e.clientY - win.position.y };
-    const onMove = (ev: MouseEvent) => {
-      windowManager.move(SLATE_LIBRARY_WINDOW_ID, {
-        x: ev.clientX - dragOffsetRef.current.x,
-        y: ev.clientY - dragOffsetRef.current.y,
-      });
-    };
-    const onUp = () => {
-      setIsDragging(false);
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-  };
-
-  const handleResizeMouseDown = (e: React.MouseEvent) => {
-    if (!winState || e.button !== 0) return;
-    e.stopPropagation();
-    const win = windowManager.getWindow(SLATE_LIBRARY_WINDOW_ID);
-    if (!win) return;
-    setIsResizing(true);
-    resizeStartRef.current = { w: win.size.width, h: win.size.height, x: e.clientX, y: e.clientY };
-    const onMove = (ev: MouseEvent) => {
-      const nw = Math.max(320, resizeStartRef.current.w + (ev.clientX - resizeStartRef.current.x));
-      const nh = Math.max(360, resizeStartRef.current.h + (ev.clientY - resizeStartRef.current.y));
-      windowManager.resize(SLATE_LIBRARY_WINDOW_ID, { width: nw, height: nh });
-    };
-    const onUp = () => {
-      setIsResizing(false);
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-  };
-
   // ---- derived lists ----
   const q = debouncedQuery.trim().toLowerCase();
 
@@ -619,68 +534,21 @@ export function SlateNotesLibraryPanel() {
   };
 
   return (
-    <>
-      {(isDragging || isResizing) && (
-        <div
-          className="fixed inset-0 bg-transparent select-none"
-          style={{ zIndex: FOUNDRY_Z_LAYERS.floatingWorkspaceMax + 1, cursor: isResizing ? "nwse-resize" : "grabbing" }}
-          onMouseUp={() => { setIsDragging(false); setIsResizing(false); }}
-        />
-      )}
-
-      <div
-        id="slate-notes-library-panel"
-        data-foundry-floating-panel="true"
-        data-foundry-window-id={SLATE_LIBRARY_WINDOW_ID}
-        className="foundry-panel fixed flex flex-col bg-[#222427] text-gray-200 border border-[#35383C] rounded-lg shadow-2xl overflow-hidden select-none"
-        style={{
-          left: `${renderLeft}px`,
-          top: `${renderTop}px`,
-          width: `${renderWidth}px`,
-          height: isMinimized ? "44px" : `${renderHeight}px`,
-          zIndex: winState.zIndex,
-        }}
-        onMouseDown={() => windowManager.focus(SLATE_LIBRARY_WINDOW_ID)}
-      >
-        {/* Title bar */}
-        <div
-          className="foundry-panel-header h-11 px-3 flex items-center justify-between bg-[#292C30] border-b border-white/5 cursor-grab active:cursor-grabbing shrink-0"
-          onMouseDown={handleTitlebarMouseDown}
-        >
-          <div className="flex items-center gap-2.5 pointer-events-none">
-            <BookOpen size={15} className="text-[#9ecbff]" />
-            <span className="text-xs font-medium text-gray-200 tracking-tight">Slate Notes Library</span>
-            {mode === "standalone" && (
-              <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">standalone</span>
-            )}
-          </div>
-          <div className="flex items-center gap-1" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-            <div className="w-[1px] h-4 bg-[#383838] mx-0.5" />
-            <button
-              className="w-8 h-7 rounded flex items-center justify-center text-gray-300 hover:bg-white/10 hover:text-white transition-colors"
-              onClick={() => (winState.state === "minimized" ? windowManager.restore(SLATE_LIBRARY_WINDOW_ID) : windowManager.minimize(SLATE_LIBRARY_WINDOW_ID))}
-              title={isMinimized ? "Restore" : "Minimize"}
-            >
-              <Minimize2 size={13} />
-            </button>
-            <button
-              className="w-8 h-7 rounded flex items-center justify-center text-gray-300 hover:bg-white/10 hover:text-white transition-colors"
-              onClick={() => (winState.state === "expanded" ? windowManager.restore(SLATE_LIBRARY_WINDOW_ID) : windowManager.expand?.(SLATE_LIBRARY_WINDOW_ID))}
-              title="Expand / Reset"
-            >
-              <Maximize2 size={13} />
-            </button>
-            <div className="w-[1px] h-4 bg-[#383838] mx-0.5" />
-            <button
-              className="w-8 h-7 rounded flex items-center justify-center text-gray-300 hover:bg-red-600 hover:text-white transition-colors"
-              onClick={() => windowManager.close(SLATE_LIBRARY_WINDOW_ID)}
-              title="Close"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </div>
-
+    <FloatingPanelFrame
+      id="slate-notes-library-panel"
+      windowId={SLATE_LIBRARY_WINDOW_ID}
+      winState={winState}
+      title="Slate Notes Library"
+      icon={<BookOpen size={15} className="text-[#9ecbff]" />}
+      titleExtra={
+        mode === "standalone" ? (
+          <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">standalone</span>
+        ) : undefined
+      }
+      minWidth={320}
+      minHeight={360}
+      expandedMaxWidth={560}
+    >
         {!isMinimized && (
           <div className="flex-1 flex flex-col overflow-hidden">
             {/* Search + URL insert */}
@@ -778,13 +646,13 @@ export function SlateNotesLibraryPanel() {
                     )}
                   </div>
                   {localLoading && localDocs.length === 0 ? (
-                    <div className="text-[11px] text-gray-500 px-2 py-3 flex items-center gap-2">
-                      <Loader2 size={12} className="animate-spin" /> Loading Slate Notes…
-                    </div>
+                    <StateMessage kind="loading" title="Loading Slate Notes…" className="mx-2 my-1" />
                   ) : filteredLocal.length === 0 ? (
-                    <div className="text-[11px] text-gray-600 px-2 py-2">
-                      {localError ? "Slate Notes unavailable — open Slate Notes to create local documents." : "No local documents."}
-                    </div>
+                    localError ? (
+                      <StateMessage kind="unavailable" title="Slate Notes unavailable" message="Open Slate Notes to create local documents." className="mx-2 my-1" />
+                    ) : (
+                      <StateMessage kind="empty" title="No local documents" className="mx-2 my-1" />
+                    )
                   ) : (
                     filteredLocal.map((d) => renderDocRow(docToRef(d)))
                   )}
@@ -863,7 +731,7 @@ export function SlateNotesLibraryPanel() {
                         </button>
                       )}
                       {obsidianEntries.length === 0 && !obsidianLoading ? (
-                        <div className="text-[11px] text-gray-600 px-2 py-2">Vault is empty or path unavailable.</div>
+                        <StateMessage kind="empty" title="Vault is empty or path unavailable" className="mx-2 my-1" />
                       ) : (
                         obsidianEntries.map((entry: any, i: number) => {
                           const isDir = entry.isDirectory || entry.kind === "directory" || entry.type === "directory";
@@ -920,22 +788,13 @@ export function SlateNotesLibraryPanel() {
           </div>
         )}
 
-        {/* Resize handle */}
-        {!isMinimized && (
-          <div
-            className="absolute bottom-0 right-0 w-4 h-4 cursor-nwse-resize"
-            onMouseDown={handleResizeMouseDown}
-            title="Resize"
-          />
-        )}
 
         {toast && (
           <div className="absolute bottom-12 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg bg-[#2a2f36] border border-white/10 text-[11px] text-gray-200 shadow-xl pointer-events-none">
             {toast}
           </div>
         )}
-      </div>
-    </>
+    </FloatingPanelFrame>
   );
 }
 

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useEscapeToClose } from "../hooks/useEscapeToClose";
 import { BoardElement } from "../types";
 import {
   MessageSquare,
@@ -39,6 +40,7 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
+  useEscapeToClose(isOpen, onClose);
   if (!isOpen) return null;
 
   // Extract all comment elements

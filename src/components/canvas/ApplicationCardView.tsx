@@ -4,7 +4,7 @@
  * lightweight Reference Card mode or live Interactive Expanded mode, reading/writing
  * shared backend & SharedDatabaseClient state with explicit Canvas/App interaction separation.
  */
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   CheckCircle2,
@@ -34,6 +34,9 @@ import { applicationRegistry } from "../../services/ApplicationRegistry";
 import { canvasIntelligenceService } from "../../services/canvas/CanvasIntelligenceService";
 import { STATUS_DISPLAY, type StatusState } from "../../theme";
 import surveyEnginePanelHtml from "../../embedded/survey-engine-panel.html?raw";
+import studentUiCssRaw from "../../styles/student-ui.css?raw";
+import spatialGlassCssRaw from "../../styles/spatial-glass.css?raw";
+const surveyPanelSrcDoc = surveyEnginePanelHtml.replace("</head>", "<style id='sg-spatial'>" + studentUiCssRaw + spatialGlassCssRaw + "</style></head>");
 import { EmbeddedPresentationEditor } from "../presentation/EmbeddedPresentationEditor";
 import { DigitalFlashcardsWorkspace } from "../education/DigitalFlashcardsWorkspace";
 import { FinalsStudyGuideWorkspace } from "../education/FinalsStudyGuideWorkspace";
@@ -129,6 +132,17 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
   const isExpanded = Boolean(element.expanded);
   const isAppMode = element.interactionMode === "app";
   const courseId = element.courseId || "CS-304";
+  const surveyFrameRef = useRef<HTMLIFrameElement | null>(null);
+
+  useEffect(() => {
+    if (appId !== "survey-engine") return;
+    const forwardConnectedData = (event: MessageEvent) => {
+      if (event.data?.type !== "foundry:connected-data") return;
+      surveyFrameRef.current?.contentWindow?.postMessage(event.data, "*");
+    };
+    window.addEventListener("message", forwardConnectedData);
+    return () => window.removeEventListener("message", forwardConnectedData);
+  }, [appId]);
 
   const [suspended, setSuspended] = useState(() =>
     applicationObjectManager.isSuspended(element.id)
@@ -297,9 +311,12 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
     .filter((d) => !d.courseId || d.courseId === courseId);
 
   const stopIfAppMode = (e: React.SyntheticEvent) => {
-    if (isAppMode) {
-      e.stopPropagation();
-    }
+    if (!isAppMode) return;
+    // In App Mode the app body owns the pointer, but the header strip is the card's drag handle and
+    // must always reach the canvas so the card can be moved (header buttons stop propagation
+    // themselves).
+    if ((e.target as HTMLElement).closest?.("[data-card-drag-handle]")) return;
+    e.stopPropagation();
   };
 
   const toggleExpand = (e: React.MouseEvent) => {
@@ -1300,8 +1317,9 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
   if (appId === "survey-engine") {
     return (
       <iframe
+        ref={surveyFrameRef}
         title="Survey Engine Panel"
-        srcDoc={surveyEnginePanelHtml}
+        srcDoc={surveyPanelSrcDoc}
         sandbox="allow-scripts allow-forms allow-modals allow-downloads"
         className="w-full h-full border-0 bg-transparent"
         style={{ background: "transparent", colorScheme: "normal", pointerEvents: isSelected ? "auto" : "none" }}
@@ -1327,7 +1345,8 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
     >
       {/* Card Header (Always keeps quick Canvas/App toggle, Refresh, Expand, Pop-out) */}
       <div
-        className={`h-9 px-2.5 border-b flex items-center justify-between gap-1.5 shrink-0 ${
+        data-card-drag-handle
+        className={`h-9 px-2.5 border-b flex items-center justify-between gap-1.5 shrink-0 cursor-grab ${
           isDarkMode ? "bg-[#171c24] border-slate-800" : "bg-slate-100 border-slate-200"
         }`}
       >

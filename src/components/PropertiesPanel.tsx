@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from "react";
+import { FloatingPanelFrame, useFloatingWindow } from "./FloatingPanelFrame";
+
+const PROPERTIES_WINDOW_ID = "properties-panel";
 import { BoardElement, Viewport, ElementType, DocumentDisplayMode } from "../types";
 import { buildDisplayModeSwitchPatch, withDisplaySizeRecord, DOCUMENT_DISPLAY_MODES } from "../utils/displaySizes";
 import type { SaveStatus } from "../services/SaveStateManager";
@@ -117,6 +120,25 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
     return () => windowManager.refreshAutoPlacement();
   }, []);
 
+  const winState = useFloatingWindow({
+    windowId: PROPERTIES_WINDOW_ID,
+    appId: "properties-panel",
+    title: "Properties",
+    defaultPosition: () => ({ x: Math.max(20, window.innerWidth - 336), y: 72 }),
+    defaultSize: () => ({ width: 320, height: Math.max(360, window.innerHeight - 72 - 64) }),
+    zOffset: 0,
+  });
+  // The panel is mounted only while open; make the managed window visible with it.
+  useEffect(() => {
+    if (!isOpen) return;
+    windowManager.open(PROPERTIES_WINDOW_ID);
+    // Other auto-placed panels dodge this one, but only once it is actually painted: re-evaluate
+    // after React has shown it (its DOM rect is what the obstacle query reads).
+    const t1 = window.setTimeout(() => windowManager.refreshAutoPlacement(), 60);
+    const t2 = window.setTimeout(() => windowManager.refreshAutoPlacement(), 250);
+    return () => { window.clearTimeout(t1); window.clearTimeout(t2); };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const primary = selectedElements[0];
@@ -172,16 +194,25 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   };
 
   return (
-    <aside
+    <FloatingPanelFrame
       id="right-properties-panel"
-      className={`foundry-panel fixed right-4 top-18 bottom-16 w-80 backdrop-blur-md rounded-lg border shadow-2xl z-40 flex flex-col overflow-hidden select-none transition-colors duration-150 animate-in fade-in slide-in-from-right-4 ${
-        isDarkMode
-          ? "bg-[#17191C]/95 border-[#39433F] text-[#E7E2D8] shadow-[0_12px_40px_rgba(0,0,0,0.6)]"
-          : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 text-[#17191C] shadow-[0_12px_36px_rgba(0,0,0,0.12)]"
-      }`}
+      windowId={PROPERTIES_WINDOW_ID}
+      winState={winState}
+      title="Properties"
+      icon={<Sliders size={13} />}
+      onClose={onClose}
+      minWidth={280}
+      minHeight={320}
+      expandedMaxWidth={560}
+      radius="lg"
+      surfaceClassName={isDarkMode ? "bg-[#17191C]/95 border-[#39433F] backdrop-blur-md" : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 backdrop-blur-md"}
+      headerClassName={isDarkMode ? "bg-[#1D2024]" : "bg-[#E6E0D2]"}
+      textClassName={isDarkMode ? "text-[#E7E2D8]" : "text-[#17191C]"}
+      buttonClassName={`w-8 h-7 rounded flex items-center justify-center transition-colors ${isDarkMode ? "text-[#9A9D93] hover:bg-white/10 hover:text-[#E7E2D8]" : "text-[#62685F] hover:bg-black/10 hover:text-[#17191C]"}`}
+      bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden select-none"
     >
       {/* Top Header & Tab Navigation */}
-      <div className={`foundry-panel-header flex items-center justify-between px-3 py-2 border-b ${isDarkMode ? "border-[#39433F]" : "border-[#C7AE82]/40"}`}>
+      <div className={`flex items-center justify-between px-3 py-2 border-b ${isDarkMode ? "border-[#39433F]" : "border-[#C7AE82]/40"}`}>
         <div className={`flex items-center gap-1 p-0.5 rounded-lg text-xs font-semibold ${isDarkMode ? "bg-[#222427]" : "bg-[#E6E0D2]"}`}>
           <button
             onClick={() => setActiveTab("properties")}
@@ -229,17 +260,6 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           </button>
         </div>
 
-        <button
-          onClick={onClose}
-          className={`foundry-icon-button rounded-md transition-colors cursor-pointer ${
-            isDarkMode
-              ? "hover:bg-[#222427] text-[#9A9D93] hover:text-[#E7E2D8]"
-              : "hover:bg-[#E6E0D2] text-[#62685F] hover:text-[#17191C]"
-          }`}
-          title="Close panel"
-        >
-          <X size={16} />
-        </button>
       </div>
 
       {/* Tab 1: Contextual Properties Panel */}
@@ -1142,6 +1162,6 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           )}
         </div>
       )}
-    </aside>
+    </FloatingPanelFrame>
   );
 };

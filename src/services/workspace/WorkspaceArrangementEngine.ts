@@ -483,6 +483,81 @@ class WorkspaceArrangementEngineService {
     }
   }
 
+  /**
+   * Tidy canvas objects into a grid. Uses the current selection (all unlocked objects when nothing
+   * is selected). Every object keeps its own size; grouped objects move together as one unit.
+   * Recorded as one workspace transaction so the ARRANGE undo button reverts it.
+   */
+  gridArrangeSelected(): { moved: number; cols: number; rows: number; usedSelection: boolean } {
+    const adapter = canvasIntelligenceService.getAdapter();
+    if (!adapter) return { moved: 0, cols: 0, rows: 0, usedSelection: false };
+    const all = adapter.getElements();
+    const selectedIds = new Set(adapter.getSelectedIds());
+    const usedSelection = selectedIds.size > 0;
+    const pool = all.filter(
+      (e) => e.type !== "connector" && !e.locked && (!usedSelection || selectedIds.has(e.id))
+    );
+    if (pool.length < 2) return { moved: 0, cols: 0, rows: 0, usedSelection };
+
+    // Units: a group moves as one block, everything else on its own.
+    const unitMap = new Map<string, BoardElement[]>();
+    for (const el of pool) {
+      const key = el.groupId ? `g:${el.groupId}` : `e:${el.id}`;
+      const list = unitMap.get(key);
+      if (list) list.push(el);
+      else unitMap.set(key, [el]);
+    }
+    const units = Array.from(unitMap.values()).map((members) => {
+      const b = spatialContextManager.getSelectionBounds(members)!;
+      return { members, x: b.x, y: b.y, w: b.width, h: b.height };
+    });
+
+    const origin = {
+      x: Math.min(...units.map((u) => u.x)),
+      y: Math.min(...units.map((u) => u.y)),
+    };
+    const avgH = units.reduce((a, u) => a + u.h, 0) / units.length;
+    // Reading order: bands of similar height first, then left to right.
+    units.sort((a, b) => {
+      const band = Math.abs(a.y - b.y) < avgH * 0.5 ? 0 : a.y - b.y;
+      return band !== 0 ? band : a.x - b.x;
+    });
+
+    const cols = Math.max(1, Math.ceil(Math.sqrt(units.length)));
+    const rows = Math.ceil(units.length / cols);
+    const colW = new Array<number>(cols).fill(0);
+    const rowH = new Array<number>(rows).fill(0);
+    units.forEach((u, i) => {
+      const c = i % cols;
+      const r = Math.floor(i / cols);
+      colW[c] = Math.max(colW[c], u.w);
+      rowH[r] = Math.max(rowH[r], u.h);
+    });
+    const CANVAS_GAP = 48;
+    const colX: number[] = [];
+    const rowY: number[] = [];
+    let cx = origin.x;
+    colW.forEach((w) => { colX.push(cx); cx += w + CANVAS_GAP; });
+    let cy = origin.y;
+    rowH.forEach((h) => { rowY.push(cy); cy += h + CANVAS_GAP; });
+
+    workspaceLayoutTransaction.beginTransaction("arrange:grid");
+    const updated: BoardElement[] = [];
+    units.forEach((u, i) => {
+      const c = i % cols;
+      const r = Math.floor(i / cols);
+      // Centre each object inside its cell so mixed sizes still look tidy.
+      const targetX = colX[c] + (colW[c] - u.w) / 2;
+      const targetY = rowY[r] + (rowH[r] - u.h) / 2;
+      const dx = Math.round(targetX - u.x);
+      const dy = Math.round(targetY - u.y);
+      if (dx === 0 && dy === 0) return;
+      for (const m of u.members) updated.push({ ...m, x: m.x + dx, y: m.y + dy });
+    });
+    if (updated.length) adapter.batchUpdateElements(updated, true);
+    return { moved: updated.length, cols, rows, usedSelection };
+  }
+
   preview(mode: ArrangementMode, scope: ArrangementScope, intent?: string): ArrangementResult {
     return this.computeArrangement(mode, scope, intent);
   }

@@ -15,7 +15,8 @@ import {
   FileText,
   Sparkles,
 } from "lucide-react";
-import { windowManager, FoundryWindow } from "../services/WindowManager";
+import { windowManager } from "../services/WindowManager";
+import { FloatingPanelFrame, useFloatingWindow } from "./FloatingPanelFrame";
 import { persistenceManager } from "../services/PersistenceManager";
 import { sharedDatabaseClient, AcademicNote } from "../services/data/SharedDatabaseClient";
 import { eventBus, FOUNDRY_EVENTS } from "../services/EventBus";
@@ -95,9 +96,14 @@ const COLOR_SWATCHES = ["#fef08a", "#b4e4f8", "#b1f2cf", "#e9d5ff", "#fca5a5", "
 export const STICKY_WINDOW_ID = "sticky-notes";
 
 export function StickyNotesPanel() {
-  const [winState, setWinState] = useState<FoundryWindow | null>(() =>
-    windowManager.getWindow(STICKY_WINDOW_ID)
-  );
+  const winState = useFloatingWindow({
+    windowId: STICKY_WINDOW_ID,
+    appId: "sticky-notes",
+    title: "Sticky Notes Studio",
+    defaultPosition: () => ({ x: Math.max(20, window.innerWidth - 440), y: 70 }),
+    defaultSize: () => ({ width: 396, height: 640 }),
+    zOffset: 2,
+  });
 
   const [notes, setNotes] = useState<StickyNoteItem[]>(() => {
     const saved = persistenceManager.getJson<StickyNoteItem[]>("foundry_sticky_notes");
@@ -156,67 +162,8 @@ export function StickyNotesPanel() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
-  // Dragging and resizing state for main window
-  const [isDragging, setIsDragging] = useState(false);
-  const [isResizing, setIsResizing] = useState(false);
-  const dragOffsetRef = useRef({ x: 0, y: 0 });
-  const resizeStartRef = useRef({ w: 0, h: 0, x: 0, y: 0 });
 
   useEffect(() => {
-    // Register window in windowManager if not already registered
-    if (!windowManager.getWindow(STICKY_WINDOW_ID)) {
-      const savedBounds = windowManager.getSavedLayout()?.windows?.[STICKY_WINDOW_ID];
-      windowManager.register({
-        windowId: STICKY_WINDOW_ID,
-        appId: "sticky-notes",
-        title: "Sticky Notes Studio",
-        displayMode: "floating",
-        position: savedBounds?.position ?? { x: Math.max(20, window.innerWidth - 440), y: 70 },
-        size: savedBounds?.size ?? { width: 396, height: 640 },
-        state: savedBounds?.state === "minimized" ? "minimized" : "normal",
-        visible: false,
-        zIndex: FOUNDRY_Z_LAYERS.floatingWorkspaceMin + 2,
-        resizable: true,
-        draggable: true,
-      });
-    }
-
-    const syncState = () => {
-      const w = windowManager.getWindow(STICKY_WINDOW_ID);
-      if (!w) {
-        setWinState((prev) => (prev ? null : prev));
-        return;
-      }
-      setWinState((prev) => {
-        if (
-          !prev ||
-          prev.visible !== w.visible ||
-          prev.focused !== w.focused ||
-          prev.state !== w.state ||
-          prev.zIndex !== w.zIndex ||
-          prev.position.x !== w.position.x ||
-          prev.position.y !== w.position.y ||
-          prev.size.width !== w.size.width ||
-          prev.size.height !== w.size.height
-        ) {
-          return { ...w };
-        }
-        return prev;
-      });
-    };
-
-    windowManager.mount(STICKY_WINDOW_ID, {
-      onShow: syncState,
-      onHide: syncState,
-      onFocus: syncState,
-      onMove: syncState,
-      onResize: syncState,
-      onMinimize: syncState,
-      onRestore: syncState,
-      onExpand: syncState,
-      onClose: syncState,
-    });
-
     const syncFromSqlNotes = async () => {
       const sqlNotes = await sharedDatabaseClient.fetchNotes();
       if (sqlNotes.length === 0) return;
@@ -294,28 +241,15 @@ export function StickyNotesPanel() {
     };
     window.addEventListener("foundry:youtube-create-sticky-note", onCreateFromYouTube);
 
-    const unsub = windowManager.subscribe(syncState);
-    syncState();
-
     return () => {
       window.removeEventListener("foundry:youtube-create-sticky-note", onCreateFromYouTube);
       unsubStorage();
-      unsub();
-      windowManager.unmount(STICKY_WINDOW_ID);
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
         toastTimerRef.current = null;
       }
     };
   }, []);
-
-  // Reset transient drag/resize state if window is hidden/closed
-  useEffect(() => {
-    if (!winState?.visible) {
-      setIsDragging(false);
-      setIsResizing(false);
-    }
-  }, [winState?.visible]);
 
   // Save notes persistence
   useEffect(() => {
@@ -447,105 +381,12 @@ export function StickyNotesPanel() {
     e.target.value = "";
   };
 
-  const isExpanded = winState?.state === "expanded";
-  const renderLeft = isExpanded ? 12 : (winState?.position.x ?? 100);
-  const renderTop = isExpanded ? 58 : (winState?.position.y ?? 70);
-  const renderWidth = isExpanded ? Math.min(820, window.innerWidth - 24) : (winState?.size.width ?? 396);
-  const renderHeight = isExpanded ? Math.max(380, window.innerHeight - 70) : (winState?.size.height ?? 640);
-
-  // Dragging handlers for main window
-  const handleTitlebarMouseDown = (e: React.MouseEvent) => {
-    if (e.button !== 0) return;
-    setIsDragging(true);
-    dragOffsetRef.current = { x: e.clientX - renderLeft, y: e.clientY - renderTop };
-    windowManager.focus(STICKY_WINDOW_ID);
-    e.preventDefault();
-  };
-
-  // Resizing handlers for main window
-  const handleResizeMouseDown = (e: React.MouseEvent) => {
-    if (e.button !== 0) return;
-    setIsResizing(true);
-    resizeStartRef.current = {
-      w: renderWidth,
-      h: renderHeight,
-      x: e.clientX,
-      y: e.clientY,
-    };
-    e.stopPropagation();
-    e.preventDefault();
-  };
-
-  useEffect(() => {
-    let rafId: number | null = null;
-
-    const handleMouseMove = (e: MouseEvent) => {
-      if (rafId !== null) return;
-      const clientX = e.clientX;
-      const clientY = e.clientY;
-
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        if (isDragging) {
-          const nx = clientX - dragOffsetRef.current.x;
-          const ny = clientY - dragOffsetRef.current.y;
-          windowManager.move(STICKY_WINDOW_ID, { x: nx, y: ny });
-        } else if (isResizing) {
-          const dw = clientX - resizeStartRef.current.x;
-          const dh = clientY - resizeStartRef.current.y;
-          const nw = Math.max(280, resizeStartRef.current.w + dw);
-          const nh = Math.max(380, resizeStartRef.current.h + dh);
-          windowManager.resize(STICKY_WINDOW_ID, { width: nw, height: nh });
-        }
-      });
-    };
-
-    const handleMouseUp = () => {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      setIsDragging(false);
-      setIsResizing(false);
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") handleMouseUp();
-    };
-
-    const handleVisibility = () => {
-      if (document.hidden) handleMouseUp();
-    };
-
-    if (isDragging || isResizing) {
-      window.addEventListener("mousemove", handleMouseMove, { passive: true });
-      window.addEventListener("mouseup", handleMouseUp);
-      window.addEventListener("pointerup", handleMouseUp);
-      window.addEventListener("pointercancel", handleMouseUp);
-      window.addEventListener("blur", handleMouseUp);
-      window.addEventListener("keydown", handleKeyDown);
-      document.addEventListener("visibilitychange", handleVisibility);
-    }
-    return () => {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
-      window.removeEventListener("pointerup", handleMouseUp);
-      window.removeEventListener("pointercancel", handleMouseUp);
-      window.removeEventListener("blur", handleMouseUp);
-      window.removeEventListener("keydown", handleKeyDown);
-      document.removeEventListener("visibilitychange", handleVisibility);
-    };
-  }, [isDragging, isResizing]);
-
   if (!winState || !winState.visible) {
     return null;
   }
 
   const isMinimized = winState.state === "minimized";
+  const renderWidth = winState.state === "expanded" ? Math.min(820, window.innerWidth - 24) : winState.size.width;
   const filteredNotes = notes.filter((n) => {
     const matchesCat = activeCategory === "All Notes" || n.category === activeCategory;
     const matchesSearch =
@@ -558,97 +399,22 @@ export function StickyNotesPanel() {
 
   const selectedNote = notes.find((n) => n.id === selectedNoteId);
 
-  const forceEndDrag = () => {
-    setIsDragging(false);
-    setIsResizing(false);
-  };
-
   return (
     <>
-      {/* Full-screen drag overlay to prevent iframe pointer trapping */}
-      {(isDragging || isResizing) && (
-        <div
-          className="fixed inset-0 bg-transparent select-none"
-          style={{
-            zIndex: FOUNDRY_Z_LAYERS.floatingWorkspaceMax + 1,
-            cursor: isResizing ? "nwse-resize" : "grabbing",
-          }}
-          onMouseUp={forceEndDrag}
-          onPointerUp={forceEndDrag}
-          onClick={forceEndDrag}
-        />
-      )}
-
-      {/* Main Sticky Notes Floating Window */}
-      <div
-        className={`fixed flex flex-col bg-[#202020] text-white border border-[#363636] rounded-xl shadow-2xl overflow-hidden select-none transition-shadow ${
-          isDragging ? "shadow-[0_32px_80px_rgba(0,0,0,0.85)] border-[#c58af9]" : ""
-        } ${isMinimized ? "h-11! overflow-hidden" : ""}`}
-        style={{
-          left: `${renderLeft}px`,
-          top: `${renderTop}px`,
-          width: `${renderWidth}px`,
-          height: isMinimized ? "44px" : `${renderHeight}px`,
-          zIndex: winState.zIndex,
-        }}
-        onMouseDown={() => {
-          windowManager.focus(STICKY_WINDOW_ID);
-        }}
+      {/* Main Sticky Notes floating window — shared frame (drag / 8-edge resize / raise / refit) */}
+      <FloatingPanelFrame
+        id="sticky-notes-panel"
+        windowId={STICKY_WINDOW_ID}
+        winState={winState}
+        title="Sticky Notes Studio"
+        icon={<div className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]" />}
+        surfaceClassName="bg-[#202020] border-[#363636]"
+        headerClassName="bg-[#202020]"
+        radius="xl"
+        minWidth={280}
+        minHeight={380}
+        expandedMaxWidth={820}
       >
-        {/* Title Bar */}
-        <div
-          className="h-11 px-3.5 flex items-center justify-between bg-[#202020] border-b border-white/5 cursor-grab active:cursor-grabbing shrink-0"
-          onMouseDown={handleTitlebarMouseDown}
-        >
-          <div className="flex items-center gap-2.5 pointer-events-none">
-            <div className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]" />
-            <span className="text-xs font-medium text-gray-200 tracking-tight">
-              Sticky Notes Studio
-            </span>
-          </div>
-          <div
-            className="flex items-center gap-1"
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="w-[1px] h-4 bg-[#383838] mx-0.5" />
-            <button
-              className="w-8 h-7 rounded flex items-center justify-center text-gray-300 hover:bg-white/10 hover:text-white transition-colors"
-              onClick={() => {
-                if (isMinimized) {
-                  windowManager.restore(STICKY_WINDOW_ID);
-                } else {
-                  windowManager.minimize(STICKY_WINDOW_ID);
-                }
-              }}
-              title={isMinimized ? "Restore" : "Minimize"}
-            >
-              <Minimize2 size={13} />
-            </button>
-            <button
-              className="w-8 h-7 rounded flex items-center justify-center text-gray-300 hover:bg-white/10 hover:text-white transition-colors"
-              onClick={() => {
-                if (winState.state === "expanded") {
-                  windowManager.restore(STICKY_WINDOW_ID);
-                } else {
-                  windowManager.expand?.(STICKY_WINDOW_ID);
-                }
-              }}
-              title="Expand / Reset"
-            >
-              <Maximize2 size={13} />
-            </button>
-            <div className="w-[1px] h-4 bg-[#383838] mx-0.5" />
-            <button
-              className="w-8 h-7 rounded flex items-center justify-center text-gray-300 hover:bg-red-600 hover:text-white transition-colors"
-              onClick={() => windowManager.close(STICKY_WINDOW_ID)}
-              title="Close"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </div>
-
         {/* Window Content */}
         {!isMinimized && (
           <div className="flex-1 flex flex-col overflow-hidden">
@@ -946,16 +712,6 @@ export function StickyNotesPanel() {
               </div>
             )}
 
-            {/* Bottom Resize Handle */}
-            <div
-              className="absolute right-1 bottom-1 w-6 h-6 flex items-center justify-center cursor-nwse-resize text-gray-400 hover:text-white"
-              onMouseDown={handleResizeMouseDown}
-              title="Drag to resize window"
-            >
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M2 10L10 2M6 10L10 6" />
-              </svg>
-            </div>
           </div>
         )}
 
@@ -966,7 +722,7 @@ export function StickyNotesPanel() {
             <span>{toastMessage}</span>
           </div>
         )}
-      </div>
+      </FloatingPanelFrame>
 
       {/* Torn-Out Single Sticky Notes */}
       {tornNotes.map((torn) => (
@@ -998,62 +754,39 @@ interface TornNoteCardProps {
 function TornNoteCard({ torn, onClose, onUpdate }: TornNoteCardProps) {
   const [pos, setPos] = useState({ x: torn.x, y: torn.y });
   const [isDragging, setIsDragging] = useState(false);
-  const dragRef = useRef({ x: 0, y: 0 });
-
-  const handleMouseDown = (e: React.MouseEvent) => {
+  // Pointer-event drag (mouse, touch, pen) with capture, Esc/blur/pointercancel cancel and a
+  // viewport clamp — same behaviour as FloatingPanelFrame.
+  const handleMouseDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
+    const target = e.currentTarget as HTMLElement;
+    const sx = e.clientX, sy = e.clientY, start = { ...pos }, pid = e.pointerId;
+    try { target.setPointerCapture(pid); } catch { /* ignore */ }
     setIsDragging(true);
-    dragRef.current = { x: e.clientX - pos.x, y: e.clientY - pos.y };
-    e.preventDefault();
-  };
-
-  useEffect(() => {
-    let rafId: number | null = null;
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!isDragging || rafId !== null) return;
-      const clientX = e.clientX;
-      const clientY = e.clientY;
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        setPos({
-          x: clientX - dragRef.current.x,
-          y: clientY - dragRef.current.y,
-        });
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== pid) return;
+      setPos({
+        x: Math.max(0, Math.min(window.innerWidth - 80, start.x + ev.clientX - sx)),
+        y: Math.max(0, Math.min(window.innerHeight - 40, start.y + ev.clientY - sy)),
       });
     };
-    const handleMouseUp = () => {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
+    const finish = () => {
+      try { target.releasePointerCapture(pid); } catch { /* ignore */ }
+      target.removeEventListener("pointermove", move);
+      target.removeEventListener("pointerup", finish);
+      target.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("keydown", key, true);
       setIsDragging(false);
     };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") handleMouseUp();
-    };
-
-    if (isDragging) {
-      window.addEventListener("mousemove", handleMouseMove, { passive: true });
-      window.addEventListener("mouseup", handleMouseUp);
-      window.addEventListener("pointerup", handleMouseUp);
-      window.addEventListener("pointercancel", handleMouseUp);
-      window.addEventListener("blur", handleMouseUp);
-      window.addEventListener("keydown", handleKeyDown);
-    }
-    return () => {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
-      window.removeEventListener("pointerup", handleMouseUp);
-      window.removeEventListener("pointercancel", handleMouseUp);
-      window.removeEventListener("blur", handleMouseUp);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isDragging]);
+    const cancel = () => { setPos(start); finish(); };
+    const key = (ev: KeyboardEvent) => { if (ev.key === "Escape") cancel(); };
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", finish);
+    target.addEventListener("pointercancel", cancel);
+    window.addEventListener("blur", cancel);
+    window.addEventListener("keydown", key, true);
+    e.preventDefault();
+  };
 
   return (
     <>
@@ -1078,7 +811,8 @@ function TornNoteCard({ torn, onClose, onUpdate }: TornNoteCardProps) {
       >
       <div
         className="h-7 w-full cursor-grab active:cursor-grabbing flex items-center justify-between px-2.5 bg-black/10 shrink-0"
-        onMouseDown={handleMouseDown}
+        style={{ touchAction: "none" }}
+        onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("button")) handleMouseDown(e); }}
       >
         <span className="text-[10px] font-bold opacity-60 uppercase tracking-wider">Torn Note</span>
         <div

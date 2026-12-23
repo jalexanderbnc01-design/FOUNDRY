@@ -11,6 +11,7 @@ import {
 import { generateId } from "../../utils/canvasMath";
 import { spatialContextManager } from "./SpatialContextManager";
 import { canvasIntelligenceService } from "./CanvasIntelligenceService";
+import type { PortType, PermissionClassification } from "./ConnectedDataflow";
 
 export const ALL_RELATIONSHIP_TYPES: RelationshipType[] = [
   "related_to",
@@ -115,6 +116,19 @@ function tokenizeKeywords(text: string): Set<string> {
   return new Set(words);
 }
 
+/** A candidate link from the suggestion engine. Not stored until committed. */
+export interface RelationshipSuggestionDraft {
+  draftId: string;
+  boardId: string;
+  fromId: string;
+  toId: string;
+  type: RelationshipType;
+  label: string;
+  strength: number;
+  evidence: string;
+  sourceDocumentIds: string[];
+}
+
 class RelationshipEngineService {
   private relationships: Map<string, CanvasRelationship> = new Map();
   private loadedBoards: Set<string> = new Set();
@@ -123,6 +137,33 @@ class RelationshipEngineService {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Publish a bounded, typed snapshot through an existing approved edge. */
+  async publishTypedData(params: {
+    workspaceId?: string;
+    connectionId: string;
+    sourcePanelId: string;
+    sourcePort: string;
+    sourcePortType: PortType;
+    destinationPanelId: string;
+    destinationPort: string;
+    destinationPortType: PortType;
+    dataType: PortType;
+    inlinePayload?: unknown;
+    payloadReference?: string;
+    packageId?: string;
+    packageRevision?: number;
+    courseId?: string;
+    lessonId?: string;
+    sourceRecordRefs: string[];
+    permissionClassification: PermissionClassification;
+  }): Promise<any> {
+    const response = await fetch("/api/canvas/dataflow/transfers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(params) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.envelope) throw new Error(data.error || data.code || "CONNECTED_TRANSFER_FAILED");
+    window.postMessage({ type: "foundry:connected-data", envelopes: [data.envelope] }, "*");
+    return data.envelope;
   }
 
   private notify() {
@@ -187,6 +228,13 @@ class RelationshipEngineService {
     status?: "approved" | "proposed";
     createdBy?: "user" | "ai";
     createVisualConnector?: boolean;
+     sourcePort?: string;
+     destinationPort?: string;
+     sourcePortType?: PortType;
+     destinationPortType?: PortType;
+     connectionStatus?: CanvasRelationship["connectionStatus"];
+    /** When true, a rejected or failed save throws and the in-memory row is rolled back. */
+    persistStrict?: boolean;
   }): Promise<CanvasRelationship> {
     const boardId = params.boardId || canvasIntelligenceService.getAdapter()?.getBoardId() || "default";
     const now = Date.now();
@@ -204,6 +252,11 @@ class RelationshipEngineService {
       createdBy: params.createdBy || "user",
       createdAt: now,
       updatedAt: now,
+      sourcePort: params.sourcePort,
+      destinationPort: params.destinationPort,
+      sourcePortType: params.sourcePortType,
+      destinationPortType: params.destinationPortType,
+      connectionStatus: params.connectionStatus || "idle",
     };
 
     // Create visual connector if approved and requested, BEFORE persisting the
@@ -216,14 +269,24 @@ class RelationshipEngineService {
     this.relationships.set(rel.id, rel);
     this.notify();
 
-    // Persist to SQLite
+    // Persist to SQLite. Strict callers get a rejection and the row is rolled back;
+    // other callers keep the original best-effort behaviour.
     try {
-      await fetch("/api/canvas/relationships", {
+      const res = await fetch("/api/canvas/relationships", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(rel),
       });
-    } catch {}
+      if (!res.ok && params.persistStrict) {
+        throw new Error(`Relationship save failed (HTTP ${res.status})`);
+      }
+    } catch (err) {
+      if (params.persistStrict) {
+        this.relationships.delete(rel.id);
+        this.notify();
+        throw err;
+      }
+    }
 
     return rel;
   }
@@ -486,11 +549,15 @@ class RelationshipEngineService {
    * shared course, shared sourceDocumentIds, containment, or meaningful keyword overlap.
    * Never fabricates claims or citations.
    */
-  async suggestRelationships(
+  /**
+   * Pure preview: computes candidate links and writes nothing (no store change,
+   * no server call). Persist a candidate with commitSuggestionDraft().
+   */
+  previewRelationshipSuggestions(
     boardId: string,
     elements: BoardElement[],
     targetIds?: string[]
-  ): Promise<CanvasRelationship[]> {
+  ): RelationshipSuggestionDraft[] {
     const candidates = elements.filter((e) => e.type !== "connector");
     const focusSet = targetIds && targetIds.length > 0 ? new Set(targetIds) : null;
     const existingPairs = new Set<string>();
@@ -507,7 +574,7 @@ class RelationshipEngineService {
       }
     }
 
-    const suggestions: CanvasRelationship[] = [];
+    const suggestions: RelationshipSuggestionDraft[] = [];
     const tokensMap = new Map<string, Set<string>>();
     for (const el of candidates) {
       tokensMap.set(el.id, tokenizeKeywords(`${el.title || ""} ${el.content || ""}`));
@@ -568,7 +635,8 @@ class RelationshipEngineService {
         if (inferredType) {
           const fromEl = a.type === "document-card" ? b : a;
           const toEl = fromEl === a ? b : a;
-          const created = await this.createRelationship({
+          suggestions.push({
+            draftId: `draft_${a.id}_${b.id}`,
             boardId,
             fromId: fromEl.id,
             toId: toEl.id,
@@ -577,17 +645,54 @@ class RelationshipEngineService {
             strength,
             evidence,
             sourceDocumentIds: sharedDocs,
-            status: "proposed",
-            createdBy: "ai",
-            createVisualConnector: false,
           });
-          suggestions.push(created);
           existingPairs.add(`${a.id}->${b.id}`);
         }
       }
     }
 
     return suggestions;
+  }
+
+  /**
+   * Persists previewed candidates as "proposed" links. Used by the AI tool path,
+   * which keeps its original best-effort persistence.
+   */
+  async suggestRelationships(
+    boardId: string,
+    elements: BoardElement[],
+    targetIds?: string[]
+  ): Promise<CanvasRelationship[]> {
+    const drafts = this.previewRelationshipSuggestions(boardId, elements, targetIds);
+    const created: CanvasRelationship[] = [];
+    for (const draft of drafts) {
+      created.push(await this.createRelationship({ ...this.proposalParams(draft), persistStrict: false }));
+    }
+    return created;
+  }
+
+  /**
+   * Writes one previewed candidate as a "proposed" link for review. Throws if the
+   * server rejects the save; the in-memory row is removed so nothing looks saved.
+   */
+  async commitSuggestionDraft(draft: RelationshipSuggestionDraft): Promise<CanvasRelationship> {
+    return this.createRelationship({ ...this.proposalParams(draft), persistStrict: true });
+  }
+
+  private proposalParams(draft: RelationshipSuggestionDraft) {
+    return {
+      boardId: draft.boardId,
+      fromId: draft.fromId,
+      toId: draft.toId,
+      type: draft.type,
+      label: draft.label,
+      strength: draft.strength,
+      evidence: draft.evidence,
+      sourceDocumentIds: draft.sourceDocumentIds,
+      status: "proposed" as const,
+      createdBy: "ai" as const,
+      createVisualConnector: false,
+    };
   }
 
   findRelated(objectId: string, boardId = "default"): Array<{ relationship: CanvasRelationship; otherId: string }> {

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useMemo } from "react";
+import { useEscapeToClose } from "../hooks/useEscapeToClose";
 import DOMPurify from "dompurify";
 import {
   X,
@@ -142,6 +143,7 @@ export const HtmlUploadModal: React.FC<HtmlUploadModalProps> = ({
     return htmlCode.split("\n").length;
   }, [htmlCode]);
 
+  useEscapeToClose(isOpen, onClose);
   if (!isOpen) return null;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {

@@ -65,6 +65,7 @@ import { applicationObjectManager } from "./services/canvas/ApplicationObjectMan
 import { FOUNDRY_Z_LAYERS, THEME } from "./theme";
 import { computeSelectionBounds, generateId } from "./utils/canvasMath";
 import { sanitizeViewport, viewportStorageKey } from "./utils/displaySizes";
+import { StudentHubPanel, readStudentHubHash } from "./components/studentHub/StudentHubPanel";
 import {
   convertFreehandToVectorPath,
   shapeToVectorNodes,
@@ -225,6 +226,18 @@ export default function App() {
 
   // Dual-mode Toolbar Visibility
   const [showDrawingToolbar, setShowDrawingToolbar] = useState(false);
+  // Student Hub route: null when closed. Restored from a #student-hub deep link.
+  const [studentHubRoute, setStudentHubRoute] = useState<ReturnType<typeof readStudentHubHash>>(() =>
+    typeof window !== "undefined" ? readStudentHubHash(window.location.hash) : null,
+  );
+  useEffect(() => {
+    const onHashChange = () => {
+      const route = readStudentHubHash(window.location.hash);
+      if (route) setStudentHubRoute(route);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
   const [showVectorToolbar, setShowVectorToolbar] = useState(false);
 
   // Drawing Mode Settings
@@ -243,7 +256,7 @@ export default function App() {
   const [vectorStrokeCap, setVectorStrokeCap] = useState<"round" | "butt" | "square">("round");
   const [vectorStrokeJoin, setVectorStrokeJoin] = useState<"round" | "miter" | "bevel">("round");
 
-  // Clean Board Mode (Zen canvas triggered by Tab)
+  // Clean Board Mode (Zen canvas triggered by the backtick key)
   const [isCleanBoardMode, setIsCleanBoardMode] = useState<boolean>(false);
 
   // View Mode: "flat" | "presentation"
@@ -576,6 +589,13 @@ export default function App() {
       } else if (data.type === "foundry:sim-changed") {
         void sharedDatabaseClient.fetchSimulationState(data.courseId, true);
         void sharedDatabaseClient.fetchDocuments();
+      } else if (data.type === "foundry:survey-summary") {
+        // Survey Engine card -> Choice Board. Only accept it from a Survey Engine panel iframe.
+        const fromSurveyPanel = Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe[title="Survey Engine Panel"]'))
+          .some((f) => f.contentWindow === event.source);
+        if (fromSurveyPanel && data.payload && typeof data.payload === "object") {
+          educationControllerAdapter.sendSurveySummary(data.payload as Record<string, unknown>);
+        }
       } else if (data.type === "foundry:sticky-notes-action") {
         const frame = ctrl.getFrame?.();
         if (
@@ -890,8 +910,8 @@ export default function App() {
       commitOperation: (op) => liveHostStateRef.current.executeOperation(op),
       undo: () => liveHostStateRef.current.undo(),
       redo: () => liveHostStateRef.current.redo(),
-      openAppCard: (appId) => {
-        educationControllerAdapter.openApp(appId);
+      openAppCard: (appId, artifactId, courseId) => {
+        educationControllerAdapter.openApp(appId, { artifactId, courseId });
       },
       openSourceDocument: () => {
         educationControllerAdapter.openApp("knowledge-base");
@@ -2247,7 +2267,7 @@ export default function App() {
           <span className="font-semibold tracking-wide">Clean Board Mode</span>
           <span className="opacity-40">•</span>
           <span className="text-[#8B929C]">
-            Press <kbd className="font-mono bg-[#202327] px-1.5 py-0.5 rounded text-[11px] border border-[#292C30] text-[#F5F5F5]">Tab</kbd> to restore UI
+            Press <kbd className="font-mono bg-[#202327] px-1.5 py-0.5 rounded text-[11px] border border-[#292C30] text-[#F5F5F5]">`</kbd> to restore UI
           </span>
           <button
             onClick={() => setIsCleanBoardMode(false)}
@@ -2307,6 +2327,7 @@ export default function App() {
           showPeerCursors={showPeerCursors}
           onToggleShowPeerCursors={() => setShowPeerCursors((prev) => !prev)}
           onOpenSettings={() => openSystemSettings("general")}
+          onOpenStudentHub={() => setStudentHubRoute({ section: "overview", courseKey: null })}
           onSave={() => void handleSaveNow()}
           onSaveAs={() => void handleSaveAs()}
           onCreateCheckpoint={() => void handleCreateCheckpoint()}
@@ -2804,6 +2825,12 @@ export default function App() {
         onRecoveryStateChange={setRecoveryInProgress}
       />
 
+      <StudentHubPanel
+        open={studentHubRoute !== null}
+        onClose={() => setStudentHubRoute(null)}
+        initialSection={studentHubRoute?.section ?? "overview"}
+        initialCourseKey={studentHubRoute?.courseKey ?? null}
+      />
       {/* Education Settings embed host — mounts migrated system panels over
           the controller iframe's .es-main area (Settings Consolidation Phase 2) */}
       <EducationSettingsHost

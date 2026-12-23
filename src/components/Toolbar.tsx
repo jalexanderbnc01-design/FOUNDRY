@@ -189,6 +189,17 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     return "select";
   });
 
+  // Phase 8A-H-A: below 768px the left rail is collapsed behind a toggle so it does not cover the content.
+  const [narrowViewport, setNarrowViewport] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
+  const [narrowRailOpen, setNarrowRailOpen] = useState(false);
+  useEffect(() => {
+    const mql = window.matchMedia("(max-width: 767px)");
+    const onChange = () => setNarrowViewport(mql.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  const railCollapsed = narrowViewport && !narrowRailOpen;
+
   const [showReactionsPopover, setShowReactionsPopover] = useState(false);
 
   const railMode = propRailMode ?? internalRailMode;
@@ -240,13 +251,25 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   return (
     <div className="fixed left-5 top-1/2 -translate-y-1/2 z-40 flex items-start gap-2.5 pointer-events-none select-none">
+      {narrowViewport && (
+        <button
+          type="button"
+          onClick={() => setNarrowRailOpen((open) => !open)}
+          aria-expanded={narrowRailOpen}
+          aria-controls="main-canvas-toolbar"
+          className="pointer-events-auto foundry-control h-9 min-w-[44px] rounded-md border px-2 text-xs font-semibold shadow-sm"
+          style={{ background: isDarkMode ? "#222427" : "#ffffff", color: isDarkMode ? "#E8EAED" : "#0B0D0F", borderColor: isDarkMode ? "#35383C" : "#d6d3d1" }}
+        >
+          {narrowRailOpen ? "Hide tools" : "Tools"}
+        </button>
+      )}
       {/* 1. Primary Left Rail with Top Mode Switcher (SELECT | DRAW | VECTOR) */}
       <div
         id="main-canvas-toolbar"
-        className={`foundry-panel foundry-scroll-area pointer-events-auto flex max-h-[calc(100vh-12.5rem)] flex-col items-center gap-2 overflow-y-auto p-2 backdrop-blur-md rounded-lg border shadow-xl transition-colors duration-150 ${
+        className={`${railCollapsed ? "!hidden " : ""}foundry-panel foundry-scroll-area sg-float-offset pointer-events-auto flex max-h-[calc(100vh-12.5rem)] flex-col items-center gap-2 overflow-y-auto p-2 rounded-lg transition-colors duration-150 ${
           isDarkMode
-            ? "bg-[#17191C]/95 border-[#35383C] shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
-            : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 shadow-[0_12px_32px_rgba(0,0,0,0.1)]"
+            ? "sg-surface sg-layer-floating"
+            : "border backdrop-blur-md bg-[#F2EFE7]/95 border-[#C7AE82]/60 shadow-[0_12px_32px_rgba(0,0,0,0.1)]"
         }`}
       >
         {/* UI-STD-001: System Console toggle — very top of the main toolbar, above SELECT | DRAW | VECTOR */}

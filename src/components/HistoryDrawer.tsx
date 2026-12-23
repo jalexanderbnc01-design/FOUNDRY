@@ -1,4 +1,5 @@
 import React from "react";
+import { useEscapeToClose } from "../hooks/useEscapeToClose";
 import { X, History, Clock, ArrowLeft, RotateCcw, User, Layers } from "lucide-react";
 import { ActivityLogItem } from "../types";
 
@@ -19,6 +20,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
   onUndoBoardAction,
   isDarkMode = false,
 }) => {
+  useEscapeToClose(isOpen, onClose);
   if (!isOpen) return null;
 
   const formatTime = (ts: number) => {

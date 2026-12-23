@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { putNotebookPages } from "../services/slateLibrary/notebookPageStore";
 import DOMPurify from "dompurify";
 import { Code2, Sparkles } from "lucide-react";
 import {
@@ -31,6 +32,8 @@ import {
   getConnectorEndpoint,
   getElementCenter,
   resolveConnectorEndpoints,
+  computeConnectorSlots,
+  curveHitsObstacles,
   routeOrthogonalAvoid,
   type RouteObstacle,
   computeSelectionBounds,
@@ -222,6 +225,12 @@ export const Canvas: React.FC<CanvasProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [relationshipInspectorOpen, setRelationshipInspectorOpen] = useState(false);
+  // Connect / context-menu requests ask the inspector to preview candidate links (nothing is saved).
+  const [relationshipSuggestRequest, setRelationshipSuggestRequest] = useState<{ nonce: number; targetIds: string[] } | null>(null);
+  const requestRelationshipPreview = (targetIds: string[]) => {
+    setRelationshipSuggestRequest((prev) => ({ nonce: (prev?.nonce ?? 0) + 1, targetIds }));
+    setRelationshipInspectorOpen(true);
+  };
 
   // Phase 5 — document synchronization wiring (metadata-only, deduplicated).
   //  - Refresh on board open: check every referenced document once on mount.
@@ -518,6 +527,9 @@ export const Canvas: React.FC<CanvasProps> = ({
             path: d?.path || undefined,
           }))
           .filter((r: SlateDocumentReference) => r.documentId);
+        // Lesson Notebook pages carry a text snapshot so the card can render at once.
+        const nbPages = docs.map((d: any) => d?.notebook).filter(Boolean);
+        if (nbPages.length) putNotebookPages(nbPages);
         if (refs.length > 0) {
           window.dispatchEvent(
             new CustomEvent("foundry:insert-slate-documents", {
@@ -665,13 +677,34 @@ export const Canvas: React.FC<CanvasProps> = ({
   // Lightweight direct route while dragging; refined obstacle route after release.
   // Cache keyed by connector id + input signature keeps unaffected connectors'
   // routePoints identity stable so memoized ConnectorView skips re-render.
+  // Smart connectors: fan out connectors that share one card edge.
+  const connectorSlots = useMemo(
+    () => computeConnectorSlots(effectiveElements, elementById),
+    [effectiveElements, elementById]
+  );
+
   const routeCacheRef = useRef(new Map<string, { sig: string; points: Point[] }>());
   const connectorRoutes = useMemo(() => {
     const result = new Map<string, Point[]>();
-    const avoidConnectors = effectiveElements.filter((el) => el.type === "connector" && el.routing === "avoid");
-    if (avoidConnectors.length === 0) return result;
     const dragging = dragMode !== "none";
     const obstacles = effectiveElements.filter((el) => el.type !== "connector");
+    // Cards a curve should not pass through (frames/drawings are containers or marks, not obstacles).
+    const solid = obstacles.filter((o) => o.type !== "frame" && o.type !== "draw" && o.type !== "freehand" && o.type !== "vectorPath");
+    const avoidConnectors = effectiveElements.filter((el) => {
+      if (el.type !== "connector") return false;
+      if (el.routing === "avoid") return true;
+      // Smart detour: a plain curved connector between two cards re-routes only if its curve actually
+      // crosses another card. Not while dragging (kept cheap and stable).
+      if (dragging || el.routing === "direct") return false;
+      const style = el.lineStyle || "curved";
+      if (style !== "curved") return false;
+      const sId = el.startBinding?.elementId, eId = el.endBinding?.elementId;
+      if (!sId || !eId) return false;
+      const r = resolveConnectorEndpoints(el, elementById, connectorSlots.get(el.id));
+      const others = solid.filter((o) => o.id !== sId && o.id !== eId);
+      return curveHitsObstacles(r.startPoint, r.endPoint, r.startSide, r.endSide, others);
+    });
+    if (avoidConnectors.length === 0) return result;
     const obsSig = dragging
       ? "drag"
       : JSON.stringify(
@@ -682,7 +715,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       if (!liveIds.has(key)) routeCacheRef.current.delete(key);
     }
     for (const el of avoidConnectors) {
-      const { startPoint, endPoint } = resolveConnectorEndpoints(el, elementById);
+      const { startPoint, endPoint } = resolveConnectorEndpoints(el, elementById, connectorSlots.get(el.id));
       const sig = JSON.stringify([
         Math.round(startPoint.x),
         Math.round(startPoint.y),
@@ -716,7 +749,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       result.set(el.id, points);
     }
     return result;
-  }, [effectiveElements, elementById, dragMode]);
+  }, [effectiveElements, elementById, dragMode, connectorSlots]);
 
   // UI-STD-001 Phase 2: stable callbacks so memoized ElementViews skip re-renders
   // when their own element has not changed.
@@ -1118,13 +1151,19 @@ export const Canvas: React.FC<CanvasProps> = ({
           x: lastMouseScreen.current.x,
           y: lastMouseScreen.current.y,
         });
-      } else if (e.key === "Tab") {
+      } else if (
+        // Tab and Shift+Tab are left to the browser so keyboard users can move focus (WCAG 2.1.1).
+        // Clean Board moves to the backtick key and Presentation Mode to Shift+backtick (~).
+        (e.key === "`" || e.key === "~") &&
+        !e.ctrlKey && !e.metaKey && !e.altKey &&
+        !(activeEl && activeEl !== document.body && activeEl.closest('a[href],button,select,summary,[role="button"],[role="tab"],[role="menuitem"],[role="dialog"],[aria-modal="true"]'))
+      ) {
         e.preventDefault();
-        if (e.shiftKey) {
-          // Shift + Tab: toggle Presentation Mode
+        if (e.key === "~") {
+          // Shift + `: toggle Presentation Mode
           setViewMode?.(viewMode === "presentation" ? "flat" : "presentation");
         } else {
-          // Tab: toggle Clean Board Mode
+          // `: toggle Clean Board Mode
           onToggleCleanBoard?.();
         }
       } else if (e.key === "0" && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -1707,6 +1746,12 @@ export const Canvas: React.FC<CanvasProps> = ({
 
   // Mouse Move handler
   const handleMouseMove = (e: React.MouseEvent) => {
+    // A release outside this document (over an embedded app iframe, another window, a native
+    // menu) never delivers mouseup here; the next move with no button held ends the drag.
+    if (dragMode !== "none" && e.buttons === 0) {
+      handleMouseUpRef.current();
+      return;
+    }
     const screenPos = { x: e.clientX, y: e.clientY };
     const worldPos = screenToWorld(screenPos.x, screenPos.y, viewport);
 
@@ -2449,6 +2494,14 @@ export const Canvas: React.FC<CanvasProps> = ({
   const handleMouseUpRef = useRef(handleMouseUp);
   handleMouseUpRef.current = handleMouseUp;
 
+  // While dragging, embedded apps (iframes inside cards) must not swallow the pointer — otherwise
+  // moving or releasing over one leaves the drag stuck to the cursor.
+  useEffect(() => {
+    if (dragMode === "none") return;
+    document.body.classList.add("foundry-canvas-dragging");
+    return () => document.body.classList.remove("foundry-canvas-dragging");
+  }, [dragMode]);
+
   useEffect(() => {
     if (dragMode === "none") return;
     const endActiveDrag = () => {
@@ -2790,6 +2843,8 @@ export const Canvas: React.FC<CanvasProps> = ({
                     isSelected={isSelected}
                     isDarkMode={isDarkMode}
                     routePoints={connectorRoutes.get(el.id)}
+                    startSlot={connectorSlots.get(el.id)?.start ? `${connectorSlots.get(el.id)!.start!.index}/${connectorSlots.get(el.id)!.start!.count}` : undefined}
+                    endSlot={connectorSlots.get(el.id)?.end ? `${connectorSlots.get(el.id)!.end!.index}/${connectorSlots.get(el.id)!.end!.count}` : undefined}
                   />
                 ) : (
                   <ElementView
@@ -2844,7 +2899,7 @@ export const Canvas: React.FC<CanvasProps> = ({
             (() => {
               const el = elementById.get(selectedIds[0]);
               if (!el || el.type !== "connector") return null;
-              const { startPoint, endPoint } = resolveConnectorEndpoints(el, elementById);
+              const { startPoint, endPoint } = resolveConnectorEndpoints(el, elementById, connectorSlots.get(el.id));
               const z = Math.max(0.1, viewport.zoom);
               const r = 6 / z;
               const renderHandle = (point: Point, end: "start" | "end") => (
@@ -3383,7 +3438,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       )}
 
       {/* Floating HUD Controls (HTML Upload) */}
-      <div className="absolute top-18 right-5 z-30 flex items-center gap-2 pointer-events-auto select-none">
+      <div className="phase8a-hud absolute top-18 right-5 z-30 flex items-center gap-2 pointer-events-auto select-none">
         {onOpenUploadModal && (
           <button
             onClick={onOpenUploadModal}
@@ -3483,24 +3538,15 @@ export const Canvas: React.FC<CanvasProps> = ({
           const plan = layoutEngine.applyLayoutNow({ type: "grid" }, targetIds, "layout.apply");
           showToast(plan.summary);
         }}
-        onSuggestConnections={async () => {
+        onSuggestConnections={() => {
           const targetIds =
             selectedIds.length > 0
               ? selectedIds
               : contextMenu.targetElement
               ? [contextMenu.targetElement.id]
               : [];
-          const suggestions = await relationshipEngine.suggestRelationships(
-            boardId,
-            elements,
-            targetIds
-          );
-          setRelationshipInspectorOpen(true);
-          showToast(
-            suggestions.length > 0
-              ? `Suggested ${suggestions.length} semantic relationship(s).`
-              : "Opened Relationship Inspector."
-          );
+          requestRelationshipPreview(targetIds);
+          showToast("Opened Relationship Inspector. Suggestions are not saved until you add them.");
         }}
         isDarkMode={isDarkMode}
       />
@@ -3512,7 +3558,7 @@ export const Canvas: React.FC<CanvasProps> = ({
         selectedIds={selectedIds}
         viewport={viewport}
         editingId={editingId}
-        onOpenRelationships={() => setRelationshipInspectorOpen(true)}
+        onOpenRelationships={() => requestRelationshipPreview(selectedIds)}
         onNotify={showToast}
       />
 
@@ -3524,6 +3570,7 @@ export const Canvas: React.FC<CanvasProps> = ({
         elements={elements}
         selectedIds={selectedIds}
         onNotify={showToast}
+        suggestRequest={relationshipSuggestRequest}
       />
 
       {/* Phase 4: Create Connection menu (Workflow-handle drag drop) */}

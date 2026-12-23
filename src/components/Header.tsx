@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { UserPresence, ViewMode, ToolType, ShapeType, BoardElement, BoardMetadata } from "../types";
 import { Logo } from "./Logo";
+import { workspaceArrangementEngine } from "../services/workspace/WorkspaceArrangementEngine";
 import { THEME } from "../theme";
 import { AppMenuDrawer } from "./AppMenuDrawer";
 import { EducationAppsMenu } from "./EducationAppsMenu";
@@ -102,6 +103,7 @@ export interface HeaderProps {
   showPeerCursors?: boolean;
   onToggleShowPeerCursors?: () => void;
   onOpenSettings?: () => void;
+  onOpenStudentHub?: () => void;
   // UI-STD-001 Phase 8 — File menu save/recovery commands.
   onSave?: () => void;
   onSaveAs?: () => void;
@@ -188,6 +190,7 @@ export const Header: React.FC<HeaderProps> = ({
   showPeerCursors = true,
   onToggleShowPeerCursors,
   onOpenSettings,
+  onOpenStudentHub,
   onSave,
   onSaveAs,
   onCreateCheckpoint,
@@ -1342,6 +1345,19 @@ export const Header: React.FC<HeaderProps> = ({
 
                   <div className="my-1 border-t" style={{ borderColor: THEME.borderMain }} />
 
+                  <button
+                    onClick={() => {
+                      workspaceArrangementEngine.gridArrangeSelected();
+                      closeAllMenus();
+                    }}
+                    className={menuItemClass}
+                  >
+                    <span>Arrange in Grid</span>
+                    <kbd className={kbdClass}>⇧G</kbd>
+                  </button>
+
+                  <div className="my-1 border-t" style={{ borderColor: THEME.borderMain }} />
+
                   {/* Alignment */}
                   <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF]">Align</div>
                   <div className="grid grid-cols-3 gap-1 px-3 py-1">
@@ -1914,6 +1930,7 @@ export const Header: React.FC<HeaderProps> = ({
         }}
         onOpenSettings={onOpenSettings}
         onOpenAccount={onOpenAccount}
+        onOpenStudentHub={onOpenStudentHub}
         preventOutsideClose={preventDrawerOutsideClose}
         currentUser={currentUser}
       />

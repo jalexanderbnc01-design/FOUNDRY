@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useEscapeToClose } from "../hooks/useEscapeToClose";
 import {
   Download,
   X,
@@ -43,6 +44,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [transparentBg, setTransparentBg] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
+  useEscapeToClose(isOpen, onClose);
   if (!isOpen) return null;
 
   const selectedCount = selectedIds.length;

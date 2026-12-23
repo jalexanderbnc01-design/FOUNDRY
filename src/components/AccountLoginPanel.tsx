@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { googleOAuthManager, GoogleAccountState } from "../services/google/GoogleOAuthManager";
+import { StateMessage } from "./ui/StateMessage";
 
 export type AccountPanelMode = "login" | "signup" | "reset";
 
@@ -12,6 +13,11 @@ export interface AccountLoginPanelProps {
   onOpenWorkspaceSettings?: () => void;
 }
 
+/**
+ * Phase 6: restyled to the Foundry student design system (see styles/student-ui.css).
+ * Visual changes only. Authentication calls, modes, focus trap, Escape handling, guest entry and
+ * account actions are unchanged; the only added state (statusTone) just colors the status line.
+ */
 export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
   isOpen,
   isDrawerOpen,
@@ -28,6 +34,8 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
+  // Presentation only: how the status line is styled. Auth outcomes are decided by googleOAuthManager.
+  const [statusTone, setStatusTone] = useState<"loading" | "success" | "error">("loading");
   const [imgError, setImgError] = useState(false);
 
   const panelRef = useRef<HTMLElement>(null);
@@ -99,15 +107,18 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
   const handleGoogleSignIn = async () => {
     if (busy) return;
     setBusy(true);
+    setStatusTone("loading");
     setStatusMessage("Connecting...");
     try {
       const result = await googleOAuthManager.signInBasicWithGoogle();
+      setStatusTone(result.ok ? "success" : "error");
       setStatusMessage(result.message);
       if (result.authenticated) {
         setPassword("");
         onClose();
       }
     } catch {
+      setStatusTone("error");
       setStatusMessage("Unable to complete Google sign-in. Check your connection and try again.");
     } finally {
       setBusy(false);
@@ -118,6 +129,7 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
     e.preventDefault();
     if (busy) return;
     setBusy(true);
+    setStatusTone("loading");
     setStatusMessage("Connecting...");
     try {
       if (mode === "signup") {
@@ -127,6 +139,7 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
           email,
           password,
         });
+        setStatusTone(res.ok ? "success" : "error");
         setStatusMessage(res.message);
         setPassword("");
         if (res.authenticated) {
@@ -134,9 +147,11 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
         }
       } else if (mode === "reset") {
         const res = await googleOAuthManager.sendPasswordRecovery(email);
+        setStatusTone(res.ok ? "success" : "error");
         setStatusMessage(res.message);
       } else {
         const res = await googleOAuthManager.signInWithEmail(email, password);
+        setStatusTone(res.ok ? "success" : "error");
         setStatusMessage(res.message);
         setPassword("");
         if (res.authenticated) {
@@ -144,6 +159,7 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
         }
       }
     } catch {
+      setStatusTone("error");
       setStatusMessage("Unable to complete the request. Check your connection or account and try again.");
       setPassword("");
     } finally {
@@ -154,6 +170,7 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
   const handleSignOut = async () => {
     if (busy) return;
     setBusy(true);
+    setStatusTone("loading");
     setStatusMessage("Signing out...");
     try {
       await googleOAuthManager.signOut();
@@ -162,6 +179,7 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
       setFirstName("");
       setLastName("");
       setPassword("");
+      setStatusTone("success");
       setStatusMessage("Signed out.");
     } finally {
       setBusy(false);
@@ -185,360 +203,335 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
   const isSignup = mode === "signup";
   const isReset = mode === "reset";
   const heroTitle = isAuthenticated
-    ? "Your account."
+    ? "Your account"
     : isSignup
-    ? "Create an account"
+    ? "Create your account"
     : isReset
-    ? "Reset password"
-    : "Welcome back.";
+    ? "Reset your password"
+    : "Welcome back";
   const heroSubtitle = isAuthenticated
     ? googleState.email || "Active Foundry workspace session."
     : isSignup
-    ? "Start your learning journey."
+    ? "Set up your Foundry student workspace."
     : isReset
-    ? "Recover your Foundry account."
-    : "Your education and research workspace.";
+    ? "Enter your account email to reset your password."
+    : "Sign in to continue your coursework.";
+
+  const linkClass =
+    "border-0 p-0 bg-transparent text-[var(--su-text-link)] underline underline-offset-[3px] text-[13px] cursor-pointer rounded-sm";
+
+  const statusBlock = statusMessage ? (
+    <div className="mt-3">
+      <StateMessage kind={statusTone} title={statusMessage} />
+    </div>
+  ) : null;
 
   return (
     <div
       data-foundry-account-panel="true"
-      className={`fixed inset-y-0 right-0 z-[205] flex items-center justify-center p-4 sm:p-8 overflow-y-auto pointer-events-none ${
+      className={`fixed inset-y-0 right-0 z-[205] flex items-center justify-center p-3 sm:p-6 overflow-y-auto pointer-events-none ${
         isDrawerOpen
           ? "left-0 sm:left-80"
-          : "left-0 bg-[#080b10a0] backdrop-blur-[5px] pointer-events-auto"
+          : "left-0 bg-[var(--su-bg-overlay)] pointer-events-auto"
       }`}
     >
-      <div className="w-full max-w-[420px] my-auto pointer-events-auto">
+      <div className="w-full max-w-[400px] my-auto pointer-events-auto">
         <section
           ref={panelRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="foundry-account-heading"
-          className="w-full rounded-[32px] overflow-hidden bg-white shadow-[0_30px_100px_rgba(0,0,0,0.6)] relative text-[#202328] text-[15px] leading-[1.5] animate-in fade-in slide-in-from-bottom-2 duration-200"
+          className="sg-surface sg-layer-modal w-full rounded-2xl text-[14px] leading-[1.5] p-5 sm:p-7 animate-in fade-in slide-in-from-bottom-2 duration-200"
+          style={{ fontFamily: "var(--su-font-sans)" }}
         >
-          <button
-            ref={closeBtnRef}
-            type="button"
-            onClick={() => {
-              setPassword("");
-              onClose();
-            }}
-            aria-label="Close login panel"
-            className="absolute top-3 right-[13px] z-[3] border-0 rounded-full bg-white/20 hover:bg-white/30 text-white w-8 h-8 text-[22px] leading-none flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-3 focus-visible:outline-[#70b9e8] focus-visible:outline-offset-3"
-          >
-            ×
-          </button>
-
-          {/* Hero Banner */}
-          <div className="h-[190px] bg-[#de8a68] relative overflow-hidden text-center px-6 pt-[25px] pb-[48px] text-white isolate">
-            <div
-              aria-hidden="true"
-              className="absolute w-[200px] h-[200px] rounded-full bg-[#d7bc73] left-[-135px] top-[64px] -z-10"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute w-[220px] h-[220px] rounded-full bg-[#7db99d] right-[-126px] top-[116px] -z-10"
-            />
-            <div className="inline-flex items-center gap-2 text-[11px] font-extrabold tracking-[2px]">
-              <svg viewBox="0 0 32 32" className="w-[23px] h-[23px]" aria-hidden="true">
+          {/* Brand row + close */}
+          <div className="flex items-center justify-between mb-5">
+            <div className="inline-flex items-center gap-2 text-[11px] font-extrabold tracking-[0.18em] text-[var(--su-text-secondary)]">
+              <svg viewBox="0 0 32 32" className="w-[22px] h-[22px]" aria-hidden="true">
                 <path fill="#8ad0ec" d="M16 2 29 10 16 18 3 10Z" />
                 <path fill="#e8b068" d="m3 13 13 8 13-8v6l-13 8-13-8Z" />
                 <path fill="#7eb2d7" d="m3 21 13 8 13-8v3l-13 8-13-8Z" />
               </svg>
               <span>FOUNDRY</span>
             </div>
-            <h1
-              id="foundry-account-heading"
-              className="text-[32px] leading-[1.12] tracking-[-1px] mt-[13px] mb-[5px] font-bold"
+            <button
+              ref={closeBtnRef}
+              type="button"
+              onClick={() => {
+                setPassword("");
+                onClose();
+              }}
+              aria-label="Close login panel"
+              className="su-icon-btn !w-9 !h-9 !border-[var(--su-border)] !text-[var(--su-text-primary)]"
             >
-              {heroTitle}
-            </h1>
-            <p className="text-[12px] m-0 text-white truncate">{heroSubtitle}</p>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="w-4 h-4" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
           </div>
 
-          {/* White Form Body */}
-          <div className="bg-white relative rounded-t-[30px] -mt-[30px] px-[27px] pt-[29px] pb-[24px]">
-            {isAuthenticated ? (
-              <div className="space-y-4">
-                {/* Profile Card */}
-                <div className="flex items-center gap-3.5 p-3.5 rounded-[20px] bg-[#f1f2f3]">
-                  {googleState.photoUrl && !imgError ? (
-                    <img
-                      src={googleState.photoUrl}
-                      alt={displayName}
-                      referrerPolicy="no-referrer"
-                      onError={() => setImgError(true)}
-                      className="w-12 h-12 rounded-full object-cover shrink-0 border border-[#d8dce0]"
-                    />
-                  ) : (
-                    <div className="w-12 h-12 rounded-full bg-[#121417] text-white font-bold text-lg flex items-center justify-center shrink-0">
-                      {initialLetter}
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="font-bold text-[15px] text-[#202328] truncate">
-                      {displayName}
-                    </div>
-                    <div className="text-[12px] text-[#656970] truncate">
-                      {googleState.email || "No email on profile"}
-                    </div>
-                    <div className="text-[11px] font-semibold text-[#42566a] mt-0.5">
-                      {providerLabel}
-                    </div>
-                  </div>
-                </div>
+          <h1 id="foundry-account-heading" className="text-[22px] leading-[1.2] font-semibold tracking-[-0.01em] m-0">
+            {heroTitle}
+          </h1>
+          <p className="text-[14px] m-0 mt-1 mb-5 text-[var(--su-text-secondary)] [overflow-wrap:anywhere]">{heroSubtitle}</p>
 
-                {/* Separate Google Workspace Permissions Status */}
-                <div className="p-3.5 rounded-[18px] border border-[#e8e9eb] bg-[#f9fafb] space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-bold text-[#272d36]">
-                      Google Workspace APIs
-                    </span>
-                    <span
-                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                        workspaceAuthorized
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-slate-200 text-slate-700"
-                      }`}
-                    >
-                      {workspaceAuthorized ? `${googleState.scopes.length} scopes active` : "Not authorized"}
-                    </span>
-                  </div>
-                  <p className="text-[12px] text-[#656970] m-0">
-                    {workspaceAuthorized
-                      ? "Drive, Calendar, Classroom, Docs, Sheets, and Tasks permissions are verified for this session."
-                      : "Your Foundry account is signed in. Google Workspace permissions are requested only when needed."}
-                  </p>
-                  {onOpenWorkspaceSettings && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenWorkspaceSettings();
-                      }}
-                      className="text-[12px] font-semibold text-[#272d36] underline underline-offset-3 cursor-pointer bg-transparent border-0 p-0 focus-visible:outline-3 focus-visible:outline-[#70b9e8] focus-visible:outline-offset-3"
-                    >
-                      {workspaceAuthorized
-                        ? "Manage Workspace permissions in Settings"
-                        : "Configure Workspace permissions in Settings"}
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex flex-col gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleSignOut}
-                    className="w-full border-0 bg-[#121417] hover:bg-[#30343b] text-white rounded-[28px] p-[14px] font-bold cursor-pointer disabled:opacity-60 transition-colors focus-visible:outline-3 focus-visible:outline-[#70b9e8] focus-visible:outline-offset-3"
-                  >
-                    {busy ? "Signing out..." : "Sign out"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="w-full border border-[#d8dce0] bg-white hover:bg-[#f5f8fc] text-[#202124] rounded-[28px] py-2.5 px-4 text-[13px] font-semibold cursor-pointer transition-colors focus-visible:outline-3 focus-visible:outline-[#70b9e8] focus-visible:outline-offset-3"
-                  >
-                    Return to workspace
-                  </button>
-                </div>
-
-                {statusMessage && (
+          {isAuthenticated ? (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3.5 p-3.5 rounded-xl border border-[var(--su-border)] bg-[var(--su-bg-panel)]">
+                {googleState.photoUrl && !imgError ? (
+                  <img
+                    src={googleState.photoUrl}
+                    alt={displayName}
+                    referrerPolicy="no-referrer"
+                    onError={() => setImgError(true)}
+                    className="w-12 h-12 rounded-full object-cover shrink-0 border border-[var(--su-border)]"
+                  />
+                ) : (
                   <div
-                    role="status"
-                    aria-live="polite"
-                    className="text-[12px] bg-[#f0f5f9] text-[#42566a] px-3 py-2.5 rounded-[10px]"
+                    aria-hidden="true"
+                    className="w-12 h-12 rounded-full bg-[var(--su-accent)] text-[var(--su-text-on-accent)] font-bold text-lg flex items-center justify-center shrink-0"
                   >
-                    {statusMessage}
+                    {initialLetter}
                   </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-[15px] truncate">{displayName}</div>
+                  <div className="text-[13px] text-[var(--su-text-secondary)] truncate">
+                    {googleState.email || "No email on profile"}
+                  </div>
+                  <div className="text-[12px] text-[var(--su-text-muted)] mt-0.5">{providerLabel}</div>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl border border-[var(--su-border)] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold">Google Workspace APIs</span>
+                  <span className={`su-badge ${workspaceAuthorized ? "su-badge--success" : ""}`}>
+                    {workspaceAuthorized ? `${googleState.scopes.length} scopes active` : "Not authorized"}
+                  </span>
+                </div>
+                <p className="text-[13px] text-[var(--su-text-secondary)] m-0">
+                  {workspaceAuthorized
+                    ? "Drive, Calendar, Classroom, Docs, Sheets, and Tasks permissions are verified for this session."
+                    : "Your Foundry account is signed in. Google Workspace permissions are requested only when needed."}
+                </p>
+                {onOpenWorkspaceSettings && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenWorkspaceSettings();
+                    }}
+                    className={linkClass}
+                  >
+                    {workspaceAuthorized
+                      ? "Manage Workspace permissions in Settings"
+                      : "Configure Workspace permissions in Settings"}
+                  </button>
                 )}
               </div>
-            ) : (
-              <>
-                {!isReset && (
-                  <>
-                    <button
-                      ref={googleBtnRef}
-                      type="button"
-                      disabled={busy}
-                      onClick={handleGoogleSignIn}
-                      className="h-[49px] w-full border border-[#d8dce0] bg-white hover:bg-[#f5f8fc] rounded-[30px] flex items-center justify-center gap-3 font-semibold text-[#202124] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors focus-visible:outline-3 focus-visible:outline-[#70b9e8] focus-visible:outline-offset-3"
-                    >
-                      <svg viewBox="0 0 48 48" className="w-[21px] h-[21px]" aria-hidden="true">
-                        <path
-                          fill="#4285F4"
-                          d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.2h6.7c3.9-3.6 6-8.8 6-15.1z"
-                        />
-                        <path
-                          fill="#34A853"
-                          d="M24 44c5.5 0 10.2-1.8 13.6-4.9l-6.7-5.2a12.3 12.3 0 0 1-18.3-6.4H5.7v5.4A20 20 0 0 0 24 44z"
-                        />
-                        <path
-                          fill="#FBBC05"
-                          d="M12.6 27.5a12 12 0 0 1 0-7V15H5.7a20 20 0 0 0 0 17.9z"
-                        />
-                        <path
-                          fill="#EA4335"
-                          d="M24 12c3 0 5.6 1 7.7 3l5.8-5.8A19.3 19.3 0 0 0 24 4 20 20 0 0 0 5.7 15l6.9 5.5A12 12 0 0 1 24 12z"
-                        />
-                      </svg>
-                      <span>Sign in with Google</span>
-                    </button>
 
-                    <div className="flex items-center gap-[13px] text-[12px] text-[#73777c] my-[19px]">
-                      <span className="h-px bg-[#e8e9eb] flex-1" />
-                      <span>or continue with email</span>
-                      <span className="h-px bg-[#e8e9eb] flex-1" />
-                    </div>
-                  </>
-                )}
+              <div className="flex flex-col gap-2.5 pt-1">
+                <button type="button" onClick={onClose} className="su-btn su-btn--primary su-btn--block su-btn--touch">
+                  Return to workspace
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleSignOut}
+                  className="su-btn su-btn--block su-btn--touch"
+                >
+                  {busy ? "Signing out..." : "Sign out"}
+                </button>
+              </div>
 
-                <form onSubmit={handleFormSubmit}>
-                  <div className="grid gap-[10px]">
-                    {isSignup && (
-                      <div className="grid grid-cols-2 gap-2">
-                        <label className="block relative">
-                          <span className="sr-only">First name</span>
-                          <input
-                            type="text"
-                            placeholder="First name"
-                            autoComplete="given-name"
-                            required
-                            value={firstName}
-                            onChange={(e) => setFirstName(e.target.value)}
-                            className="w-full border border-transparent bg-[#f1f2f3] focus:bg-white focus:border-[#9eb9d0] focus:outline-none px-[17px] py-[13px] rounded-[26px] text-[#202328] placeholder:text-[#777c83] min-w-0"
-                          />
-                        </label>
-                        <label className="block relative">
-                          <span className="sr-only">Last name</span>
-                          <input
-                            type="text"
-                            placeholder="Last name"
-                            autoComplete="family-name"
-                            required
-                            value={lastName}
-                            onChange={(e) => setLastName(e.target.value)}
-                            className="w-full border border-transparent bg-[#f1f2f3] focus:bg-white focus:border-[#9eb9d0] focus:outline-none px-[17px] py-[13px] rounded-[26px] text-[#202328] placeholder:text-[#777c83] min-w-0"
-                          />
-                        </label>
-                      </div>
-                    )}
-
-                    <label className="block relative">
-                      <span className="sr-only">Email address</span>
-                      <input
-                        type="email"
-                        placeholder="Email address"
-                        autoComplete="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className="w-full border border-transparent bg-[#f1f2f3] focus:bg-white focus:border-[#9eb9d0] focus:outline-none px-[17px] py-[13px] rounded-[26px] text-[#202328] placeholder:text-[#777c83] min-w-0"
+              {statusBlock}
+            </div>
+          ) : (
+            <>
+              {!isReset && (
+                <>
+                  <button
+                    ref={googleBtnRef}
+                    type="button"
+                    disabled={busy}
+                    onClick={handleGoogleSignIn}
+                    className="su-btn su-btn--block su-btn--touch"
+                  >
+                    <svg viewBox="0 0 48 48" className="w-[20px] h-[20px]" aria-hidden="true">
+                      <path
+                        fill="#4285F4"
+                        d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.2h6.7c3.9-3.6 6-8.8 6-15.1z"
                       />
-                    </label>
+                      <path
+                        fill="#34A853"
+                        d="M24 44c5.5 0 10.2-1.8 13.6-4.9l-6.7-5.2a12.3 12.3 0 0 1-18.3-6.4H5.7v5.4A20 20 0 0 0 24 44z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M12.6 27.5a12 12 0 0 1 0-7V15H5.7a20 20 0 0 0 0 17.9z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M24 12c3 0 5.6 1 7.7 3l5.8-5.8A19.3 19.3 0 0 0 24 4 20 20 0 0 0 5.7 15l6.9 5.5A12 12 0 0 1 24 12z"
+                      />
+                    </svg>
+                    <span>Sign in with Google</span>
+                  </button>
 
-                    {!isReset && (
-                      <label className="block relative">
-                        <span className="sr-only">Password</span>
+                  <div className="flex items-center gap-3 text-[12px] text-[var(--su-text-muted)] my-4" aria-hidden="true">
+                    <span className="h-px bg-[var(--su-border)] flex-1" />
+                    <span>or use email</span>
+                    <span className="h-px bg-[var(--su-border)] flex-1" />
+                  </div>
+                </>
+              )}
+
+              <form onSubmit={handleFormSubmit}>
+                <div className="grid gap-3">
+                  {isSignup && (
+                    <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="foundry-account-first" className="su-label">First name</label>
                         <input
+                          id="foundry-account-first"
+                          type="text"
+                          autoComplete="given-name"
+                          required
+                          value={firstName}
+                          onChange={(e) => setFirstName(e.target.value)}
+                          className="su-field min-w-0"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="foundry-account-last" className="su-label">Last name</label>
+                        <input
+                          id="foundry-account-last"
+                          type="text"
+                          autoComplete="family-name"
+                          required
+                          value={lastName}
+                          onChange={(e) => setLastName(e.target.value)}
+                          className="su-field min-w-0"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label htmlFor="foundry-account-email" className="su-label">Email address</label>
+                    <input
+                      id="foundry-account-email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="su-field min-w-0"
+                    />
+                  </div>
+
+                  {!isReset && (
+                    <div>
+                      <label htmlFor="foundry-account-password" className="su-label">Password</label>
+                      <div className="relative">
+                        <input
+                          id="foundry-account-password"
                           type={showPassword ? "text" : "password"}
-                          placeholder="Password"
                           autoComplete={isSignup ? "new-password" : "current-password"}
                           required
                           minLength={isSignup ? 8 : undefined}
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
-                          className="w-full border border-transparent bg-[#f1f2f3] focus:bg-white focus:border-[#9eb9d0] focus:outline-none pl-[17px] pr-[52px] py-[13px] rounded-[26px] text-[#202328] placeholder:text-[#777c83] min-w-0"
+                          className="su-field min-w-0 !pr-12"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword((prev) => !prev)}
                           aria-label={showPassword ? "Hide password" : "Show password"}
                           aria-pressed={showPassword}
-                          className="absolute right-[7px] top-[6px] w-[40px] h-[36px] grid place-items-center border-0 bg-transparent text-[#6c7076] cursor-pointer focus-visible:outline-3 focus-visible:outline-[#70b9e8] focus-visible:outline-offset-3"
+                          className="su-icon-btn absolute right-1 top-1/2 -translate-y-1/2 !w-10 !h-10"
                         >
                           <svg
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"
                             strokeWidth="1.8"
-                            className="w-[19px] h-[19px]"
+                            className="w-[18px] h-[18px]"
                             aria-hidden="true"
                           >
                             <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
                             <circle cx="12" cy="12" r="3" />
+                            {showPassword && <path d="M3 3l18 18" />}
                           </svg>
                         </button>
-                      </label>
-                    )}
-                  </div>
-
-                  {mode === "login" && (
-                    <div className="flex items-center justify-between text-[12px] mt-[10px] mb-[15px] mx-[2px] text-[#656970]">
-                      <span>Secure account access</span>
-                      <button
-                        type="button"
-                        onClick={() => switchMode("reset")}
-                        className="border-0 p-0 bg-transparent text-[#272d36] underline underline-offset-3 text-[12px] cursor-pointer focus-visible:outline-3 focus-visible:outline-[#70b9e8] focus-visible:outline-offset-3"
-                      >
-                        Forgot password?
-                      </button>
+                      </div>
+                      {isSignup && <p className="su-meta m-0 mt-1">At least 8 characters.</p>}
                     </div>
                   )}
+                </div>
 
-                  {mode !== "login" && <div className="h-[15px]" />}
-
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="w-full border-0 bg-[#121417] hover:bg-[#30343b] text-white rounded-[28px] p-[14px] font-bold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors focus-visible:outline-3 focus-visible:outline-[#70b9e8] focus-visible:outline-offset-3"
-                  >
-                    {isSignup ? "Create account" : isReset ? "Send reset link" : "Sign in"}
-                  </button>
-                </form>
-
-                {statusMessage && (
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className="text-[12px] bg-[#f0f5f9] text-[#42566a] px-3 py-2.5 rounded-[10px] mt-3"
-                  >
-                    {statusMessage}
+                {mode === "login" && (
+                  <div className="flex justify-end mt-2 mb-4">
+                    <button type="button" onClick={() => switchMode("reset")} className={linkClass}>
+                      Forgot password?
+                    </button>
                   </div>
                 )}
+                {mode !== "login" && <div className="h-4" />}
 
-                <p className="text-center text-[12px] text-[#6b7076] mt-[18px] mb-0">
-                  Connect your account to access your Foundry workspace. Google permissions are requested only when needed.
-                </p>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  aria-busy={busy || undefined}
+                  className="su-btn su-btn--primary su-btn--block su-btn--touch"
+                >
+                  {busy
+                    ? "Working..."
+                    : isSignup
+                    ? "Create account"
+                    : isReset
+                    ? "Send reset link"
+                    : "Sign in"}
+                </button>
+              </form>
 
-                {onContinueAsGuest && !isReset && (
+              {statusBlock}
+
+              <p className="text-center text-[13px] text-[var(--su-text-secondary)] mt-5 mb-0">
+                <span>
+                  {isReset ? "Remembered it?" : mode === "login" ? "New to Foundry?" : "Already have an account?"}
+                </span>{" "}
+                <button
+                  type="button"
+                  onClick={() => switchMode(mode === "login" ? "signup" : "login")}
+                  className={linkClass}
+                >
+                  {mode === "login" ? "Create an account" : "Sign in"}
+                </button>
+              </p>
+
+              {onContinueAsGuest && !isReset && (
+                <div className="mt-5 pt-4 border-t border-[var(--su-border)]">
                   <button
                     type="button"
                     onClick={onContinueAsGuest}
-                    className="w-full mt-3 border border-[#d8dce0] bg-white hover:bg-[#f5f8fc] text-[#202124] rounded-[28px] py-2.5 px-4 text-[13px] font-semibold cursor-pointer transition-colors focus-visible:outline-3 focus-visible:outline-[#70b9e8] focus-visible:outline-offset-3"
+                    className="su-btn su-btn--ghost su-btn--block su-btn--touch !border-[var(--su-border)]"
                   >
-                    Continue as Guest
+                    Continue as guest
                   </button>
-                )}
+                  <p className="su-meta text-center m-0 mt-2">
+                    No account needed. You can sign in later from the menu.
+                  </p>
+                </div>
+              )}
 
-                <p className="text-center mt-[17px] mb-0 text-[14px] text-[#202328]">
-                  <span>{mode === "login" ? "New to Foundry?" : "Already have an account?"}</span>{" "}
-                  <button
-                    type="button"
-                    onClick={() => switchMode(mode === "login" ? "signup" : "login")}
-                    className="border-0 p-0 bg-transparent text-[#272d36] underline underline-offset-3 text-[14px] cursor-pointer focus-visible:outline-3 focus-visible:outline-[#70b9e8] focus-visible:outline-offset-3"
-                  >
-                    {mode === "login" ? "Create an account" : "Sign in"}
-                  </button>
-                </p>
-              </>
-            )}
-          </div>
+              <p className="su-meta text-center m-0 mt-4">
+                Google permissions are requested only when needed.
+              </p>
+            </>
+          )}
         </section>
-
-        <div className="text-center text-[#a4adb8] text-[11px] relative mt-[15px] tracking-[0.3px] select-none">
-          FOUNDRY &nbsp;/&nbsp; SCHOOL PLATFORM
-        </div>
       </div>
     </div>
   );

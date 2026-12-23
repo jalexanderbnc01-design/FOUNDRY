@@ -407,7 +407,40 @@ class EducationControllerAdapterService {
     return ok;
   }
 
-  openApp(appId: string): { ok: boolean; error?: string } {
+  /** Tell the hosted app which item (and course) a board card was showing, so the main UI opens on
+   *  it instead of whatever it last had. The controller frame re-broadcasts it to every app. */
+  private focusArtifact(ctx?: { artifactId?: string; courseId?: string }): void {
+    if (!ctx || (!ctx.artifactId && !ctx.courseId)) return;
+    const apply = () => {
+      const win = this.controller?.getFrame?.()?.contentWindow as any;
+      try { win?.foundryOpenArtifact?.({ artifactId: ctx.artifactId, courseId: ctx.courseId }); } catch { /* app not ready */ }
+    };
+    apply();
+    // The app frame may still be loading when it is first opened; re-send once it has.
+    window.setTimeout(apply, 600);
+    window.setTimeout(apply, 2000);
+  }
+
+  openApp(appId: string, ctx?: { artifactId?: string; courseId?: string }): { ok: boolean; error?: string } {
+    const result = this.openAppInner(appId);
+    if (result.ok) this.focusArtifact(ctx);
+    return result;
+  }
+
+  /** Survey Engine → Choice Board: deliver a survey summary to the Choice Board app (and open it). */
+  sendSurveySummary(summary: Record<string, unknown>): { ok: boolean; error?: string } {
+    const opened = this.openApp("choice-board");
+    const apply = () => {
+      const win = this.controller?.getFrame?.()?.contentWindow as any;
+      try { win?.foundrySurveySummary?.(summary); } catch { /* controller not ready */ }
+    };
+    apply();
+    window.setTimeout(apply, 600);
+    window.setTimeout(apply, 2000);
+    return opened;
+  }
+
+  private openAppInner(appId: string): { ok: boolean; error?: string } {
     if (!this.controller) {
       return { ok: false, error: "Education Controller is not mounted" };
     }

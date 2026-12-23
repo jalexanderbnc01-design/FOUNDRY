@@ -32,6 +32,7 @@ import {
 import { BoardElement, DocumentDisplayMode } from "../../types";
 import { buildDisplayModeSwitchPatch } from "../../utils/displaySizes";
 import { canvasIntelligenceService } from "../../services/canvas/CanvasIntelligenceService";
+import { NOTEBOOK_PAGES_EVENT, NOTEBOOK_OPEN_PAGE_EVENT } from "../../services/slateLibrary/notebookPageStore";
 import { openDocumentInSlateNotes, slateProviderLabel, slateProviderColor } from "../../services/slateLibrary/SlateLibraryService";
 import {
   getDocumentContent,
@@ -64,7 +65,7 @@ function statusColor(status?: string): string {
   return PROVIDER_STATUS_COLOR[status.toLowerCase()] || "#8b949e";
 }
 
-const CONTENT_CAPABLE_PROVIDERS = new Set(["notion", "slate-notes"]);
+const CONTENT_CAPABLE_PROVIDERS = new Set(["notion", "slate-notes", "notebook"]);
 
 // Phase 5 — synchronization status presentation. Only statuses backed by
 // actual provider information are ever produced by DocumentSyncService.
@@ -199,6 +200,11 @@ export const DocumentCardView: React.FC<{
   const openSource = useCallback(
     (e?: React.MouseEvent) => {
       e?.stopPropagation();
+      if (ref?.provider === "notebook") {
+        // Lesson Notebook pages open in the Lesson Notebook panel, on that page.
+        window.dispatchEvent(new CustomEvent(NOTEBOOK_OPEN_PAGE_EVENT, { detail: { pageId: ref.documentId } }));
+        return;
+      }
       if (ref) {
         setOpenState("opening");
         void openDocumentInSlateNotes(ref).then((ok) => {
@@ -239,6 +245,19 @@ export const DocumentCardView: React.FC<{
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ref?.provider, ref?.documentId, needsContent, contentCapable]);
+
+  // Notebook pages change inside the Notebook panel; follow those edits live.
+  useEffect(() => {
+    if (!ref || ref.provider !== "notebook") return;
+    const onUpdate = (ev: Event) => {
+      const ids = ((ev as CustomEvent).detail?.ids || []) as string[];
+      if (ids.length && !ids.includes(ref.documentId)) return;
+      void getDocumentContent(ref, { force: true }).then((res) => setContent(res));
+    };
+    window.addEventListener(NOTEBOOK_PAGES_EVENT, onUpdate);
+    return () => window.removeEventListener(NOTEBOOK_PAGES_EVENT, onUpdate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ref?.provider, ref?.documentId]);
 
   // Phase 5 — refresh routes through DocumentSyncService so all cards
   // referencing the same document update from one deduplicated request.

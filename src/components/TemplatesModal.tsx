@@ -1,4 +1,5 @@
 import React from "react";
+import { useEscapeToClose } from "../hooks/useEscapeToClose";
 import { BOARD_TEMPLATES } from "../data/templates";
 import { Template, BoardElement } from "../types";
 import { generateId } from "../utils/canvasMath";
@@ -17,6 +18,7 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
   onApplyTemplate,
   isDarkMode = false,
 }) => {
+  useEscapeToClose(isOpen, onClose);
   if (!isOpen) return null;
 
   const handleSelect = (template: Template, mode: "replace" | "add") => {

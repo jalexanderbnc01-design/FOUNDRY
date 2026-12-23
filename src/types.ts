@@ -394,6 +394,11 @@ export interface CanvasRelationship {
   // editing/reversing/removing the relationship can keep that one connector in
   // sync instead of guessing which connector it was.
   connectorId?: string;
+  sourcePort?: string;
+  destinationPort?: string;
+  sourcePortType?: string;
+  destinationPortType?: string;
+  connectionStatus?: "idle" | "ready" | "transferring" | "received" | "stale" | "blocked" | "failed";
 }
 
 export interface CanvasPreviewItem {

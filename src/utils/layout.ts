@@ -79,7 +79,11 @@ export function getInterfaceInsets(): InterfaceInsets {
   const insets = getFixedInterfaceInsets();
   if (typeof document === "undefined") return insets;
   const rightPanel = rectOf(document.getElementById("right-properties-panel"));
-  if (rightPanel) insets.right = Math.max(insets.right, window.innerWidth - rightPanel.left);
+  // The Properties panel floats now; it only removes workspace space while it is still parked
+  // against the right edge. Dragged elsewhere it is just another floating-panel obstacle.
+  if (rightPanel && window.innerWidth - rightPanel.right <= 40) {
+    insets.right = Math.max(insets.right, window.innerWidth - rightPanel.left);
+  }
   return insets;
 }
 

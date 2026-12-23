@@ -550,7 +550,8 @@ export class OllamaProviderAdapter implements AIProviderAdapter {
       keep_alive?: string;
       format?: string;
     },
-    timeoutMs = 30000
+    timeoutMs = 30000,
+    signal?: AbortSignal
   ): Promise<{ response: string; metrics: OllamaStreamEvent["metrics"] }> {
     const validated = validateOllamaBaseUrl(baseUrl);
     if (validated.ok === false) {
@@ -558,6 +559,11 @@ export class OllamaProviderAdapter implements AIProviderAdapter {
     }
     const origin = validated.origin;
     const controller = new AbortController();
+    // Optional caller-owned cancellation (Phase 8). Additive: omitted by all existing callers.
+    if (signal) {
+      if (signal.aborted) controller.abort();
+      else signal.addEventListener("abort", () => controller.abort(), { once: true });
+    }
     const timer = setTimeout(() => controller.abort(), Math.max(2000, Math.min(180000, timeoutMs)));
 
     try {

@@ -35,7 +35,8 @@ import {
   Table,
   Cloud,
 } from "lucide-react";
-import { windowManager, FoundryWindow } from "../services/WindowManager";
+import { windowManager } from "../services/WindowManager";
+import { FloatingPanelFrame, useFloatingWindow } from "./FloatingPanelFrame";
 import { sharedContextManager } from "../services/SharedContextManager";
 import { sharedDatabaseClient, AcademicCourse, AcademicAssignment, KnowledgeDocument } from "../services/data/SharedDatabaseClient";
 import { googleOAuthManager } from "../services/google/GoogleOAuthManager";
@@ -124,15 +125,18 @@ const LANGUAGE_OPTIONS = [
 ];
 
 export function YouTubeLearningStudio() {
-  const [winState, setWinState] = useState<FoundryWindow | null>(() =>
-    windowManager.getWindow(YOUTUBE_STUDIO_WINDOW_ID)
-  );
+  const winState = useFloatingWindow({
+    windowId: YOUTUBE_STUDIO_WINDOW_ID,
+    appId: "youtube-learning-studio",
+    title: "YouTube Learning Studio",
+    defaultPosition: () => ({
+      x: Math.max(24, Math.min(window.innerWidth - 880 - 24, Math.round(window.innerWidth * 0.32))),
+      y: 66,
+    }),
+    defaultSize: () => ({ width: 880, height: 610 }),
+    zOffset: 3,
+  });
 
-  // Dragging & resizing state (reusing WindowManager bounds)
-  const [isDragging, setIsDragging] = useState(false);
-  const [isResizing, setIsResizing] = useState(false);
-  const dragOffsetRef = useRef({ x: 0, y: 0 });
-  const resizeStartRef = useRef({ w: 0, h: 0, x: 0, y: 0 });
 
   // Layout & tabs
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("generator");
@@ -303,72 +307,6 @@ export function YouTubeLearningStudio() {
     setEmbedError(null);
     setRetryEmbedOverride(false);
   }, [activeItem?.id]);
-
-  // Register floating window inside existing WindowManager (preserves last position & dimensions)
-  useEffect(() => {
-    if (!windowManager.getWindow(YOUTUBE_STUDIO_WINDOW_ID)) {
-      const savedBounds = windowManager.getSavedLayout()?.windows?.[YOUTUBE_STUDIO_WINDOW_ID];
-      const defaultW = 880;
-      const defaultH = 610;
-      const defaultX = Math.max(24, Math.min(window.innerWidth - defaultW - 24, Math.round(window.innerWidth * 0.32)));
-      const defaultY = 66;
-      windowManager.register({
-        windowId: YOUTUBE_STUDIO_WINDOW_ID,
-        appId: "youtube-learning-studio",
-        title: "YouTube Learning Studio",
-        displayMode: "floating",
-        position: savedBounds?.position ?? { x: defaultX, y: defaultY },
-        size: savedBounds?.size ?? { width: defaultW, height: defaultH },
-        state: savedBounds?.state === "minimized" ? "minimized" : "normal",
-        visible: false,
-        zIndex: FOUNDRY_Z_LAYERS.floatingWorkspaceMin + 3,
-        resizable: true,
-        draggable: true,
-      });
-    }
-
-    const syncState = () => {
-      const w = windowManager.getWindow(YOUTUBE_STUDIO_WINDOW_ID);
-      if (!w) {
-        setWinState((prev) => (prev ? null : prev));
-        return;
-      }
-      setWinState((prev) => {
-        if (
-          !prev ||
-          prev.visible !== w.visible ||
-          prev.focused !== w.focused ||
-          prev.state !== w.state ||
-          prev.zIndex !== w.zIndex ||
-          prev.position.x !== w.position.x ||
-          prev.position.y !== w.position.y ||
-          prev.size.width !== w.size.width ||
-          prev.size.height !== w.size.height
-        ) {
-          return { ...w };
-        }
-        return prev;
-      });
-    };
-
-    windowManager.mount(YOUTUBE_STUDIO_WINDOW_ID, {
-      onShow: syncState,
-      onHide: syncState,
-      onFocus: syncState,
-      onMove: syncState,
-      onResize: syncState,
-      onMinimize: syncState,
-      onRestore: syncState,
-      onExpand: syncState,
-      onClose: syncState,
-    });
-
-    const unsub = windowManager.subscribe(syncState);
-    syncState();
-    return () => {
-      unsub();
-    };
-  }, []);
 
   // Refresh academic context, OAuth state & playlists when opened
   const refreshStatusAndPlaylists = useCallback(async () => {
@@ -876,103 +814,8 @@ export function YouTubeLearningStudio() {
     };
   }, [searchQuery, searchDuration, searchOrder, searchEmbeddableOnly, genLanguage, sidebarTab, showBanner]);
 
-  // Window drag / resize lifecycle (matched to StickyNotesPanel safety pattern)
   const isExpanded = winState?.state === "expanded";
-  const renderLeft = isExpanded ? 14 : (winState?.position.x ?? 320);
-  const renderTop = isExpanded ? 58 : (winState?.position.y ?? 66);
-  const renderWidth = isExpanded
-    ? Math.max(540, window.innerWidth - 28)
-    : compactMode
-    ? Math.min(540, winState?.size.width ?? 520)
-    : (winState?.size.width ?? 880);
-  const renderHeight = isExpanded
-    ? Math.max(400, window.innerHeight - 72)
-    : (winState?.size.height ?? 610);
 
-  const handleTitlebarMouseDown = (e: React.MouseEvent) => {
-    if (e.button !== 0 || isExpanded) return;
-    setIsDragging(true);
-    dragOffsetRef.current = { x: e.clientX - renderLeft, y: e.clientY - renderTop };
-    windowManager.focus(YOUTUBE_STUDIO_WINDOW_ID);
-    e.preventDefault();
-  };
-
-  const handleResizeMouseDown = (e: React.MouseEvent) => {
-    if (e.button !== 0 || isExpanded) return;
-    setIsResizing(true);
-    resizeStartRef.current = {
-      w: winState?.size.width ?? renderWidth,
-      h: winState?.size.height ?? renderHeight,
-      x: e.clientX,
-      y: e.clientY,
-    };
-    e.stopPropagation();
-    e.preventDefault();
-  };
-
-  useEffect(() => {
-    let rafId: number | null = null;
-
-    const handleMouseMove = (e: MouseEvent) => {
-      if (rafId !== null) return;
-      const clientX = e.clientX;
-      const clientY = e.clientY;
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        if (isDragging) {
-          windowManager.move(YOUTUBE_STUDIO_WINDOW_ID, {
-            x: clientX - dragOffsetRef.current.x,
-            y: clientY - dragOffsetRef.current.y,
-          });
-        } else if (isResizing) {
-          const dw = clientX - resizeStartRef.current.x;
-          const dh = clientY - resizeStartRef.current.y;
-          windowManager.resize(YOUTUBE_STUDIO_WINDOW_ID, {
-            width: Math.max(460, resizeStartRef.current.w + dw),
-            height: Math.max(380, resizeStartRef.current.h + dh),
-          });
-        }
-      });
-    };
-
-    const stopInteraction = () => {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      setIsDragging(false);
-      setIsResizing(false);
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") stopInteraction();
-    };
-
-    const handleVisibility = () => {
-      if (document.hidden) stopInteraction();
-    };
-
-    if (isDragging || isResizing) {
-      window.addEventListener("mousemove", handleMouseMove, { passive: true });
-      window.addEventListener("mouseup", stopInteraction);
-      window.addEventListener("pointerup", stopInteraction);
-      window.addEventListener("pointercancel", stopInteraction);
-      window.addEventListener("blur", stopInteraction);
-      window.addEventListener("keydown", handleKeyDown);
-      document.addEventListener("visibilitychange", handleVisibility);
-    }
-
-    return () => {
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", stopInteraction);
-      window.removeEventListener("pointerup", stopInteraction);
-      window.removeEventListener("pointercancel", stopInteraction);
-      window.removeEventListener("blur", stopInteraction);
-      window.removeEventListener("keydown", handleKeyDown);
-      document.removeEventListener("visibilitychange", handleVisibility);
-    };
-  }, [isDragging, isResizing]);
 
   // Actions
   const handleGeneratePlaylist = async (e: React.FormEvent) => {
@@ -1418,56 +1261,19 @@ export function YouTubeLearningStudio() {
   const completedCount = activePlaylist?.items.filter((i) => i.completed).length || 0;
   const totalCount = activePlaylist?.items.length || 0;
   const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
-  const forceEndDrag = () => {
-    setIsDragging(false);
-    setIsResizing(false);
-  };
-
   return (
     <>
-      {/* Full-screen drag overlay prevents iframe pointer trapping during drag/resize */}
-      {(isDragging || isResizing) && (
-        <div
-          className="fixed inset-0 bg-transparent select-none"
-          style={{
-            zIndex: FOUNDRY_Z_LAYERS.floatingWorkspaceMax + 2,
-            cursor: isResizing ? "nwse-resize" : "grabbing",
-          }}
-          onMouseUp={forceEndDrag}
-          onPointerUp={forceEndDrag}
-          onClick={forceEndDrag}
-        />
-      )}
-
-      <div
-        role="dialog"
-        aria-label="YouTube Learning Studio"
-        className={`fixed flex flex-col bg-[#111316] text-slate-100 border rounded-xl shadow-2xl overflow-hidden select-none transition-shadow ${
-          isDragging ? "border-[#7DD3FC] shadow-[0_32px_80px_rgba(0,0,0,0.85)]" : "border-[#292C30]"
-        }`}
-        style={{
-          left: `${renderLeft}px`,
-          top: `${renderTop}px`,
-          width: `${renderWidth}px`,
-          height: isMinimized ? "44px" : `${renderHeight}px`,
-          zIndex: winState.zIndex,
-        }}
-        onMouseDown={() => {
-          windowManager.focus(YOUTUBE_STUDIO_WINDOW_ID);
-        }}
-      >
-        {/* Title Bar */}
-        <div
-          className="h-11 px-3.5 flex items-center justify-between bg-[#17191C] border-b border-[#292C30] cursor-grab active:cursor-grabbing shrink-0"
-          onMouseDown={handleTitlebarMouseDown}
-        >
-          <div className="flex items-center gap-2.5 pointer-events-none min-w-0">
-            <div className="w-6 h-6 rounded-md bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
-              <Play size={12} className="fill-current ml-0.5" />
-            </div>
-            <span className="text-xs font-semibold text-slate-100 tracking-tight truncate">
-              YouTube Learning Studio
-            </span>
+      <FloatingPanelFrame
+        windowId={YOUTUBE_STUDIO_WINDOW_ID}
+        winState={winState}
+        title="YouTube Learning Studio"
+        icon={
+          <div className="w-6 h-6 rounded-md bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
+            <Play size={12} className="fill-current ml-0.5" />
+          </div>
+        }
+        titleExtra={
+          <>
             {activeCourseId && (
               <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[#202327] text-[#BCE5F8] border border-[#292C30] shrink-0">
                 {activeCourseId}
@@ -1478,68 +1284,36 @@ export function YouTubeLearningStudio() {
                 {completedCount}/{totalCount} done
               </span>
             )}
-          </div>
-
-          <div
-            className="flex items-center gap-1 shrink-0"
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
+          </>
+        }
+        actions={
+          <button
+            type="button"
+            onClick={() => setCompactMode((v) => !v)}
+            className={`h-7 px-2 rounded flex items-center gap-1 text-[11px] transition-colors ${
+              compactMode
+                ? "bg-[#BCE5F8]/15 text-[#BCE5F8] border border-[#BCE5F8]/30"
+                : "text-slate-300 hover:bg-white/10"
+            }`}
+            title={compactMode ? "Show Playlist & Generator Sidebar" : "Compact Player Mode"}
+            aria-label="Toggle compact player mode"
           >
-            <div className="w-[1px] h-4 bg-[#292C30] mx-0.5" />
-            <button
-              type="button"
-              onClick={() => setCompactMode((v) => !v)}
-              className={`h-7 px-2 rounded flex items-center gap-1 text-[11px] transition-colors ${
-                compactMode
-                  ? "bg-[#BCE5F8]/15 text-[#BCE5F8] border border-[#BCE5F8]/30"
-                  : "text-slate-300 hover:bg-white/10"
-              }`}
-              title={compactMode ? "Show Playlist & Generator Sidebar" : "Compact Player Mode"}
-              aria-label="Toggle compact player mode"
-            >
-              {compactMode ? <PanelRightOpen size={13} /> : <PanelRightClose size={13} />}
-              <span className="hidden sm:inline">{compactMode ? "Expand Sidebar" : "Compact"}</span>
-            </button>
-            <button
-              type="button"
-              className="w-7 h-7 rounded flex items-center justify-center text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
-              onClick={() => {
-                if (isMinimized) windowManager.restore(YOUTUBE_STUDIO_WINDOW_ID);
-                else windowManager.minimize(YOUTUBE_STUDIO_WINDOW_ID);
-              }}
-              title={isMinimized ? "Restore" : "Minimize"}
-              aria-label={isMinimized ? "Restore window" : "Minimize window"}
-            >
-              <Minimize2 size={13} />
-            </button>
-            <button
-              type="button"
-              className="w-7 h-7 rounded flex items-center justify-center text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
-              onClick={() => {
-                if (isExpanded) windowManager.restore(YOUTUBE_STUDIO_WINDOW_ID);
-                else windowManager.expand?.(YOUTUBE_STUDIO_WINDOW_ID);
-              }}
-              title={isExpanded ? "Restore Size" : "Expand"}
-              aria-label={isExpanded ? "Restore size" : "Expand window"}
-            >
-              <Maximize2 size={13} />
-            </button>
-            <button
-              type="button"
-              className="w-7 h-7 rounded flex items-center justify-center text-slate-300 hover:bg-rose-500/20 hover:text-rose-300 transition-colors"
-              onClick={() => {
-                void flushPlaybackProgress();
-                destroyPlayerInstance();
-                windowManager.close(YOUTUBE_STUDIO_WINDOW_ID);
-              }}
-              title="Close"
-              aria-label="Close YouTube Learning Studio"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </div>
-
+            {compactMode ? <PanelRightOpen size={13} /> : <PanelRightClose size={13} />}
+            <span className="hidden sm:inline">{compactMode ? "Expand Sidebar" : "Compact"}</span>
+          </button>
+        }
+        onClose={() => {
+          void flushPlaybackProgress();
+          destroyPlayerInstance();
+        }}
+        surfaceClassName="bg-[#111316] border-[#292C30]"
+        headerClassName="bg-[#17191C]"
+        radius="xl"
+        minWidth={460}
+        minHeight={380}
+        maxWidth={compactMode ? 540 : undefined}
+        expandedMaxWidth={100000}
+      >
         {/* Main Workspace Body */}
         {!isMinimized && (
           <div className="flex-1 flex flex-col min-h-0">
@@ -2835,19 +2609,7 @@ export function YouTubeLearningStudio() {
           </div>
         )}
 
-        {/* Resize Handle */}
-        {!isMinimized && !isExpanded && (
-          <div
-            onMouseDown={handleResizeMouseDown}
-            className="absolute bottom-0 right-0 w-4 h-4 cursor-nwse-resize flex items-end justify-end p-0.5 text-slate-500 hover:text-[#BCE5F8]"
-            title="Resize window"
-          >
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-              <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-            </svg>
-          </div>
-        )}
-      </div>
+      </FloatingPanelFrame>
     </>
   );
 }

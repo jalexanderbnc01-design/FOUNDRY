@@ -19,6 +19,7 @@
  */
 import { SlateDocumentReference } from "../../types";
 import { getFoundryEducationBridge } from "../../lib/foundryEducationRuntime";
+import { getNotebookPage, notebookPageToBlocks } from "./notebookPageStore";
 
 export type DocumentContentStatus =
   | "loading"
@@ -177,6 +178,24 @@ async function fetchSlateNotesContent(ref: SlateDocumentReference): Promise<Docu
   }
 }
 
+function fetchNotebookContent(ref: SlateDocumentReference): DocumentContentResult {
+  const page = getNotebookPage(ref.documentId);
+  const now = Date.now();
+  if (!page) {
+    return { status: "unavailable", error: "Open the Lesson Notebook once so this page can sync.", fetchedAt: now };
+  }
+  const blocks = notebookPageToBlocks(page) as NotionBlockLite[];
+  return {
+    status: "available",
+    blocks,
+    title: page.title,
+    updatedAt: page.updated ? new Date(page.updated).toISOString() : null,
+    excerpt: plainText(blocks),
+    taskSummary: countTasks(blocks),
+    fetchedAt: now,
+  };
+}
+
 function unavailableResult(reason: string): DocumentContentResult {
   return { status: "unavailable", error: reason, fetchedAt: Date.now() };
 }
@@ -202,6 +221,9 @@ export async function getDocumentContent(
         break;
       case "slate-notes":
         result = await fetchSlateNotesContent(ref);
+        break;
+      case "notebook":
+        result = fetchNotebookContent(ref);
         break;
       default:
         result = unavailableResult("NO_CONTENT_API");

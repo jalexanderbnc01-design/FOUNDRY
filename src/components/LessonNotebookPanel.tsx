@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, ExternalLink, Maximize2, Minimize2, RefreshCw, X } from "lucide-react";
+import { BookOpen, ExternalLink, RefreshCw } from "lucide-react";
 import { windowManager } from "../services/WindowManager";
-import type { FoundryWindow } from "../services/WindowManager";
-import { FOUNDRY_Z_LAYERS } from "../theme";
+import { StateMessage } from "./ui/StateMessage";
+import { FloatingPanelFrame, useFloatingWindow } from "./FloatingPanelFrame";
+import { NOTEBOOK_OPEN_PAGE_EVENT } from "../services/slateLibrary/notebookPageStore";
 
 /**
  * Lesson Notebook panel — one floating workspace panel that embeds the real
@@ -80,53 +81,27 @@ async function resolveNotebookUrl(): Promise<{ url: string; host: string }> {
 type LoadState = "idle" | "starting" | "loading" | "ready" | "error";
 
 export const LessonNotebookPanel: React.FC = () => {
-  const [winState, setWinState] = useState<FoundryWindow | null>(null);
+  const winState = useFloatingWindow({
+    windowId: LESSON_NOTEBOOK_WINDOW_ID,
+    appId: "lesson-notebook",
+    title: "Lesson Notebook",
+    defaultPosition: () => ({ x: Math.max(20, window.innerWidth - 560), y: 70 }),
+    defaultSize: () => ({ width: 520, height: Math.min(680, Math.max(420, window.innerHeight - 110)) }),
+    zOffset: 4,
+  });
   const [load, setLoad] = useState<LoadState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [src, setSrc] = useState<string | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [isResizing, setIsResizing] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const originRef = useRef<string>("");
   const pendingRef = useRef<LessonNotebookRef | null>(null);
   const loadedRef = useRef(false);
   const timersRef = useRef<number[]>([]);
-  const dragOffsetRef = useRef({ x: 0, y: 0 });
-  const resizeStartRef = useRef({ w: 0, h: 0, x: 0, y: 0 });
 
-  // ---- windowManager registration (same pattern as StickyNotesPanel) ----
   useEffect(() => {
     panelMounted = true;
-    if (!windowManager.getWindow(LESSON_NOTEBOOK_WINDOW_ID)) {
-      const saved = windowManager.getSavedLayout()?.windows?.[LESSON_NOTEBOOK_WINDOW_ID];
-      windowManager.register({
-        windowId: LESSON_NOTEBOOK_WINDOW_ID,
-        appId: "lesson-notebook",
-        title: "Lesson Notebook",
-        displayMode: "floating",
-        position: saved?.position ?? { x: Math.max(20, window.innerWidth - 560), y: 70 },
-        size: saved?.size ?? { width: 520, height: Math.min(680, Math.max(420, window.innerHeight - 110)) },
-        state: saved?.state === "minimized" ? "minimized" : "normal",
-        visible: false,
-        zIndex: FOUNDRY_Z_LAYERS.floatingWorkspaceMin + 4,
-        resizable: true,
-        draggable: true,
-      });
-    }
-    const syncState = () => {
-      const w = windowManager.getWindow(LESSON_NOTEBOOK_WINDOW_ID);
-      setWinState(w ? { ...w } : null);
-    };
-    windowManager.mount(LESSON_NOTEBOOK_WINDOW_ID, {
-      onShow: syncState, onHide: syncState, onFocus: syncState, onMove: syncState,
-      onResize: syncState, onMinimize: syncState, onRestore: syncState, onExpand: syncState, onClose: syncState,
-    });
-    const unsub = windowManager.subscribe(syncState);
-    syncState();
     return () => {
       panelMounted = false;
-      unsub();
-      windowManager.unmount(LESSON_NOTEBOOK_WINDOW_ID);
       timersRef.current.forEach((t) => window.clearTimeout(t));
     };
   }, []);
@@ -175,6 +150,32 @@ export const LessonNotebookPanel: React.FC = () => {
     else void ensureLoaded();
   }, [src, ensureLoaded, postRef]);
 
+  const openWithRef = useRef(openWith);
+  openWithRef.current = openWith;
+
+  // A notebook card on the canvas asks for its page: open the panel, then tell the Notebook which page.
+  useEffect(() => {
+    const onOpenPage = (e: Event) => {
+      const pageId = String(((e as CustomEvent).detail || {}).pageId || "");
+      if (!pageId) return;
+      if (!loadedRef.current) openWithRef.current({} as LessonNotebookRef);
+      else {
+        if (windowManager.getWindow(LESSON_NOTEBOOK_WINDOW_ID)?.state === "minimized") windowManager.restore(LESSON_NOTEBOOK_WINDOW_ID);
+        windowManager.open(LESSON_NOTEBOOK_WINDOW_ID);
+        windowManager.focus(LESSON_NOTEBOOK_WINDOW_ID);
+      }
+      [0, 800, 2500, 5000].forEach((d) =>
+        window.setTimeout(() => {
+          const win = iframeRef.current?.contentWindow;
+          if (win) { try { win.postMessage({ type: "foundry:notebook-open-page", pageId }, "*"); } catch { /* frame gone */ } }
+        }, d),
+      );
+    };
+    window.addEventListener(NOTEBOOK_OPEN_PAGE_EVENT, onOpenPage);
+    return () => window.removeEventListener(NOTEBOOK_OPEN_PAGE_EVENT, onOpenPage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     const onOpen = (e: Event) => openWith(((e as CustomEvent).detail || {}) as LessonNotebookRef);
     window.addEventListener(LESSON_NOTEBOOK_OPEN_EVENT, onOpen);
@@ -215,169 +216,63 @@ export const LessonNotebookPanel: React.FC = () => {
 
   const retry = () => { setSrc(null); setLoad("idle"); void ensureLoaded(); };
 
-  const onTitleMouseDown = (e: React.MouseEvent) => {
-    if (!winState || winState.state === "expanded" || e.button !== 0) return;
-    const win = windowManager.getWindow(LESSON_NOTEBOOK_WINDOW_ID);
-    if (!win) return;
-    setIsDragging(true);
-    dragOffsetRef.current = { x: e.clientX - win.position.x, y: e.clientY - win.position.y };
-    const onMove = (ev: MouseEvent) =>
-      windowManager.move(LESSON_NOTEBOOK_WINDOW_ID, {
-        x: Math.max(0, ev.clientX - dragOffsetRef.current.x),
-        y: Math.max(0, ev.clientY - dragOffsetRef.current.y),
-      });
-    const onUp = () => {
-      setIsDragging(false);
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-  };
-
-  const onResizeMouseDown = (e: React.MouseEvent) => {
-    if (!winState || e.button !== 0) return;
-    e.stopPropagation();
-    const win = windowManager.getWindow(LESSON_NOTEBOOK_WINDOW_ID);
-    if (!win) return;
-    setIsResizing(true);
-    resizeStartRef.current = { w: win.size.width, h: win.size.height, x: e.clientX, y: e.clientY };
-    const onMove = (ev: MouseEvent) =>
-      windowManager.resize(LESSON_NOTEBOOK_WINDOW_ID, {
-        width: Math.max(360, resizeStartRef.current.w + (ev.clientX - resizeStartRef.current.x)),
-        height: Math.max(360, resizeStartRef.current.h + (ev.clientY - resizeStartRef.current.y)),
-      });
-    const onUp = () => {
-      setIsResizing(false);
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-  };
-
   if (!winState) return null;
-  const visible = winState.visible;
   const isMinimized = winState.state === "minimized";
-  const isExpanded = winState.state === "expanded";
-  const left = isExpanded ? 12 : winState.position.x;
-  const top = isExpanded ? 58 : winState.position.y;
-  const width = isExpanded ? Math.min(900, window.innerWidth - 24) : winState.size.width;
-  const height = isExpanded ? Math.max(420, window.innerHeight - 70) : winState.size.height;
 
   return (
-    <>
-      {visible && (isDragging || isResizing) && (
-        <div
-          className="fixed inset-0 bg-transparent select-none"
-          style={{ zIndex: FOUNDRY_Z_LAYERS.floatingWorkspaceMax + 1, cursor: isResizing ? "nwse-resize" : "grabbing" }}
+    <FloatingPanelFrame
+      id="lesson-notebook-panel"
+      windowId={LESSON_NOTEBOOK_WINDOW_ID}
+      winState={winState}
+      title="Lesson Notebook"
+      icon={<BookOpen size={15} className="text-[#9ecbff]" />}
+      minWidth={360}
+      minHeight={360}
+      expandedMaxWidth={900}
+      keepMounted
+      bodyClassName="relative flex-1 min-h-0 bg-[#0B0D0F] rounded-b-lg overflow-hidden"
+      actions={
+        <button
+          className="w-8 h-7 rounded flex items-center justify-center text-gray-300 hover:bg-white/10 hover:text-white transition-colors"
+          onClick={openInSlateWindow}
+          title="Open in a Slate window instead"
+          aria-label="Open in a Slate window instead"
+        >
+          <ExternalLink size={13} />
+        </button>
+      }
+    >
+      {!isMinimized && src && (
+        <iframe
+          ref={iframeRef}
+          title="FOUNDRY Notebook"
+          src={src}
+          onLoad={onFrameLoad}
+          className="absolute inset-0 w-full h-full border-0"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
+          allow="clipboard-read; clipboard-write"
         />
       )}
-      {/* Always mounted (hidden, not unmounted) so the Notebook keeps its state between opens. */}
-      <div
-        id="lesson-notebook-panel"
-        data-foundry-floating-panel="true"
-        data-foundry-window-id={LESSON_NOTEBOOK_WINDOW_ID}
-        className="foundry-panel fixed flex flex-col bg-[#222427] text-gray-200 border border-[#35383C] rounded-lg shadow-2xl overflow-hidden select-none"
-        style={{
-          left: `${left}px`, top: `${top}px`, width: `${width}px`,
-          height: isMinimized ? "44px" : `${height}px`,
-          zIndex: winState.zIndex,
-          display: visible ? "flex" : "none",
-        }}
-        onMouseDown={() => windowManager.focus(LESSON_NOTEBOOK_WINDOW_ID)}
-      >
-        <div
-          className="foundry-panel-header h-11 px-3 flex items-center justify-between bg-[#292C30] border-b border-white/5 cursor-grab active:cursor-grabbing shrink-0"
-          onMouseDown={onTitleMouseDown}
-        >
-          <div className="flex items-center gap-2.5 pointer-events-none">
-            <BookOpen size={15} className="text-[#9ecbff]" />
-            <span className="text-xs font-medium text-gray-200 tracking-tight">Lesson Notebook</span>
-          </div>
-          <div className="flex items-center gap-1" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-            <button
-              className="w-8 h-7 rounded flex items-center justify-center text-gray-300 hover:bg-white/10 hover:text-white transition-colors"
-              onClick={openInSlateWindow}
-              title="Open in a Slate window instead"
-            >
-              <ExternalLink size={13} />
-            </button>
-            <button
-              className="w-8 h-7 rounded flex items-center justify-center text-gray-300 hover:bg-white/10 hover:text-white transition-colors"
-              onClick={() => (isMinimized ? windowManager.restore(LESSON_NOTEBOOK_WINDOW_ID) : windowManager.minimize(LESSON_NOTEBOOK_WINDOW_ID))}
-              title={isMinimized ? "Restore" : "Minimize"}
-            >
-              <Minimize2 size={13} />
-            </button>
-            <button
-              className="w-8 h-7 rounded flex items-center justify-center text-gray-300 hover:bg-white/10 hover:text-white transition-colors"
-              onClick={() => (isExpanded ? windowManager.restore(LESSON_NOTEBOOK_WINDOW_ID) : windowManager.expand?.(LESSON_NOTEBOOK_WINDOW_ID))}
-              title="Expand / Reset"
-            >
-              <Maximize2 size={13} />
-            </button>
-            <button
-              className="w-8 h-7 rounded flex items-center justify-center text-gray-300 hover:bg-red-600 hover:text-white transition-colors"
-              onClick={() => windowManager.close(LESSON_NOTEBOOK_WINDOW_ID)}
-              title="Close"
-            >
-              <X size={14} />
-            </button>
-          </div>
+      {(load === "starting" || load === "loading") && (
+        <div className="absolute inset-0 flex items-center justify-center p-4 bg-[#0B0D0F]/80 pointer-events-none">
+          <StateMessage kind="loading" title={load === "starting" ? "Starting Notebook…" : "Loading Notebook…"} />
         </div>
-
-        {!isMinimized && (
-          <div className="relative flex-1 min-h-0 bg-[#0B0D0F]">
-            {src && (
-              <iframe
-                ref={iframeRef}
-                title="FOUNDRY Notebook"
-                src={src}
-                onLoad={onFrameLoad}
-                className="absolute inset-0 w-full h-full border-0"
-                sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
-                allow="clipboard-read; clipboard-write"
-              />
-            )}
-            {(load === "starting" || load === "loading") && (
-              <div className="absolute inset-0 flex items-center justify-center text-xs text-gray-400 bg-[#0B0D0F]/80 pointer-events-none">
-                {load === "starting" ? "Starting Notebook…" : "Loading Notebook…"}
-              </div>
-            )}
-            {load === "error" && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center bg-[#0B0D0F]">
-                <div className="text-sm text-gray-200">Notebook isn't available right now</div>
-                <div className="text-[11px] text-gray-500 max-w-xs break-words">{error}</div>
-                <div className="flex gap-2">
-                  <button
-                    className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/15 text-xs flex items-center gap-1.5"
-                    onClick={retry}
-                  >
-                    <RefreshCw size={12} /> Retry
-                  </button>
-                  <button
-                    className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/15 text-xs flex items-center gap-1.5"
-                    onClick={openInSlateWindow}
-                  >
-                    <ExternalLink size={12} /> Open in Slate window
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {!isMinimized && !isExpanded && (
-          <div
-            className="absolute right-0 bottom-0 w-4 h-4 cursor-nwse-resize"
-            style={{ background: "linear-gradient(135deg, transparent 50%, rgba(255,255,255,0.25) 50%)" }}
-            onMouseDown={onResizeMouseDown}
-            title="Resize"
+      )}
+      {load === "error" && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center bg-[#0B0D0F]">
+          <StateMessage
+            kind="error"
+            title="Notebook isn't available right now"
+            message={error || undefined}
+            actionLabel="Retry"
+            onAction={retry}
           />
-        )}
-      </div>
-    </>
+          <button className="su-btn" onClick={openInSlateWindow}>
+            <ExternalLink size={12} /> Open in Slate window
+          </button>
+        </div>
+      )}
+    </FloatingPanelFrame>
   );
 };
 

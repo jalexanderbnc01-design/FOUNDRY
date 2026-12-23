@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { BoardElement, Point } from "../types";
-import { getConnectorPath, getSvgPathFromPoints, getConnectorEndpoint, getElementCenter, roundedOrthogonalPath } from "../utils/canvasMath";
+import { getConnectorPath, getSvgPathFromPoints, getConnectorEndpoint, resolveEndpointSide, getElementCenter, roundedOrthogonalPath } from "../utils/canvasMath";
 import { vectorNodesToSvgPath, getSvgPathFromStrokePoints } from "../utils/vectorMath";
 import { HtmlCardView } from "./HtmlCardView";
 import { CommentCardView } from "./CommentCardView";
@@ -550,7 +550,17 @@ interface ConnectorViewProps {
    *  When present, the connector renders as a rounded orthogonal path through
    *  these points instead of the plain lineStyle curve. */
   routePoints?: Point[];
+  /** Position among connectors sharing the same card edge, as "index/count" (primitive strings
+   *  keep the memo stable). Computed in Canvas via computeConnectorSlots. */
+  startSlot?: string;
+  endSlot?: string;
 }
+
+const parseSlot = (v?: string) => {
+  if (!v) return undefined;
+  const [i, n] = v.split("/").map(Number);
+  return Number.isFinite(i) && Number.isFinite(n) ? { index: i, count: n } : undefined;
+};
 
 /**
  * UI-STD-001 Phase 2: memoized connector renderer.
@@ -559,27 +569,35 @@ interface ConnectorViewProps {
  * The visible path has NO CSS transition — geometry must track the pointer in the
  * same frame (a transition on the SVG `d` attribute caused visible line lag).
  */
-export const ConnectorView = React.memo<ConnectorViewProps>(({ element, boundStart, boundEnd, isSelected, isDarkMode = false, routePoints }) => {
+export const ConnectorView = React.memo<ConnectorViewProps>(({ element, boundStart, boundEnd, isSelected, isDarkMode = false, routePoints, startSlot, endSlot }) => {
+  const [hovered, setHovered] = React.useState(false);
   let startPoint: Point = element.startPoint || { x: element.x, y: element.y };
   let endPoint: Point = element.endPoint || { x: element.x + element.width, y: element.y + element.height };
 
   // UI-STD-001 Phase 3: resolve bindings; "auto" anchors pick the edge facing the
   // connected element and update continuously as either element moves or resizes.
+  // Smart anchors: auto / center / unset attach to the edge facing the other end, fanned along the
+  // edge when several connectors share it; the curve leaves each edge perpendicularly.
+  let startSide: ReturnType<typeof resolveEndpointSide> | undefined;
+  let endSide: ReturnType<typeof resolveEndpointSide> | undefined;
   if (boundStart) {
     const toward = boundEnd ? getElementCenter(boundEnd) : endPoint;
-    startPoint = getConnectorEndpoint(boundStart, element.startBinding?.anchor || "center", toward);
+    startSide = resolveEndpointSide(boundStart, element.startBinding?.anchor, toward);
+    startPoint = getConnectorEndpoint(boundStart, element.startBinding?.anchor || "auto", toward, parseSlot(startSlot));
   }
   if (boundEnd) {
     const toward = boundStart ? getElementCenter(boundStart) : startPoint;
-    endPoint = getConnectorEndpoint(boundEnd, element.endBinding?.anchor || "center", toward);
+    endSide = resolveEndpointSide(boundEnd, element.endBinding?.anchor, toward);
+    endPoint = getConnectorEndpoint(boundEnd, element.endBinding?.anchor || "auto", toward, parseSlot(endSlot));
   }
 
   const pathData =
     routePoints && routePoints.length >= 2
       ? roundedOrthogonalPath(routePoints, 8)
-      : getConnectorPath(startPoint, endPoint, element.lineStyle || "curved");
+      : getConnectorPath(startPoint, endPoint, element.lineStyle || "curved", startSide, endSide);
   const stroke = element.strokeColor || "#64748b";
-  const strokeWidth = element.strokeWidth || 2;
+  const baseWidth = element.strokeWidth || 2;
+  const strokeWidth = hovered && !isSelected ? baseWidth + 1 : baseWidth;
   const markerId = `arrow-${element.id}`;
   // UI-STD-001 Phase 5: dash patterns — dotted uses round line caps so dots render as circles.
   const dashArray =
@@ -600,7 +618,11 @@ export const ConnectorView = React.memo<ConnectorViewProps>(({ element, boundSta
   const labelWidth = labelText ? Math.min(220, labelText.length * 6.6 + 12) : 0;
 
   return (
-    <g className="pointer-events-auto cursor-pointer">
+    <g
+      className="pointer-events-auto cursor-pointer"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
       <defs>
         <marker
           id={markerId}
@@ -611,7 +633,7 @@ export const ConnectorView = React.memo<ConnectorViewProps>(({ element, boundSta
           markerHeight="6"
           orient="auto-start-reverse"
         >
-          <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill={isSelected ? "#BCE5F8" : stroke} />
+          <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill={isSelected || hovered ? "#BCE5F8" : stroke} />
         </marker>
       </defs>
 
@@ -622,7 +644,7 @@ export const ConnectorView = React.memo<ConnectorViewProps>(({ element, boundSta
       <path
         d={pathData}
         fill="none"
-        stroke={isSelected ? "#BCE5F8" : stroke}
+        stroke={isSelected || hovered ? "#BCE5F8" : stroke}
         strokeWidth={strokeWidth}
         strokeDasharray={dashArray}
         strokeLinecap={dotted ? "round" : undefined}

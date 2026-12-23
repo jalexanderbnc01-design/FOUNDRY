@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useEscapeToClose } from "../hooks/useEscapeToClose";
 import DOMPurify from "dompurify";
 import { BoardElement } from "../types";
 import { X, Code, Check, Copy } from "lucide-react";
@@ -25,6 +26,7 @@ export const HtmlSourceModal: React.FC<HtmlSourceModalProps> = ({
     }
   }, [element]);
 
+  useEscapeToClose(isOpen, onClose);
   if (!isOpen || !element) return null;
 
   const handleCopy = () => {

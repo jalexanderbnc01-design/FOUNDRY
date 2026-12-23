@@ -13,6 +13,7 @@ import { BoardElement, CanvasRelationship, RelationshipType } from "../../types"
 import {
   ALL_RELATIONSHIP_TYPES,
   relationshipEngine,
+  RelationshipSuggestionDraft,
   workflowLabelFor,
   WorkflowValidationIssue,
 } from "../../services/canvas/RelationshipEngine";
@@ -48,6 +49,8 @@ interface RelationshipInspectorProps {
   elements: BoardElement[];
   selectedIds: string[];
   onNotify?: (msg: string) => void;
+  /** Bumped by the host (Connect / context menu) to request a preview for targetIds. */
+  suggestRequest?: { nonce: number; targetIds: string[] } | null;
 }
 
 export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
@@ -57,6 +60,7 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
   elements,
   selectedIds,
   onNotify,
+  suggestRequest,
 }) => {
   const [relationships, setRelationships] = useState<CanvasRelationship[]>([]);
   const [manualType, setManualType] = useState<RelationshipType>("related_to");
@@ -72,6 +76,9 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
   const [showRelated, setShowRelated] = useState(false);
   const [boardRefs, setBoardRefs] = useState<FoundryBoardReference[]>([]);
   const [showBoardRefs, setShowBoardRefs] = useState(false);
+  // Candidate links from the suggestion preview. Held only in this panel until the user adds one.
+  const [previews, setPreviews] = useState<RelationshipSuggestionDraft[]>([]);
+  const [committingId, setCommittingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -79,6 +86,39 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
     refresh();
     return relationshipEngine.subscribe(refresh);
   }, [isOpen, boardId]);
+
+  // Closing the panel discards unsaved previews.
+  useEffect(() => {
+    if (!isOpen) setPreviews([]);
+  }, [isOpen]);
+
+  // A host request (Connect or context menu) previews links for its targets. Nothing is saved here.
+  useEffect(() => {
+    if (!isOpen || !suggestRequest) return;
+    const targets = suggestRequest.targetIds.length > 0 ? suggestRequest.targetIds : selectedIds;
+    setPreviews(relationshipEngine.previewRelationshipSuggestions(boardId, elements, targets));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggestRequest?.nonce]);
+
+  const addPreview = async (draft: RelationshipSuggestionDraft) => {
+    if (committingId) return;
+    const exists = (id: string) => elements.some((e) => e.id === id);
+    if (!exists(draft.fromId) || !exists(draft.toId)) {
+      setPreviews((p) => p.filter((x) => x.draftId !== draft.draftId));
+      onNotify?.("That suggestion refers to objects no longer on the board.");
+      return;
+    }
+    setCommittingId(draft.draftId);
+    try {
+      await relationshipEngine.commitSuggestionDraft(draft);
+      setPreviews((p) => p.filter((x) => x.draftId !== draft.draftId));
+      onNotify?.("Added to review as a proposed link.");
+    } catch {
+      onNotify?.("Could not save this link. Nothing was added.");
+    } finally {
+      setCommittingId(null);
+    }
+  };
 
   const primaryRef = (() => {
     const el = selectedIds.length > 0 ? elements.find((e) => e.id === selectedIds[0]) : null;
@@ -343,15 +383,12 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
 
         <div className="flex items-center gap-1.5">
           <button
-            onClick={async () => {
-              const res = await relationshipEngine.suggestRelationships(
-                boardId,
-                elements,
-                selectedIds
-              );
+            onClick={() => {
+              const drafts = relationshipEngine.previewRelationshipSuggestions(boardId, elements, selectedIds);
+              setPreviews(drafts);
               onNotify?.(
-                res.length > 0
-                  ? `Proposed ${res.length} semantic link(s) for review.`
+                drafts.length > 0
+                  ? `Found ${drafts.length} candidate link(s). Nothing is saved until you add one.`
                   : "No new deterministic connections detected."
               );
             }}
@@ -437,6 +474,58 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                 <Plus size={12} /> Link
               </button>
             </div>
+          </div>
+        )}
+
+        {previews.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                Suggested, not saved ({previews.length})
+              </div>
+              <button
+                onClick={() => setPreviews([])}
+                className="text-[10px] text-slate-400 hover:text-[#E8EAED] cursor-pointer"
+              >
+                Dismiss all
+              </button>
+            </div>
+            {previews.map((d) => {
+              const missing = !byId.has(d.fromId) || !byId.has(d.toId);
+              return (
+                <div
+                  key={d.draftId}
+                  className="p-2 rounded-lg border border-dashed border-amber-500/50 bg-amber-950/20 space-y-1.5"
+                  title="Candidate link — not saved until you add it"
+                >
+                  <div className="flex items-center gap-1 text-[11px] text-[#E8EAED] font-medium flex-wrap">
+                    <span className="truncate max-w-[95px]">{labelFor(d.fromId)}</span>
+                    <ArrowRight size={11} className="text-amber-300 shrink-0" />
+                    <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px]">
+                      {workflowLabelFor(d.type)}
+                    </span>
+                    <ArrowRight size={11} className="text-amber-300 shrink-0" />
+                    <span className="truncate max-w-[95px]">{labelFor(d.toId)}</span>
+                  </div>
+                  {d.evidence && <div className="text-[10px] text-slate-400 leading-snug">{d.evidence}</div>}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => void addPreview(d)}
+                      disabled={committingId !== null || missing}
+                      className="flex-1 px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-[10px] font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      {committingId === d.draftId ? "Adding…" : "Add for review"}
+                    </button>
+                    <button
+                      onClick={() => setPreviews((p) => p.filter((x) => x.draftId !== d.draftId))}
+                      className="px-2 py-1 rounded bg-[#292C30]/80 hover:bg-[#292C30] border border-[#35383C] text-[#E8EAED] text-[10px] cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 

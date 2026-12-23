@@ -48,6 +48,7 @@ export interface SlateLibraryResult<T> {
 const PROVIDER_LABELS: Record<string, string> = {
   "slate-notes": "Slate Notes",
   notion: "Notion",
+  notebook: "Notebook",
   obsidian: "Obsidian",
   "google-docs": "Google Docs",
   google: "Google Drive",
@@ -62,6 +63,7 @@ export function slateProviderLabel(provider: string | undefined): string {
 export function slateProviderColor(provider: string | undefined): string {
   switch (provider) {
     case "notion": return "#E8E4DC";
+    case "notebook": return "#9ECBFF";
     case "obsidian": return "#A88BFA";
     case "google-docs":
     case "google": return "#7FB5FF";

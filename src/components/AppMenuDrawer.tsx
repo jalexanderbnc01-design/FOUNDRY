@@ -26,6 +26,19 @@ import { BoardMetadata } from "../types";
 import { studioManager } from "../services/studios/StudioManager";
 
 
+/** Pick dark or light initials so the avatar letter stays readable on any user colour (WCAG AA). */
+function avatarTextColor(bg: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec((bg || "").trim());
+  if (!m) return "#FFFFFF";
+  const n = parseInt(m[1], 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  const L = 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  return (1.05) / (L + 0.05) >= (L + 0.05) / 0.0575 ? "#FFFFFF" : "#0B0D0F";
+}
+
 export interface AppMenuDrawerProps {
   isOpen: boolean;
   onClose: () => void;
@@ -40,6 +53,7 @@ export interface AppMenuDrawerProps {
   onOpenImports: () => void;
   onOpenSettings?: () => void;
   onOpenAccount?: () => void;
+  onOpenStudentHub?: () => void;
   preventOutsideClose?: boolean;
   currentUser: { name: string; color: string; email?: string; photoUrl?: string | null };
 }
@@ -84,6 +98,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
   onOpenImports,
   onOpenSettings,
   onOpenAccount,
+  onOpenStudentHub,
   preventOutsideClose = false,
   currentUser,
 }) => {
@@ -192,11 +207,12 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-md transition-colors cursor-pointer"
+            className="p-1.5 rounded-md transition-colors cursor-pointer"
             style={{ color: THEME.secondaryText }}
             onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = THEME.menuHover)}
             onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
             title="Close menu (Esc)"
+            aria-label="Close menu"
           >
             <X size={15} />
           </button>
@@ -212,7 +228,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
             className="w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
             style={{
               backgroundColor: THEME.selected, // #667B63 sage
-              color: "#FFFFFF",
+              color: "var(--su-text-on-accent, #0B0D0F)", // dark text: white on #BCE5F8 was 1.3:1
             }}
             onMouseEnter={(e) => (e.currentTarget.style.filter = "brightness(1.1)")}
             onMouseLeave={(e) => (e.currentTarget.style.filter = "none")}
@@ -238,7 +254,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search boards..."
-              className="bg-transparent border-none outline-hidden w-full text-xs placeholder:text-[#909891]"
+              className="bg-transparent border-none outline-hidden w-full min-h-6 text-xs placeholder:text-[#909891]"
             />
             {searchQuery && (
               <button
@@ -411,8 +427,9 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
               <span>Projects</span>
               <button
                 onClick={() => setIsAddingProject(!isAddingProject)}
-                className="hover:text-white transition-colors cursor-pointer p-0.5 rounded"
+                className="hover:text-white transition-colors cursor-pointer min-w-6 min-h-6 inline-flex items-center justify-center rounded"
                 title="Add Project"
+                aria-label="Add project"
               >
                 <Plus size={12} />
               </button>
@@ -499,7 +516,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                         onSelectBoard(board.id);
                         onClose();
                       }}
-                      className="flex-1 flex items-center gap-2 truncate text-left cursor-pointer mr-1"
+                      className="flex-1 flex items-center gap-2 truncate text-left cursor-pointer mr-1 min-h-6"
                     >
                       <span
                         className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -510,7 +527,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                       </span>
                     </button>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] opacity-60">{board.updatedAt}</span>
+                      <span className="text-[11px]" style={{ color: THEME.secondaryText }}>{board.updatedAt}</span>
                       {onDeleteBoard && board.id !== "default" && (
                         <button
                           onClick={(e) => {
@@ -519,8 +536,9 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                               onDeleteBoard(board.id);
                             }
                           }}
-                          className="opacity-0 group-hover:opacity-100 hover:text-red-400 p-0.5 rounded transition-opacity cursor-pointer text-stone-400"
+                          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-red-400 min-w-6 min-h-6 inline-flex items-center justify-center rounded transition-opacity cursor-pointer text-stone-400"
                           title="Delete board"
+                          aria-label={`Delete board ${board.title}`}
                         >
                           <Trash2 size={12} />
                         </button>
@@ -611,6 +629,28 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
 
               <button
                 onClick={() => {
+                  if (onOpenStudentHub) onOpenStudentHub();
+                  onClose();
+                }}
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
+                style={{ color: THEME.secondaryText }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = THEME.menuHover;
+                  e.currentTarget.style.color = THEME.mainText;
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = "transparent";
+                  e.currentTarget.style.color = THEME.secondaryText;
+                }}
+              >
+                <div className="flex items-center gap-2">
+                  <Users size={14} />
+                  <span>Student Hub</span>
+                </div>
+              </button>
+
+              <button
+                onClick={() => {
                   if (onOpenSettings) onOpenSettings();
                   onClose();
                 }}
@@ -660,8 +700,8 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
               />
             ) : (
               <div
-                className="w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 text-white shadow-xs"
-                style={{ backgroundColor: currentUser.color || THEME.selected }}
+                className="w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 shadow-xs"
+                style={{ backgroundColor: currentUser.color || THEME.selected, color: avatarTextColor(currentUser.color || THEME.selected) }}
               >
                 {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : "G"}
               </div>
@@ -670,7 +710,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
               <span className="font-semibold text-xs truncate block" style={{ color: THEME.mainText }}>
                 {currentUser.name || "Guest"}
               </span>
-              <span className="text-[10px] truncate block opacity-70" style={{ color: THEME.secondaryText }}>
+              <span className="text-[11px] truncate block" style={{ color: THEME.secondaryText }}>
                 {currentUser.email || "Not signed in"}
               </span>
             </div>

@@ -14,21 +14,23 @@ export function worldToScreen(worldX: number, worldY: number, viewport: Viewport
   };
 }
 
-export function getAnchorPoint(element: BoardElement, anchor: AnchorPosition): Point {
+/** `offset` slides the point along the edge (x for top/bottom, y for left/right) so several
+ *  connectors sharing an edge do not stack on one point. */
+export function getAnchorPoint(element: BoardElement, anchor: AnchorPosition, offset = 0): Point {
   const { x, y, width, height, rotation } = element;
   let p: Point;
   switch (anchor) {
     case "top":
-      p = { x: x + width / 2, y };
+      p = { x: x + width / 2 + offset, y };
       break;
     case "bottom":
-      p = { x: x + width / 2, y: y + height };
+      p = { x: x + width / 2 + offset, y: y + height };
       break;
     case "left":
-      p = { x, y: y + height / 2 };
+      p = { x, y: y + height / 2 + offset };
       break;
     case "right":
-      p = { x: x + width, y: y + height / 2 };
+      p = { x: x + width, y: y + height / 2 + offset };
       break;
     case "center":
     default:
@@ -75,21 +77,48 @@ export function getNearestAnchor(
   return { anchor: nearestAnchor, point: nearestPoint, distance: minDistance };
 }
 
-/** Resolve a connector endpoint on the boundary of a bound element.
- *  UI-STD-001 Phase 3: anchor "auto" picks the edge of `element` that faces `toward`
- *  (the connected element's position); explicit edges are used as stored (fixed). */
-export function getConnectorEndpoint(element: BoardElement, anchor: AnchorPosition, toward: Point): Point {
-  const resolved: AnchorPosition = anchor === "auto" ? resolveAutoAnchor(element, toward) : anchor;
-  return getAnchorPoint(element, resolved);
+export type EdgeSide = "top" | "bottom" | "left" | "right";
+
+/** "Smart" anchors: auto, center (legacy default for new connectors) and unset all attach to the
+ *  edge that faces the other end; explicit top/bottom/left/right stay fixed. */
+export function isSmartAnchor(anchor: AnchorPosition | undefined): boolean {
+  return !anchor || anchor === "auto" || anchor === "center";
 }
 
-/** UI-STD-001 Phase 3: center-to-center dominant axis decides which edge faces `toward`. */
+/** Which edge a connector end leaves/enters on. */
+export function resolveEndpointSide(element: BoardElement, anchor: AnchorPosition | undefined, toward: Point): EdgeSide {
+  if (anchor === "top" || anchor === "bottom" || anchor === "left" || anchor === "right") return anchor;
+  return resolveAutoAnchor(element, toward) as EdgeSide;
+}
+
+export interface EdgeSlot { index: number; count: number }
+
+/** Offset along the edge for slot `index` of `count` connectors sharing that edge. */
+export function slotOffset(element: BoardElement, side: EdgeSide, slot?: EdgeSlot): number {
+  if (!slot || slot.count < 2) return 0;
+  const edgeLen = side === "top" || side === "bottom" ? element.width : element.height;
+  const step = Math.min(28, edgeLen / (slot.count + 1));
+  return (slot.index - (slot.count - 1) / 2) * step;
+}
+
+/** Resolve a connector endpoint on the boundary of a bound element.
+ *  Smart anchors pick the edge that faces `toward` (the connected element) and spread across the
+ *  edge when `slot` says several connectors share it; explicit edges are used as stored. */
+export function getConnectorEndpoint(element: BoardElement, anchor: AnchorPosition, toward: Point, slot?: EdgeSlot): Point {
+  const side = resolveEndpointSide(element, anchor, toward);
+  return getAnchorPoint(element, side, isSmartAnchor(anchor) ? slotOffset(element, side, slot) : 0);
+}
+
+/** Dominant-axis edge choice, normalised by the card's own half-size so wide cards prefer
+ *  top/bottom and tall cards prefer left/right (centre-delta alone picks poorly for wide cards). */
 export function resolveAutoAnchor(element: BoardElement, toward: Point): AnchorPosition {
   const cx = element.x + element.width / 2;
   const cy = element.y + element.height / 2;
   const dx = toward.x - cx;
   const dy = toward.y - cy;
-  if (Math.abs(dx) >= Math.abs(dy)) {
+  const nx = Math.abs(dx) / Math.max(1, element.width / 2);
+  const ny = Math.abs(dy) / Math.max(1, element.height / 2);
+  if (nx >= ny) {
     return dx >= 0 ? "right" : "left";
   }
   return dy >= 0 ? "bottom" : "top";
@@ -105,23 +134,28 @@ export function getElementCenter(element: BoardElement): Point {
  *  elements move or resize; explicit anchors stay fixed. */
 export function resolveConnectorEndpoints(
   element: BoardElement,
-  elementsById: Map<string, BoardElement>
-): { startPoint: Point; endPoint: Point } {
+  elementsById: Map<string, BoardElement>,
+  slots?: ConnectorSlots
+): { startPoint: Point; endPoint: Point; startSide?: EdgeSide; endSide?: EdgeSide } {
   const startBinding = element.startBinding;
   const endBinding = element.endBinding;
   const boundStart = startBinding?.elementId ? elementsById.get(startBinding.elementId) : undefined;
   const boundEnd = endBinding?.elementId ? elementsById.get(endBinding.elementId) : undefined;
   let startPoint: Point = element.startPoint || { x: element.x, y: element.y };
   let endPoint: Point = element.endPoint || { x: element.x + element.width, y: element.y + element.height };
+  let startSide: EdgeSide | undefined;
+  let endSide: EdgeSide | undefined;
   if (boundStart) {
     const toward = boundEnd ? getElementCenter(boundEnd) : endPoint;
-    startPoint = getConnectorEndpoint(boundStart, startBinding?.anchor || "center", toward);
+    startSide = resolveEndpointSide(boundStart, startBinding?.anchor, toward);
+    startPoint = getConnectorEndpoint(boundStart, startBinding?.anchor || "auto", toward, slots?.start);
   }
   if (boundEnd) {
     const toward = boundStart ? getElementCenter(boundStart) : startPoint;
-    endPoint = getConnectorEndpoint(boundEnd, endBinding?.anchor || "center", toward);
+    endSide = resolveEndpointSide(boundEnd, endBinding?.anchor, toward);
+    endPoint = getConnectorEndpoint(boundEnd, endBinding?.anchor || "auto", toward, slots?.end);
   }
-  return { startPoint, endPoint };
+  return { startPoint, endPoint, startSide, endSide };
 }
 
 /** UI-STD-001 Phase 4: obstacle for route computation. `connected` marks the two
@@ -390,10 +424,101 @@ export function getElementRenderBounds(
   return { x: element.x + width / 2 - rotatedWidth / 2, y: element.y + height / 2 - rotatedHeight / 2, width: rotatedWidth, height: rotatedHeight };
 }
 
+export interface ConnectorSlots { start?: EdgeSlot; end?: EdgeSlot }
+
+/** For every connector with smart anchors, work out its position among the connectors that share
+ *  the same card edge, so they fan out along the edge instead of piling onto one point. Ordered by
+ *  where the far end sits, which keeps the fanned arrows from crossing each other. */
+export function computeConnectorSlots(
+  elements: BoardElement[],
+  elementsById: Map<string, BoardElement>
+): Map<string, ConnectorSlots> {
+  type Use = { id: string; end: "start" | "end"; key: number };
+  const groups = new Map<string, Use[]>();
+  for (const c of elements) {
+    if (c.type !== "connector") continue;
+    const sb = c.startBinding?.elementId ? elementsById.get(c.startBinding.elementId) : undefined;
+    const eb = c.endBinding?.elementId ? elementsById.get(c.endBinding.elementId) : undefined;
+    const sCenter = sb ? getElementCenter(sb) : c.startPoint || { x: c.x, y: c.y };
+    const eCenter = eb ? getElementCenter(eb) : c.endPoint || { x: c.x + c.width, y: c.y + c.height };
+    const add = (el: BoardElement | undefined, anchor: AnchorPosition | undefined, toward: Point, which: "start" | "end") => {
+      if (!el || !isSmartAnchor(anchor)) return;
+      const side = resolveEndpointSide(el, anchor, toward);
+      const key = side === "top" || side === "bottom" ? toward.x : toward.y;
+      const gk = `${el.id}|${side}`;
+      if (!groups.has(gk)) groups.set(gk, []);
+      groups.get(gk)!.push({ id: c.id, end: which, key });
+    };
+    add(sb, c.startBinding?.anchor, eCenter, "start");
+    add(eb, c.endBinding?.anchor, sCenter, "end");
+  }
+  const out = new Map<string, ConnectorSlots>();
+  groups.forEach((uses) => {
+    if (uses.length < 2) return;
+    uses.sort((a, b) => a.key - b.key || (a.id < b.id ? -1 : 1));
+    uses.forEach((u, index) => {
+      const cur = out.get(u.id) || {};
+      cur[u.end] = { index, count: uses.length };
+      out.set(u.id, cur);
+    });
+  });
+  return out;
+}
+
+const SIDE_NORMAL: Record<EdgeSide, Point> = {
+  top: { x: 0, y: -1 },
+  bottom: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+};
+
+/** Bezier control points. With known sides each end leaves perpendicular to its card edge (so the
+ *  arrowhead lands square on the edge); strength scales with distance and is capped, which avoids the
+ *  huge S-bends of the old always-horizontal curve. */
+export function getConnectorCurveControls(start: Point, end: Point, startSide?: EdgeSide, endSide?: EdgeSide): [Point, Point] {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  if (!startSide && !endSide) {
+    return [{ x: start.x + dx * 0.5, y: start.y }, { x: start.x + dx * 0.5, y: end.y }];
+  }
+  const k = Math.min(160, Math.max(24, Math.hypot(dx, dy) * 0.45));
+  const sn = startSide ? SIDE_NORMAL[startSide] : Math.abs(dx) >= Math.abs(dy) ? { x: Math.sign(dx) || 1, y: 0 } : { x: 0, y: Math.sign(dy) || 1 };
+  const en = endSide ? SIDE_NORMAL[endSide] : Math.abs(dx) >= Math.abs(dy) ? { x: -(Math.sign(dx) || 1), y: 0 } : { x: 0, y: -(Math.sign(dy) || 1) };
+  return [
+    { x: start.x + sn.x * k, y: start.y + sn.y * k },
+    { x: end.x + en.x * k, y: end.y + en.y * k },
+  ];
+}
+
+/** True when the smart curve passes through any of `obstacles` (used to switch a connector to the
+ *  obstacle-avoiding router only when it actually needs to detour). */
+export function curveHitsObstacles(
+  start: Point,
+  end: Point,
+  startSide: EdgeSide | undefined,
+  endSide: EdgeSide | undefined,
+  obstacles: { x: number; y: number; width: number; height: number }[]
+): boolean {
+  const [c1, c2] = getConnectorCurveControls(start, end, startSide, endSide);
+  const N = 24;
+  for (let i = 1; i < N; i++) {
+    const t = i / N;
+    const u = 1 - t;
+    const x = u * u * u * start.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * end.x;
+    const y = u * u * u * start.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * end.y;
+    for (const o of obstacles) {
+      if (x > o.x + 6 && x < o.x + o.width - 6 && y > o.y + 6 && y < o.y + o.height - 6) return true;
+    }
+  }
+  return false;
+}
+
 export function getConnectorPath(
   start: Point,
   end: Point,
-  style: "straight" | "curved" | "orthogonal" = "curved"
+  style: "straight" | "curved" | "orthogonal" = "curved",
+  startSide?: EdgeSide,
+  endSide?: EdgeSide
 ): string {
   if (style === "straight") {
     return `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
@@ -404,15 +529,9 @@ export function getConnectorPath(
     return `M ${start.x} ${start.y} L ${midX} ${start.y} L ${midX} ${end.y} L ${end.x} ${end.y}`;
   }
 
-  // Curved (smooth Bezier)
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  const cx1 = start.x + dx * 0.5;
-  const cy1 = start.y;
-  const cx2 = start.x + dx * 0.5;
-  const cy2 = end.y;
-
-  return `M ${start.x} ${start.y} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${end.x} ${end.y}`;
+  // Curved (smooth Bezier) — edge-aware when the sides are known.
+  const [c1, c2] = getConnectorCurveControls(start, end, startSide, endSide);
+  return `M ${start.x} ${start.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${end.x} ${end.y}`;
 }
 
 export function getSvgPathFromPoints(points: Point[]): string {

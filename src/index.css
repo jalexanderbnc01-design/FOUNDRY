@@ -25,16 +25,17 @@ body {
    These classes are intentionally opt-in: canvas geometry, connector paths,
    dragging and resizing do not inherit animation transitions. */
 :root {
-  --foundry-ui-bg: #17191C;
-  --foundry-ui-panel: #222427;
-  --foundry-ui-elevated: #292C30;
-  --foundry-ui-border: #35383C;
-  --foundry-ui-text: #E8EAED;
+  /* Phase 6: these now alias the shared student tokens (styles/student-ui.css). Same values as before. */
+  --foundry-ui-bg: var(--su-bg-nav, #17191C);
+  --foundry-ui-panel: var(--su-bg-panel, #222427);
+  --foundry-ui-elevated: var(--su-bg-surface, #292C30);
+  --foundry-ui-border: var(--su-border, #35383C);
+  --foundry-ui-text: var(--su-text-primary, #E8EAED);
   --foundry-ui-secondary: #9CA3AF;
-  --foundry-ui-accent: #BCE5F8;
-  --foundry-ui-control-height: 32px;
-  --foundry-ui-radius: 8px;
-  --foundry-ui-control-radius: 6px;
+  --foundry-ui-accent: var(--su-accent, #BCE5F8);
+  --foundry-ui-control-height: var(--su-control-h, 32px);
+  --foundry-ui-radius: var(--su-radius-md, 8px);
+  --foundry-ui-control-radius: var(--su-radius-sm, 6px);
   --foundry-ui-transition: 150ms;
 }
 
@@ -45,6 +46,27 @@ body {
 
 .foundry-header {
   border-color: var(--foundry-ui-border);
+}
+
+/* Phase 6A: on narrow screens the header wraps onto two rows instead of
+   pushing its right-hand controls off-screen. The canvas inset is measured
+   from the header's real bottom edge (utils/layout.ts), so the canvas moves
+   down with it. Desktop widths keep the single 48 px row. */
+@media (max-width: 760px) {
+  #canvas-main-header {
+    height: auto;
+    min-height: 3rem;
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  #canvas-main-header > div + div {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 4px;
+  }
 }
 
 .foundry-panel-header {
@@ -128,3 +150,6 @@ body {
     transition: none;
   }
 }
+
+/* While a canvas drag is in progress, embedded app iframes must not capture the pointer. */
+body.foundry-canvas-dragging iframe { pointer-events: none !important; }

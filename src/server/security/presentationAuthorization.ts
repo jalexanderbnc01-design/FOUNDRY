@@ -87,3 +87,25 @@ export function requirePresentationPermission(operation: PresentationOperation) 
     });
   };
 }
+
+/**
+ * Write routes: an anonymous caller gets 401 UNAUTHENTICATED. A caller whose policy for the operation is not "allow" gets 403.
+ * "modify" is used for teacher and system writes, including deletes, because the FOUNDRY UI deletes through it; the "delete"
+ * policy is denied for the UI unless the operator grants it, which would break ordinary editing.
+ */
+export function requireWriteAuthentication(operation: PresentationOperation) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const caller = classifyPresentationCaller(req);
+    if (caller === "anonymous") {
+      res.status(401).json({ ok: false, code: "UNAUTHENTICATED", error: "Authentication is required." });
+      return;
+    }
+    const decision = evaluatePresentationPolicy(operation, caller);
+    if (decision.allowed) {
+      next();
+      return;
+    }
+    console.warn(`[presentation-authz] DENY write operation=${operation} caller=${caller} method=${req.method} path=${req.path}: ${decision.reason}`);
+    res.status(403).json({ ok: false, code: "FORBIDDEN", error: decision.reason });
+  };
+}

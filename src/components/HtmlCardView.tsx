@@ -375,7 +375,7 @@ export const HtmlCardView: React.FC<HtmlCardViewProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 text-[9px] opacity-70 truncate">
+        <div className="flex items-center gap-1.5 text-[10px] truncate">
           <span>{element.width}×{element.height}</span>
           <span>·</span>
           <span>Z:{element.zIndex}</span>

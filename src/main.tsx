@@ -4,6 +4,10 @@ import App from './App.tsx';
 import {initFoundryEducationRuntime} from './lib/foundryEducationRuntime';
 import {sharedContextManager} from './services/SharedContextManager';
 import './index.css';
+import './styles/student-ui.css';
+import './styles/spatial-glass.css';
+import './styles/student-hub.css';
+import './styles/touch-targets.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

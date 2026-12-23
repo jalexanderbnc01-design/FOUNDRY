@@ -20,7 +20,15 @@ import { aiStore } from "./src/server/ai/AIConversationStore";
 import { sharedDatabase } from "./src/server/database/SharedDatabase";
 import { youtubeService, extractYouTubeVideoId } from "./src/server/youtube/YouTubeService";
 import { teacherSessionController } from "./src/services/TeacherSessionController";
-import { classifyPresentationCaller, requirePresentationPermission } from "./src/server/security/presentationAuthorization";
+import { classifyPresentationCaller, requirePresentationPermission, requireWriteAuthentication } from "./src/server/security/presentationAuthorization";
+import { academicPackageService, PackageServiceError, type PackageActor } from "./src/server/academicPackage/AcademicPackageService";
+import { delegationService } from "./src/server/delegation/DelegationService";
+import { studentPackageService, type StudentActor } from "./src/server/academicPackage/StudentPackageService";
+import { connectedDataflowService } from "./src/server/canvas/ConnectedDataflowService";
+import { contentArtifactService } from "./src/server/contentArtifact/ContentArtifactService";
+import type { ArtifactActor } from "./src/server/contentArtifact/ContentArtifactContract";
+import { createSlateAiTeacherGenerationService, type OllamaCall } from "./src/server/aiTeacher/SlateAiTeacherGenerationService";
+import { learningEvidenceService } from "./src/server/learningEvidence/LearningEvidenceService";
 import { paletteForTheme } from "../Slate/apps/slate-ai-intelligence-toolkit/src/design-engine/export/exportPalettes";
 import { toolkitEvaluate, toolkitExplain, toolkitResearch, toolkitStatus, ToolkitEvalCase, ToolkitEvalResult, ToolkitUnavailableError, ExplanationSource, ExplanationStudyGuideOutput, ExplanationFlashcardsOutput } from "./src/server/toolkit/toolkitBridge";
 
@@ -29,6 +37,461 @@ const server = http.createServer(app);
 const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json({ limit: "20mb" }));
+
+function packageActor(req: express.Request, res: express.Response): PackageActor | null {
+  const caller = classifyPresentationCaller(req);
+  if (caller === "anonymous") {
+    res.status(401).json({ ok: false, code: "UNAUTHENTICATED", error: "Authentication is required." });
+    return null;
+  }
+  // Role and institution are deployment-owned facts. Request headers/body are never trusted.
+  const configuredRole = String(process.env.FOUNDRY_PACKAGE_ROLE || "institution_admin");
+  if (configuredRole !== "teacher" && configuredRole !== "institution_admin") {
+    res.status(403).json({ ok: false, code: "UNAUTHORIZED_ROLE", error: "Package role is not authorized." });
+    return null;
+  }
+  return {
+    actorId: String(process.env.FOUNDRY_ACTOR_ID || (caller === "slate-ai" ? "slate-bridge" : "foundry-local-admin")),
+    institutionId: String(process.env.FOUNDRY_INSTITUTION_ID || "local-foundry"),
+    role: configuredRole,
+    caller,
+  };
+}
+
+function packageError(res: express.Response, error: unknown): void {
+  if (error instanceof PackageServiceError) {
+    res.status(error.status).json({ ok: false, code: error.code, error: error.message });
+    return;
+  }
+  res.status(500).json({ ok: false, code: "PACKAGE_INTERNAL_ERROR", error: "Package operation failed safely." });
+}
+
+// Educational package authority API. Persistence remains behind SharedDatabase; the route never opens SQLite.
+app.post("/api/academic/packages/import/preview", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  if (Number(req.headers["content-length"] || 0) > 5 * 1024 * 1024) {
+    res.status(422).json({ ok: false, code: "PKG_PACKAGE_TOO_LARGE", error: "Package exceeds the request size limit." });
+    return;
+  }
+  try {
+    const document = req.body?.package ?? req.body;
+    res.status(201).json({ ok: true, ...academicPackageService.preview(document, actor, typeof req.body?.source === "string" ? req.body.source : "api") });
+  } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/package-imports/:operationId", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, ...academicPackageService.status(req.params.operationId, actor) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/package-imports/:operationId/approve", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, ...academicPackageService.approve(req.params.operationId, actor, req.body || {}) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/package-imports/:operationId/reject", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, ...academicPackageService.reject(req.params.operationId, actor, String(req.body?.reason || "Rejected by authorized actor")) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/package-imports/:operationId/apply", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, ...academicPackageService.apply(req.params.operationId, actor) }); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/packages/:packageId", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, ...academicPackageService.query(req.params.packageId, actor) }); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/packages/:packageId/revisions", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, ...academicPackageService.query(req.params.packageId, actor) }); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/packages/:packageId/export", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try {
+    const revision = req.query.revision === undefined ? undefined : Number(req.query.revision);
+    if (revision !== undefined && !Number.isInteger(revision)) throw new PackageServiceError("MALFORMED_REQUEST", 400, "revision must be an integer.");
+    res.json({ ok: true, package: academicPackageService.export(req.params.packageId, revision, actor) });
+  } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/packages/:packageId/rollback", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try {
+    const target = Number(req.body?.toRevision);
+    const expected = Number(req.body?.currentRevision);
+    if (!Number.isInteger(target) || !Number.isInteger(expected)) throw new PackageServiceError("MALFORMED_REQUEST", 400, "toRevision and currentRevision must be integers.");
+    res.json({ ok: true, ...academicPackageService.rollback(req.params.packageId, target, expected, actor, String(req.body?.reason || "")) });
+  } catch (error) { packageError(res, error); }
+});
+
+// Phase 8 — Slate AI Teacher generation. Ollama is called only when a request selects it explicitly,
+// through the existing adapter and the deployment's Ollama settings. The service owns request validation
+// and draft state; Package Contract v2 and Phase 2 remain the import authority.
+const aiTeacherOllamaCall: OllamaCall = async ({ model, prompt, timeoutMs, signal }) => {
+  const settings = aiStore.getOllamaSettings();
+  if (!settings.enabled) throw Object.assign(new Error("Ollama provider is disabled in settings."), { code: "PROVIDER_DISABLED" });
+  const result = await ollamaAdapter.generate(settings.baseUrl, { model, prompt, format: "json", options: { temperature: 0 } }, timeoutMs, signal);
+  return result.response;
+};
+const slateAiTeacherGenerationService = createSlateAiTeacherGenerationService(undefined, aiTeacherOllamaCall);
+app.post("/api/academic/ai-teacher/generation-requests", async (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.status(201).json({ ok: true, generation: await slateAiTeacherGenerationService.create(req.body || {}, actor) }); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/ai-teacher/generation-requests", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, generations: slateAiTeacherGenerationService.list(actor, Number(req.query.limit) || 50) }); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/ai-teacher/generation-requests/:requestId", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, generation: slateAiTeacherGenerationService.status(req.params.requestId, actor) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/ai-teacher/generation-requests/:requestId/cancel", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, generation: slateAiTeacherGenerationService.cancel(req.params.requestId, actor) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/ai-teacher/generation-requests/:requestId/regenerate", async (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, generation: await slateAiTeacherGenerationService.regenerate(req.params.requestId, actor, req.body || {}) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/ai-teacher/generation-requests/:requestId/approve", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, generation: slateAiTeacherGenerationService.approve(req.params.requestId, actor, req.body || {}) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/ai-teacher/generation-requests/:requestId/phase2-preview", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.status(201).json({ ok: true, generation: slateAiTeacherGenerationService.sendToImportPreview(req.params.requestId, actor) }); } catch (error) { packageError(res, error); }
+});
+
+app.post("/api/academic/delegations", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.status(201).json({ ok: true, delegation: delegationService.create(req.body || {}, actor) }); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/delegations/:delegationId", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, delegation: delegationService.status(req.params.delegationId, actor) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/delegations/:delegationId/cancel", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, delegation: delegationService.cancel(req.params.delegationId, actor, String(req.body?.reason || "Cancelled by authorized actor")) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/delegations/:delegationId/complete", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, delegation: delegationService.complete(req.params.delegationId, req.body || {}, actor) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/delegations/:delegationId/render-confirmation", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.status(201).json({ ok: true, confirmation: delegationService.confirmRendering(req.params.delegationId, req.body || {}, actor) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/delegations/:delegationId/render-confirmation/class", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.status(201).json({ ok: true, confirmation: delegationService.confirmRendering(req.params.delegationId, { ...(req.body || {}), rendererIdentity: "foundry-class" }, actor) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/delegations/:delegationId/render-confirmation/notebook", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.status(201).json({ ok: true, confirmation: delegationService.confirmRendering(req.params.delegationId, { ...(req.body || {}), rendererIdentity: "foundry-notebook" }, actor) }); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/delegations/:delegationId/receipt", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { const status = delegationService.status(req.params.delegationId, actor); res.json({ ok: true, receipt: status.executionReceipt }); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/delegations/:delegationId/rendering", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { const status = delegationService.status(req.params.delegationId, actor); res.json({ ok: true, renderingStatus: status.renderingStatus, confirmation: status.renderingConfirmation }); } catch (error) { packageError(res, error); }
+});
+
+// Phase 3 — read-only student package surface. Student identity and institution
+// are deployment-owned env facts, exactly like packageActor; client-supplied
+// student/institution/role claims are never consulted. Only applied revisions
+// of enrolled packages are reachable.
+function studentActor(req: express.Request, res: express.Response): StudentActor | null {
+  const caller = classifyPresentationCaller(req);
+  if (caller === "anonymous") {
+    res.status(401).json({ ok: false, code: "UNAUTHENTICATED", error: "Authentication is required." });
+    return null;
+  }
+  const studentId = String(process.env.FOUNDRY_STUDENT_ID || "").trim();
+  if (!studentId) {
+    res.status(403).json({ ok: false, code: "STUDENT_IDENTITY_NOT_CONFIGURED", error: "No student identity is configured for this deployment." });
+    return null;
+  }
+  return {
+    studentId,
+    institutionId: String(process.env.FOUNDRY_INSTITUTION_ID || "local-foundry"),
+    caller,
+  };
+}
+
+/**
+ * Ownership of student-created records. A record with an owner row belongs to that student only.
+ * A record with no owner row predates ownership: it belongs to the deployment's configured student (single local student).
+ */
+function ownsStudentRecord(table: string, recordId: string, actor: StudentActor): boolean {
+  const owner = sharedDatabase.getRecordOwner(table, recordId);
+  return owner === null || owner === actor.studentId;
+}
+
+function artifactStudentActor(actor: StudentActor): ArtifactActor {
+  return { actorId: `student:${actor.studentId}`, institutionId: actor.institutionId, role: "student", studentId: actor.studentId };
+}
+
+// Phase 7 — unified artifact lifecycle. Canonical tool records remain owned by
+// their existing engines; this registry owns revision, visibility, approval,
+// publication, provenance, and audit boundaries.
+app.post("/api/academic/artifacts", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.status(201).json({ ok: true, artifact: contentArtifactService.create(req.body || {}, { ...actor }) }); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/artifacts/:artifactId", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, artifact: contentArtifactService.get(req.params.artifactId, actor) }); } catch (error) { packageError(res, error); }
+});
+app.patch("/api/academic/artifacts/:artifactId", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, artifact: contentArtifactService.update({ ...(req.body || {}), artifactId: req.params.artifactId }, actor) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/artifacts/:artifactId/review", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, artifact: contentArtifactService.requestReview({ ...(req.body || {}), artifactId: req.params.artifactId }, actor) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/artifacts/:artifactId/approve", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, artifact: contentArtifactService.approve({ ...(req.body || {}), artifactId: req.params.artifactId }, actor) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/artifacts/:artifactId/publish", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, artifact: contentArtifactService.publish({ ...(req.body || {}), artifactId: req.params.artifactId }, actor) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/student/artifacts", (req, res) => {
+  const student = studentActor(req, res); if (!student) return;
+  try {
+    const created = contentArtifactService.create({ ...(req.body || {}), visibility: "student_private", ownerStudentId: student.studentId }, artifactStudentActor(student)) as any;
+    const { duplicate, ...artifact } = created;
+    res.status(duplicate ? 200 : 201).json({ ok: true, duplicate: Boolean(duplicate), artifact });
+  } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/student/artifacts", (req, res) => {
+  const student = studentActor(req, res); if (!student) return;
+  try { res.json({ ok: true, artifacts: contentArtifactService.listStudentDrafts(artifactStudentActor(student), { artifactType: typeof req.query.artifactType === "string" ? req.query.artifactType : undefined }) }); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/student/artifacts/:artifactId", (req, res) => {
+  const student = studentActor(req, res); if (!student) return;
+  try { res.json({ ok: true, artifact: contentArtifactService.get(req.params.artifactId, artifactStudentActor(student)) }); } catch (error) { packageError(res, error); }
+});
+app.patch("/api/academic/student/artifacts/:artifactId", (req, res) => {
+  const student = studentActor(req, res); if (!student) return;
+  try { res.json({ ok: true, artifact: contentArtifactService.update({ ...(req.body || {}), artifactId: req.params.artifactId }, artifactStudentActor(student)) }); } catch (error) { packageError(res, error); }
+});
+
+app.get("/api/academic/student/packages", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try { res.json(studentPackageService.listPackages(actor)); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/student/courses", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try { res.json(studentPackageService.listCourses(actor)); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/student/packages/:packageId/structure", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try {
+    const courseId = typeof req.query.courseId === "string" && req.query.courseId ? req.query.courseId : undefined;
+    res.json(studentPackageService.structure(actor, req.params.packageId, courseId));
+  } catch (error) { packageError(res, error); }
+});
+
+// Phase 5 — student learning evidence. Same server-derived actor as the
+// package surface; the payload never carries student/institution/role. Evidence
+// is append-only, idempotent on (student, idempotencyKey), and mastery is
+// derived deterministically — these routes never touch official grades.
+app.post("/api/academic/student/evidence", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try {
+    const result = learningEvidenceService.ingest(req.body, actor);
+    res.status(result.duplicate ? 200 : 201).json({ ok: true, duplicate: result.duplicate, evidence: result.evidence });
+  } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/student/evidence/batch", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try {
+    const events = Array.isArray(req.body?.events) ? req.body.events : req.body;
+    res.json({ ok: true, ...learningEvidenceService.ingestBatch(events, actor) });
+  } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/student/evidence", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try {
+    res.json(learningEvidenceService.timeline(actor, {
+      packageId: typeof req.query.packageId === "string" ? req.query.packageId : undefined,
+      lessonId: typeof req.query.lessonId === "string" ? req.query.lessonId : undefined,
+      limit: typeof req.query.limit === "string" ? Number(req.query.limit) : undefined,
+    }));
+  } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/student/mastery", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try {
+    res.json(learningEvidenceService.mastery(actor, typeof req.query.packageId === "string" ? req.query.packageId : undefined));
+  } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/student/mastery/rebuild", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, ...learningEvidenceService.rebuildMastery(actor) }); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/student/recommendations", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try { res.json(learningEvidenceService.recommendations(actor)); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/student/recommendations/:recommendationId/dismiss", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try { res.json(learningEvidenceService.dismissRecommendation(actor, req.params.recommendationId)); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/student/recommendations/:recommendationId/complete", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try { res.json(learningEvidenceService.completeRecommendation(actor, req.params.recommendationId)); } catch (error) { packageError(res, error); }
+});
+
+// Phase 5B — real Mind Feed. Student reads/interactions use the same
+// server-derived student actor; only published posts in enrolled courses or
+// addressed to the student are reachable. Authoring and Slate AI generation
+// use packageActor (teacher/institution_admin deployment role).
+import { mindFeedService } from "./src/server/mindFeed/MindFeedService";
+
+app.get("/api/academic/student/feed", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try {
+    res.json(mindFeedService.feed(actor, {
+      courseId: typeof req.query.courseId === "string" && req.query.courseId !== "ALL" ? req.query.courseId : undefined,
+      cursor: typeof req.query.cursor === "string" ? req.query.cursor : undefined,
+      limit: typeof req.query.limit === "string" ? Number(req.query.limit) : undefined,
+    }));
+  } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/student/feed/:postId", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try { res.json(mindFeedService.post(actor, req.params.postId)); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/student/feed/:postId/read", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try { res.json(mindFeedService.markRead(actor, req.params.postId)); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/student/feed/:postId/bookmark", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try { res.json(mindFeedService.setBookmark(actor, req.params.postId, req.body?.active !== false)); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/student/feed/:postId/reactions", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try { res.json(mindFeedService.setReaction(actor, req.params.postId, String(req.body?.reaction || ""), req.body?.active !== false)); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/student/feed/:postId/comments", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try { res.json(mindFeedService.listComments(actor, req.params.postId)); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/student/feed/:postId/comments", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  try { res.status(201).json(mindFeedService.addComment(actor, req.params.postId, req.body)); } catch (error) { packageError(res, error); }
+});
+
+app.post("/api/academic/feed/posts", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try {
+    const draft = req.body?.draft ?? req.body;
+    const publish = req.body?.publish === true || req.body?.publicationState === "published";
+    res.status(201).json(mindFeedService.createPost(actor, draft, { publish }));
+  } catch (error) { packageError(res, error); }
+});
+app.patch("/api/academic/feed/posts/:postId", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json(mindFeedService.updatePost(actor, req.params.postId, req.body?.draft ?? req.body)); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/feed/posts/:postId/transition", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try {
+    const action = String(req.body?.action || "");
+    if (!["publish", "schedule", "archive", "reject", "approve", "reopen"].includes(action)) {
+      return res.status(422).json({ ok: false, code: "FEED_ACTION_INVALID", error: "Unknown transition action." });
+    }
+    res.json(mindFeedService.transition(actor, req.params.postId, action as any));
+  } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/feed/posts", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try {
+    res.json(mindFeedService.listAuthorPosts(actor, {
+      state: typeof req.query.state === "string" ? req.query.state : undefined,
+      courseId: typeof req.query.courseId === "string" ? req.query.courseId : undefined,
+      limit: typeof req.query.limit === "string" ? Number(req.query.limit) : undefined,
+    }));
+  } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/feed/slate-ai/templates", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json(mindFeedService.listSlateAiTemplates()); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/feed/slate-ai/generate", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try {
+    const body = req.body || {};
+    res.json(mindFeedService.generate(actor, {
+      eventKind: body.eventKind, templateId: body.templateId, courseId: String(body.courseId || ""),
+      sectionId: body.sectionId, facts: body.facts, targetStudentId: body.targetStudentId,
+      sourceRefs: body.sourceRefs, expiresAt: body.expiresAt, generationKey: body.generationKey,
+      commit: body.commit !== false,
+    }));
+  } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/feed/recommendation-posts", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try {
+    res.status(201).json(mindFeedService.createRecommendationPost(actor, {
+      studentId: String(req.body?.studentId || ""), courseId: String(req.body?.courseId || ""),
+      recommendationSummary: String(req.body?.recommendationSummary || ""), sourceRefs: req.body?.sourceRefs,
+    }));
+  } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/feed/presets/sync", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json(mindFeedService.syncPresets(actor)); } catch (error) { packageError(res, error); }
+});
+app.get("/api/academic/feed/presets", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json(mindFeedService.listPresets()); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/feed/presets/:presetId/active", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json(mindFeedService.setPresetActive(actor, req.params.presetId, req.body?.active !== false)); } catch (error) { packageError(res, error); }
+});
+app.post("/api/academic/feed/presets/test-select", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try {
+    res.json(mindFeedService.testPresetSelection(actor, {
+      category: String(req.body?.category || ""), courseId: typeof req.body?.courseId === "string" ? req.body.courseId : undefined,
+    }));
+  } catch (error) { packageError(res, error); }
+});
+// Preset media is served to any authenticated same-origin/bridge caller — the
+// files are operator-supplied course imagery, not student data.
+app.get("/api/academic/feed/media/:presetId", (req, res) => {
+  if (classifyPresentationCaller(req) === "anonymous") {
+    return res.status(401).json({ ok: false, code: "UNAUTHENTICATED", error: "Authentication is required." });
+  }
+  try {
+    const { path: filePath, mimeType } = mindFeedService.presetFile(req.params.presetId);
+    res.setHeader("Content-Type", mimeType);
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    fs.createReadStream(filePath).pipe(res);
+  } catch (error) { packageError(res, error); }
+});
+
+// Retired legacy simulation-feed paths must fail explicitly rather than falling
+// through to the SPA catch-all. The protected Phase 5B routes above are the only
+// supported Mind Feed API surface.
+const retiredMindFeedRoute = (_req: any, res: any) => res.status(404).json({
+  ok: false,
+  code: "MIND_FEED_LEGACY_ROUTE_RETIRED",
+  error: "The legacy simulation feed route is retired.",
+});
+app.all("/api/academic/feed", retiredMindFeedRoute);
+app.all("/api/academic/feed/:legacyId/like", retiredMindFeedRoute);
+app.all("/api/academic/feed/:legacyId/save", retiredMindFeedRoute);
+app.all("/api/academic/feed/:legacyId/comment", retiredMindFeedRoute);
+app.all("/api/academic/feed/:legacyId", retiredMindFeedRoute);
 
 // Lazy GoogleGenAI client initialization
 let genAiClient: GoogleGenAI | null = null;
@@ -464,7 +927,7 @@ app.get("/api/health", (_req, res) => {
   res.json({ ok: true, app: "FOUNDRY", edition: "slate", time: new Date().toISOString() });
 });
 
-app.get("/api/education/capabilities", (_req, res) => {
+app.get("/api/education/capabilities", requirePresentationPermission("read"), (_req, res) => {
   res.json({ ok: true, mode: process.env.FOUNDRY_EDUCATION_BRIDGE_TOKEN ? "slate-ready" : "standalone", capabilities: educationCapabilities });
 });
 
@@ -472,14 +935,14 @@ app.get("/api/education/health", (_req, res) => {
   res.json({ ok: true, mode: process.env.FOUNDRY_EDUCATION_BRIDGE_TOKEN ? "slate-ready" : "standalone", services: educationCapabilities.map((capability) => ({ id: capability.id, owner: capability.owner, available: capability.available, reason: capability.unavailableReason || null })) });
 });
 
-app.post("/api/education/bridge/cancel", (req, res) => {
+app.post("/api/education/bridge/cancel", requireWriteAuthentication("modify"), (req, res) => {
   const requestId = typeof req.body?.requestId === "string" ? req.body.requestId.trim() : "";
   if (!requestId) return educationFailure(res, 400, "invalid", "VALIDATION_ERROR", "requestId is required");
   educationCancelledRequests.add(requestId);
   res.json({ ok: true, requestId, cancelled: true });
 });
 
-app.post("/api/education/bridge/request", async (req, res) => {
+app.post("/api/education/bridge/request", requireWriteAuthentication("modify"), async (req, res) => {
   const startedAt = Date.now();
   const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : null;
   const requestId = typeof body?.requestId === "string" ? body.requestId.trim() : "";
@@ -557,10 +1020,20 @@ app.use(/^\/api\/education\/context/ as any, requireLocalhost);
 // own API so the FOUNDRY frontend can read/write Slate sticky notes without the
 // browser needing Slate's URL. Preserves Standalone Mode (no-ops when SLATE_HOST_URL
 // is unset). Data ownership stays in Slate; FOUNDRY is only a named proxy.
+// Phase 8A: FOUNDRY's calls into the Slate host carry the shared education bridge token, so the host's caller check
+// accepts them and still refuses anonymous or cross-site callers.
+const withBridgeToken = (init: RequestInit = {}): RequestInit => {
+  const token = (process.env.FOUNDRY_EDUCATION_BRIDGE_TOKEN || "").trim();
+  if (!token) return init;
+  const headers = new Headers(init.headers);
+  headers.set("x-education-bridge-token", token);
+  return { ...init, headers };
+};
+
 const slateFetch = (path: string, init?: RequestInit) => {
   const base = (process.env.SLATE_HOST_URL || "").replace(/\/+$/, "");
   if (!base) return Promise.reject(new Error("SLATE_HOST_URL not set — standalone mode"));
-  return fetch(`${base}${path}`, { signal: AbortSignal.timeout(6000), ...init });
+  return fetch(`${base}${path}`, withBridgeToken({ signal: AbortSignal.timeout(6000), ...init }));
 };
 
 app.get("/api/education/slate-notes", async (req, res) => {
@@ -573,7 +1046,7 @@ app.get("/api/education/slate-notes", async (req, res) => {
   } catch (err: any) { res.json({ ok: false, notes: [], error: err?.message }); }
 });
 
-app.post("/api/education/slate-notes", async (req, res) => {
+app.post("/api/education/slate-notes", requireWriteAuthentication("modify"), async (req, res) => {
   try {
     const r = await slateFetch("/api/education/notes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req.body) });
     const body = await r.json().catch(() => null);
@@ -581,7 +1054,7 @@ app.post("/api/education/slate-notes", async (req, res) => {
   } catch (err: any) { res.status(503).json({ ok: false, error: err?.message }); }
 });
 
-app.patch("/api/education/slate-notes/:id", async (req, res) => {
+app.patch("/api/education/slate-notes/:id", requireWriteAuthentication("modify"), async (req, res) => {
   try {
     const r = await slateFetch(`/api/education/notes/${encodeURIComponent(req.params.id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(req.body) });
     const body = await r.json().catch(() => null);
@@ -589,7 +1062,7 @@ app.patch("/api/education/slate-notes/:id", async (req, res) => {
   } catch (err: any) { res.status(503).json({ ok: false, error: err?.message }); }
 });
 
-app.delete("/api/education/slate-notes/:id", async (req, res) => {
+app.delete("/api/education/slate-notes/:id", requireWriteAuthentication("modify"), async (req, res) => {
   try {
     const r = await slateFetch(`/api/education/notes/${encodeURIComponent(req.params.id)}`, { method: "DELETE" });
     const body = await r.json().catch(() => null);
@@ -608,8 +1081,8 @@ app.get("/api/education/slate-panel-data", async (_req, res) => {
   }
   try {
     const [timersRes, notesRes] = await Promise.allSettled([
-      fetch(`${slateHost}/api/education/timers`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).catch(() => null),
-      fetch(`${slateHost}/api/education/notes?limit=10`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).catch(() => null),
+      fetch(`${slateHost}/api/education/timers`, withBridgeToken({ signal: AbortSignal.timeout(4000) })).then((r) => r.json()).catch(() => null),
+      fetch(`${slateHost}/api/education/notes?limit=10`, withBridgeToken({ signal: AbortSignal.timeout(4000) })).then((r) => r.json()).catch(() => null),
     ]);
     const timersData = timersRes.status === "fulfilled" ? timersRes.value : null;
     const notesData = notesRes.status === "fulfilled" ? notesRes.value : null;
@@ -637,11 +1110,11 @@ const slateContextUnavailable = (res: express.Response, detail?: string) =>
 const slateContextFetch = async (path: string, init?: RequestInit) => {
   const base = (process.env.SLATE_HOST_URL || "").replace(/\/+$/, "");
   if (!base) throw new Error("SLATE_HOST_URL not set — standalone mode");
-  const r = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(6000), ...init });
+  const r = await fetch(`${base}${path}`, withBridgeToken({ signal: AbortSignal.timeout(6000), ...init }));
   return r;
 };
 
-app.get("/api/education/context", async (req, res) => {
+app.get("/api/education/context", requirePresentationPermission("read"), async (req, res) => {
   try {
     const qs = req.query ? new URLSearchParams(req.query as Record<string, string>).toString() : "";
     const r = await slateContextFetch(`/api/education/context${qs ? "?" + qs : ""}`);
@@ -650,7 +1123,7 @@ app.get("/api/education/context", async (req, res) => {
   } catch (err: any) { slateContextUnavailable(res, err?.message); }
 });
 
-app.put("/api/education/context", async (req, res) => {
+app.put("/api/education/context", requireWriteAuthentication("modify"), async (req, res) => {
   try {
     const r = await slateContextFetch("/api/education/context", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(req.body || {}) });
     const body = await r.json().catch(() => null);
@@ -658,7 +1131,7 @@ app.put("/api/education/context", async (req, res) => {
   } catch (err: any) { slateContextUnavailable(res, err?.message); }
 });
 
-app.post("/api/education/context/session", async (req, res) => {
+app.post("/api/education/context/session", requireWriteAuthentication("modify"), async (req, res) => {
   try {
     const r = await slateContextFetch("/api/education/context/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req.body || {}) });
     const body = await r.json().catch(() => null);
@@ -666,7 +1139,7 @@ app.post("/api/education/context/session", async (req, res) => {
   } catch (err: any) { slateContextUnavailable(res, err?.message); }
 });
 
-app.get("/api/education/context/history", async (req, res) => {
+app.get("/api/education/context/history", requirePresentationPermission("read"), async (req, res) => {
   try {
     const qs = req.query ? new URLSearchParams(req.query as Record<string, string>).toString() : "";
     const r = await slateContextFetch(`/api/education/context/history${qs ? "?" + qs : ""}`);
@@ -678,20 +1151,20 @@ app.get("/api/education/context/history", async (req, res) => {
 // CONNECT-05: narrow proxy for the Slate-owned artifact reference ledger.
 // It deliberately exposes only reference metadata and transfer requests; this
 // process never becomes a second document or academic-record database.
-app.get("/api/education/artifacts", async (req, res) => {
+app.get("/api/education/artifacts", requirePresentationPermission("read"), async (req, res) => {
   try {
     const qs = req.query ? new URLSearchParams(req.query as Record<string, string>).toString() : "";
     const r = await slateContextFetch(`/api/education/artifacts${qs ? "?" + qs : ""}`);
     res.status(r.status).json(await r.json().catch(() => ({ ok: false })));
   } catch (e) { slateContextUnavailable(res, e instanceof Error ? e.message : undefined); }
 });
-app.post("/api/education/artifacts", async (req, res) => {
+app.post("/api/education/artifacts", requireWriteAuthentication("modify"), async (req, res) => {
   try {
     const r = await slateContextFetch("/api/education/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req.body || {}) });
     res.status(r.status).json(await r.json().catch(() => ({ ok: false })));
   } catch (e) { slateContextUnavailable(res, e instanceof Error ? e.message : undefined); }
 });
-app.post("/api/education/artifacts/:artifactId/transfer", async (req, res) => {
+app.post("/api/education/artifacts/:artifactId/transfer", requireWriteAuthentication("modify"), async (req, res) => {
   try {
     const r = await slateContextFetch(`/api/education/artifacts/${encodeURIComponent(req.params.artifactId)}/transfer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req.body || {}) });
     res.status(r.status).json(await r.json().catch(() => ({ ok: false })));
@@ -712,7 +1185,7 @@ app.post("/api/education/artifacts/:artifactId/transfer", async (req, res) => {
 const slateLibraryFetch = async (path: string, init?: RequestInit) => {
   const base = (process.env.SLATE_HOST_URL || "").replace(/\/+$/, "");
   if (!base) throw new Error("SLATE_HOST_URL not set — standalone mode");
-  return fetch(`${base}${path}`, { signal: AbortSignal.timeout(8000), ...init });
+  return fetch(`${base}${path}`, withBridgeToken({ signal: AbortSignal.timeout(8000), ...init }));
 };
 
 const slateLibraryJson = async (r: Response) => r.json().catch(() => null);
@@ -829,7 +1302,7 @@ app.get("/api/education/slate-library/obsidian/roots", async (_req, res) => {
   }
 });
 
-app.post("/api/education/slate-library/obsidian/list", async (req, res) => {
+app.post("/api/education/slate-library/obsidian/list", requireWriteAuthentication("modify"), async (req, res) => {
   try {
     const r = await slateLibraryFetch("/api/obsidian/list", {
       method: "POST",
@@ -844,7 +1317,7 @@ app.post("/api/education/slate-library/obsidian/list", async (req, res) => {
 
 // Resolve a pasted document URL into a SlateDocumentReference. Supports
 // Notion page URLs and Google Docs URLs; other providers return ok:false.
-app.post("/api/education/slate-library/resolve", async (req, res) => {
+app.post("/api/education/slate-library/resolve", requireWriteAuthentication("modify"), async (req, res) => {
   const raw = String(req.body?.url || "").trim();
   if (!raw || !/^https?:\/\//i.test(raw)) {
     return res.status(400).json({ ok: false, error: "A valid http(s) URL is required." });
@@ -930,7 +1403,7 @@ app.get("/api/education/foundry-knowledge/snapshot", async (_req, res) => {
   }
 });
 
-app.post("/api/education/foundry-knowledge/push", async (_req, res) => {
+app.post("/api/education/foundry-knowledge/push", requireWriteAuthentication("modify"), async (_req, res) => {
   try {
     const snapshot = await buildFoundryKnowledgeSnapshot(boardStore, () => sharedDatabase.getCanvasRelationships());
     const base = (process.env.SLATE_HOST_URL || "").replace(/\/+$/, "");
@@ -2350,7 +2823,7 @@ app.post("/api/teacher-session/:action", async (req, res) => {
 });
 
 // Academic Context (Courses, Assignments, Tasks, Notes)
-app.get("/api/academic/courses", (_req, res) => {
+app.get("/api/academic/courses", requirePresentationPermission("read"), (_req, res) => {
   try {
     res.json({ ok: true, courses: sharedDatabase.getCourses() });
   } catch (err: any) {
@@ -2368,7 +2841,7 @@ app.get("/api/academic/courses/:id", (req, res) => {
   }
 });
 
-app.post("/api/academic/courses", (req, res) => {
+app.post("/api/academic/courses", requireWriteAuthentication("modify"), (req, res) => {
   try {
     const body = req.body || {};
     const now = Date.now();
@@ -2399,7 +2872,7 @@ app.post("/api/academic/courses", (req, res) => {
   }
 });
 
-app.get("/api/academic/assignments", (req, res) => {
+app.get("/api/academic/assignments", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, assignments: sharedDatabase.getAssignments(courseId) });
@@ -2408,7 +2881,7 @@ app.get("/api/academic/assignments", (req, res) => {
   }
 });
 
-app.post("/api/academic/assignments", (req, res) => {
+app.post("/api/academic/assignments", requireWriteAuthentication("modify"), (req, res) => {
   try {
     const body = req.body || {};
     const now = Date.now();
@@ -2435,7 +2908,7 @@ app.post("/api/academic/assignments", (req, res) => {
   }
 });
 
-app.patch("/api/academic/assignments/:id", (req, res) => {
+app.patch("/api/academic/assignments/:id", requireWriteAuthentication("modify"), (req, res) => {
   try {
     const body = req.body || {};
     const updated = sharedDatabase.updateAssignmentProgress(req.params.id, {
@@ -2449,7 +2922,7 @@ app.patch("/api/academic/assignments/:id", (req, res) => {
   }
 });
 
-app.get("/api/academic/tasks", (req, res) => {
+app.get("/api/academic/tasks", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, tasks: sharedDatabase.getTasks(courseId) });
@@ -2459,6 +2932,8 @@ app.get("/api/academic/tasks", (req, res) => {
 });
 
 app.post("/api/academic/tasks", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  if (typeof req.body?.id === "string" && req.body.id && !ownsStudentRecord("tasks", req.body.id, actor)) return res.status(404).json({ ok: false, error: "Task not found" });
   try {
     const body = req.body || {};
     const externalGoogleTaskId =
@@ -2468,6 +2943,7 @@ app.post("/api/academic/tasks", (req, res) => {
     if (externalGoogleTaskId && !body.id) {
       const existing = sharedDatabase.findTaskByExternalGoogleId(externalGoogleTaskId);
       if (existing) {
+        if (!ownsStudentRecord("tasks", existing.id, actor)) return res.status(404).json({ ok: false, error: "Task not found" });
         const merged = {
           ...existing,
           status: (body.status || existing.status) as "pending" | "completed",
@@ -2497,6 +2973,7 @@ app.post("/api/academic/tasks", (req, res) => {
       updatedAt: now,
     };
     sharedDatabase.upsertTask(task);
+    sharedDatabase.setRecordOwner("tasks", task.id, actor.studentId);
     res.json({ ok: true, task });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || "Failed to save task" });
@@ -2504,6 +2981,8 @@ app.post("/api/academic/tasks", (req, res) => {
 });
 
 app.patch("/api/academic/tasks/:id", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  if (!ownsStudentRecord("tasks", req.params.id, actor)) return res.status(404).json({ ok: false, error: "Task not found" });
   try {
     const body = req.body || {};
     let updated =
@@ -2523,6 +3002,8 @@ app.patch("/api/academic/tasks/:id", (req, res) => {
 });
 
 app.delete("/api/academic/tasks/:id", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  if (!ownsStudentRecord("tasks", req.params.id, actor)) return res.status(404).json({ ok: false, error: "Task not found" });
   try {
     const deleted = sharedDatabase.deleteTask(req.params.id);
     res.json({ ok: true, deleted });
@@ -2532,7 +3013,7 @@ app.delete("/api/academic/tasks/:id", (req, res) => {
 });
 
 
-app.get("/api/academic/notes", (req, res) => {
+app.get("/api/academic/notes", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, notes: sharedDatabase.getNotes(courseId) });
@@ -2542,6 +3023,8 @@ app.get("/api/academic/notes", (req, res) => {
 });
 
 app.post("/api/academic/notes", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  if (typeof req.body?.id === "string" && req.body.id && !ownsStudentRecord("notes", req.body.id, actor)) return res.status(404).json({ ok: false, error: "Note not found" });
   try {
     const body = req.body || {};
     const now = Date.now();
@@ -2563,13 +3046,14 @@ app.post("/api/academic/notes", (req, res) => {
       updatedAt: now,
     };
     sharedDatabase.upsertNote(note);
+    sharedDatabase.setRecordOwner("notes", note.id, actor.studentId);
     res.json({ ok: true, note });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || "Failed to save note" });
   }
 });
 
-app.get("/api/academic/student-profile", (_req, res) => {
+app.get("/api/academic/student-profile", requirePresentationPermission("read"), (_req, res) => {
   try {
     const profiles = sharedDatabase.getSimulationCollection("profile");
     const customName = sharedDatabase.getMeta("student_display_name");
@@ -2611,6 +3095,7 @@ app.get("/api/academic/student-profile", (_req, res) => {
 });
 
 app.post("/api/academic/student-profile", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
   try {
     const body = req.body || {};
     if (typeof body.displayName === "string") sharedDatabase.setMeta("student_display_name", body.displayName.trim());
@@ -2622,7 +3107,7 @@ app.post("/api/academic/student-profile", (req, res) => {
   }
 });
 
-app.get("/api/academic/grades", (req, res) => {
+app.get("/api/academic/grades", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     const courses = sharedDatabase.getCourses();
@@ -2658,110 +3143,16 @@ app.get("/api/academic/grades", (req, res) => {
   }
 });
 
-app.get("/api/academic/feed", (req, res) => {
-  try {
-    const courseId = typeof req.query.courseId === "string" && req.query.courseId !== "ALL" ? req.query.courseId : undefined;
-    const posts = sharedDatabase.getSimulationCollection("feed_posts", courseId);
-    const stories = sharedDatabase.getSimulationCollection("feed_stories", courseId);
-    const notes = sharedDatabase.getNotes(courseId);
-    // Include any non-demo user notes created inside the session
-    const userNotePosts = notes
-      .filter((n) => !String(n.id).startsWith("demo_note_"))
-      .map((n) => ({
-        id: n.id,
-        courseId: n.courseId || "CS-304",
-        user: "alex.rivera",
-        authorName: "Alex Rivera",
-        location: "Solaris University of Technology",
-        avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80",
-        image: "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=900&q=80",
-        likes: 1,
-        liked: false,
-        saved: true,
-        kind: "note",
-        caption: `### ${n.title}\n${n.content}\n${(n.tags || []).map((t) => "#" + t).join(" ")}`,
-        time: "JUST NOW",
-        comments: [],
-      }));
-
-    res.json({ ok: true, stories, posts: [...userNotePosts, ...posts] });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err?.message || "Failed to get feed" });
-  }
-});
-
-app.post("/api/academic/feed", (req, res) => {
-  try {
-    const body = req.body || {};
-    const id = body.id || `user_post_${Date.now()}`;
-    const post = {
-      id,
-      courseId: body.courseId || "CS-304",
-      user: body.user || "alex.rivera",
-      authorName: body.authorName || "Alex Rivera",
-      location: body.location || "Solaris University of Technology",
-      avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80",
-      image: body.image || "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=900&q=80",
-      likes: 0,
-      liked: false,
-      saved: false,
-      kind: body.kind || "note",
-      caption: String(body.caption || "").trim(),
-      time: "JUST NOW",
-      comments: [],
-      isDemo: false,
-    };
-    sharedDatabase.upsertSimulationRecord("feed_posts", String(id), post, post.courseId, false);
-    res.json({ ok: true, post });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err?.message || "Failed to publish feed post" });
-  }
-});
-
-app.post("/api/academic/feed/:id/like", (req, res) => {
-  try {
-    const updated = sharedDatabase.updateFeedPost(req.params.id, (p) => {
-      const nextLiked = typeof req.body?.liked === "boolean" ? req.body.liked : !p.liked;
-      const delta = nextLiked === p.liked ? 0 : nextLiked ? 1 : -1;
-      return { ...p, liked: nextLiked, likes: Math.max(0, (p.likes || 0) + delta) };
-    });
-    if (!updated) return res.status(404).json({ ok: false, error: "Post not found" });
-    res.json({ ok: true, post: updated });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err?.message || "Failed to toggle like" });
-  }
-});
-
-app.post("/api/academic/feed/:id/save", (req, res) => {
-  try {
-    const updated = sharedDatabase.updateFeedPost(req.params.id, (p) => ({
-      ...p,
-      saved: typeof req.body?.saved === "boolean" ? req.body.saved : !p.saved,
-    }));
-    if (!updated) return res.status(404).json({ ok: false, error: "Post not found" });
-    res.json({ ok: true, post: updated });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err?.message || "Failed to toggle save" });
-  }
-});
-
-app.post("/api/academic/feed/:id/comment", (req, res) => {
-  try {
-    const text = String(req.body?.text || "").trim();
-    if (!text) return res.status(400).json({ ok: false, error: "Comment text required" });
-    const updated = sharedDatabase.updateFeedPost(req.params.id, (p) => ({
-      ...p,
-      comments: [...(p.comments || []), { user: req.body?.user || "alex.rivera", text }],
-    }));
-    if (!updated) return res.status(404).json({ ok: false, error: "Post not found" });
-    res.json({ ok: true, post: updated });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, error: err?.message || "Failed to add comment" });
-  }
-});
+// Phase 5B — the legacy simulation feed endpoints (/api/academic/feed, /:id/like,
+// /:id/save, /:id/comment) were removed: they served unauthenticated demo posts
+// with fabricated personas/counts. The Mind Feed now reads exclusively from the
+// real persisted feed via /api/academic/student/feed/* and /api/academic/feed/*
+// (authoring) routes above. The simulation_records feed_posts/feed_stories
+// collections remain for the demo-semester bundle but are no longer exposed
+// through any feed endpoint.
 
 // Semester Simulation 01 Management & Extended Academic Collections
-app.get("/api/academic/simulation/state", (req, res) => {
+app.get("/api/academic/simulation/state", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" && req.query.courseId !== "ALL" ? req.query.courseId : undefined;
     const includeBundle = req.query.includeBundle === "true";
@@ -2817,7 +3208,7 @@ app.get("/api/academic/simulation/state", (req, res) => {
   }
 });
 
-app.post("/api/academic/simulation/toggle", (req, res) => {
+app.post("/api/academic/simulation/toggle", requireWriteAuthentication("modify"), (req, res) => {
   try {
     const enabled = Boolean(req.body?.enabled);
     sharedDatabase.setDemoSemesterEnabled(enabled);
@@ -2827,7 +3218,7 @@ app.post("/api/academic/simulation/toggle", (req, res) => {
   }
 });
 
-app.post("/api/academic/simulation/reset", (_req, res) => {
+app.post("/api/academic/simulation/reset", requireWriteAuthentication("modify"), (_req, res) => {
   try {
     sharedDatabase.resetFall2026Simulation();
     res.json({ ok: true, reset: true, ...sharedDatabase.getSimulationSummary() });
@@ -2836,7 +3227,7 @@ app.post("/api/academic/simulation/reset", (_req, res) => {
   }
 });
 
-app.get("/api/academic/exams", (req, res) => {
+app.get("/api/academic/exams", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, exams: sharedDatabase.getSimulationCollection("exams", courseId) });
@@ -2845,7 +3236,7 @@ app.get("/api/academic/exams", (req, res) => {
   }
 });
 
-app.get("/api/academic/calendar-events", (req, res) => {
+app.get("/api/academic/calendar-events", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, events: sharedDatabase.getSimulationCollection("calendar_events", courseId) });
@@ -2854,7 +3245,7 @@ app.get("/api/academic/calendar-events", (req, res) => {
   }
 });
 
-app.get("/api/academic/schedule", (req, res) => {
+app.get("/api/academic/schedule", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     const courses = sharedDatabase.getCourses().filter((c) => !courseId || c.id === courseId);
@@ -2875,7 +3266,7 @@ app.get("/api/academic/schedule", (req, res) => {
   }
 });
 
-app.get("/api/academic/notifications", (req, res) => {
+app.get("/api/academic/notifications", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, notifications: sharedDatabase.getSimulationCollection("notifications", courseId) });
@@ -2885,6 +3276,7 @@ app.get("/api/academic/notifications", (req, res) => {
 });
 
 app.post("/api/academic/notifications/:id/read", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
   try {
     const updated = sharedDatabase.markNotificationRead(req.params.id);
     if (!updated) return res.status(404).json({ ok: false, error: "Notification not found" });
@@ -2894,7 +3286,7 @@ app.post("/api/academic/notifications/:id/read", (req, res) => {
   }
 });
 
-app.get("/api/academic/feedback", (req, res) => {
+app.get("/api/academic/feedback", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, feedback: sharedDatabase.getSimulationCollection("teacher_feedback", courseId) });
@@ -2903,7 +3295,7 @@ app.get("/api/academic/feedback", (req, res) => {
   }
 });
 
-app.get("/api/academic/research-projects", (req, res) => {
+app.get("/api/academic/research-projects", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, projects: sharedDatabase.getSimulationCollection("research_projects", courseId) });
@@ -2912,7 +3304,7 @@ app.get("/api/academic/research-projects", (req, res) => {
   }
 });
 
-app.get("/api/academic/classmates", (_req, res) => {
+app.get("/api/academic/classmates", requirePresentationPermission("read"), (_req, res) => {
   try {
     res.json({ ok: true, classmates: sharedDatabase.getSimulationCollection("classmates") });
   } catch (err: any) {
@@ -2920,7 +3312,7 @@ app.get("/api/academic/classmates", (_req, res) => {
   }
 });
 
-app.get("/api/academic/announcements", (req, res) => {
+app.get("/api/academic/announcements", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, announcements: sharedDatabase.getSimulationCollection("announcements", courseId) });
@@ -2929,7 +3321,7 @@ app.get("/api/academic/announcements", (req, res) => {
   }
 });
 
-app.get("/api/academic/teachers", (_req, res) => {
+app.get("/api/academic/teachers", requirePresentationPermission("read"), (_req, res) => {
   try {
     res.json({ ok: true, teachers: sharedDatabase.getSimulationCollection("teachers") });
   } catch (err: any) {
@@ -2937,7 +3329,7 @@ app.get("/api/academic/teachers", (_req, res) => {
   }
 });
 
-app.get("/api/academic/planner-weeks", (_req, res) => {
+app.get("/api/academic/planner-weeks", requirePresentationPermission("read"), (_req, res) => {
   try {
     res.json({ ok: true, weeks: sharedDatabase.getSimulationCollection("planner_weeks") });
   } catch (err: any) {
@@ -2945,7 +3337,7 @@ app.get("/api/academic/planner-weeks", (_req, res) => {
   }
 });
 
-app.get("/api/academic/research-sources", (req, res) => {
+app.get("/api/academic/research-sources", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, sources: sharedDatabase.getSimulationCollection("research_sources", courseId) });
@@ -3162,6 +3554,8 @@ app.patch("/api/knowledge/documents/:id", (req, res) => {
 
 // --- MISSING: DELETE /api/academic/notes/:id ---
 app.delete("/api/academic/notes/:id", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
+  if (!ownsStudentRecord("notes", req.params.id, actor)) return res.status(404).json({ ok: false, error: "Note not found" });
   try {
     sharedDatabase.deleteNote(req.params.id);
     res.json({ ok: true, deleted: true });
@@ -3171,7 +3565,7 @@ app.delete("/api/academic/notes/:id", (req, res) => {
 });
 
 // --- MISSING: PATCH /api/academic/flashcards/decks/:id ---
-app.patch("/api/academic/flashcards/decks/:id", (req, res) => {
+app.patch("/api/academic/flashcards/decks/:id", requireWriteAuthentication("modify"), (req, res) => {
   try {
     const existing = sharedDatabase.getFlashcardDecks().find((d) => d.id === req.params.id);
     if (!existing) return res.status(404).json({ ok: false, error: "Deck not found" });
@@ -3671,7 +4065,7 @@ app.post("/api/education/presentations/export/google-slides", requirePresentatio
 });
 
 // Study Guides (Finals Study Guide)
-app.get("/api/academic/study-guides", (req, res) => {
+app.get("/api/academic/study-guides", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, studyGuides: sharedDatabase.getStudyGuides(courseId) });
@@ -4266,7 +4660,7 @@ app.post("/api/exports/save", requirePresentationPermission("export"), (req, res
   }
 });
 
-app.post("/api/education/study-guide/export", (req, res) => {
+app.post("/api/education/study-guide/export", requireWriteAuthentication("modify"), (req, res) => {
   try {
     const body = req.body || {};
     const all = sharedDatabase.getStudyGuides();
@@ -4313,7 +4707,7 @@ app.post("/api/education/study-guide/export", (req, res) => {
 });
 
 // Lesson Plans (UDL Lesson Planner)
-app.get("/api/academic/lesson-plans", (req, res) => {
+app.get("/api/academic/lesson-plans", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, lessonPlans: sharedDatabase.getLessonPlans(courseId) });
@@ -4322,7 +4716,7 @@ app.get("/api/academic/lesson-plans", (req, res) => {
   }
 });
 
-app.post("/api/academic/lesson-plans", (req, res) => {
+app.post("/api/academic/lesson-plans", requireWriteAuthentication("modify"), (req, res) => {
   try {
     const body = req.body || {};
     const plan = {
@@ -4342,7 +4736,7 @@ app.post("/api/academic/lesson-plans", (req, res) => {
   }
 });
 
-app.delete("/api/academic/lesson-plans/:id", (req, res) => {
+app.delete("/api/academic/lesson-plans/:id", requireWriteAuthentication("modify"), (req, res) => {
   try {
     const ok = sharedDatabase.deleteLessonPlan(req.params.id);
     res.json({ ok: true, deleted: ok });
@@ -4362,7 +4756,7 @@ app.get("/api/academic/lesson-plans/:id", (req, res) => {
   }
 });
 
-app.patch("/api/academic/lesson-plans/:id", (req, res) => {
+app.patch("/api/academic/lesson-plans/:id", requireWriteAuthentication("modify"), (req, res) => {
   try {
     const all = sharedDatabase.getLessonPlans();
     const plan = all.find((p: any) => p.id === req.params.id);
@@ -4375,7 +4769,7 @@ app.patch("/api/academic/lesson-plans/:id", (req, res) => {
   }
 });
 
-app.post("/api/education/lesson-plan/generate", async (req, res) => {
+app.post("/api/education/lesson-plan/generate", requireWriteAuthentication("modify"), async (req, res) => {
   try {
     const { courseId, subject, academicLevel, objectives } = req.body || {};
     if (!subject) return res.status(400).json({ ok: false, error: "subject is required" });
@@ -4428,7 +4822,7 @@ Return ONLY valid JSON with this exact structure:
   }
 });
 
-app.post("/api/education/lesson-plan/export", (req, res) => {
+app.post("/api/education/lesson-plan/export", requireWriteAuthentication("modify"), (req, res) => {
   try {
     const { lessonPlanId } = req.body || {};
     const all = sharedDatabase.getLessonPlans();
@@ -4487,7 +4881,7 @@ app.post("/api/education/lesson-plan/export", (req, res) => {
 });
 
 // Choice Boards (Choice Board Studio)
-app.get("/api/academic/choice-boards", (req, res) => {
+app.get("/api/academic/choice-boards", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, choiceBoards: sharedDatabase.getChoiceBoards(courseId) });
@@ -4496,7 +4890,7 @@ app.get("/api/academic/choice-boards", (req, res) => {
   }
 });
 
-app.post("/api/academic/choice-boards", (req, res) => {
+app.post("/api/academic/choice-boards", requireWriteAuthentication("modify"), (req, res) => {
   try {
     const body = req.body || {};
     const board = {
@@ -4515,7 +4909,7 @@ app.post("/api/academic/choice-boards", (req, res) => {
   }
 });
 
-app.delete("/api/academic/choice-boards/:id", (req, res) => {
+app.delete("/api/academic/choice-boards/:id", requireWriteAuthentication("modify"), (req, res) => {
   try {
     const ok = sharedDatabase.deleteChoiceBoard(req.params.id);
     res.json({ ok: true, deleted: ok });
@@ -4535,7 +4929,7 @@ app.get("/api/academic/choice-boards/:id", (req, res) => {
   }
 });
 
-app.patch("/api/academic/choice-boards/:id", (req, res) => {
+app.patch("/api/academic/choice-boards/:id", requireWriteAuthentication("modify"), (req, res) => {
   try {
     const all = sharedDatabase.getChoiceBoards();
     const board = all.find((b: any) => b.id === req.params.id);
@@ -4548,7 +4942,7 @@ app.patch("/api/academic/choice-boards/:id", (req, res) => {
   }
 });
 
-app.post("/api/education/choice-board/generate", async (req, res) => {
+app.post("/api/education/choice-board/generate", requireWriteAuthentication("modify"), async (req, res) => {
   try {
     const { courseId, subject, academicLevel, objectives } = req.body || {};
     if (!subject) return res.status(400).json({ ok: false, error: "subject is required" });
@@ -4598,6 +4992,7 @@ Assign launchApp to activities that naturally connect to those apps.`;
 });
 
 app.patch("/api/academic/choice-boards/:boardId/activities/:activityId/complete", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
   try {
     const all = sharedDatabase.getChoiceBoards();
     const board = all.find((b: any) => b.id === req.params.boardId);
@@ -4619,7 +5014,7 @@ app.patch("/api/academic/choice-boards/:boardId/activities/:activityId/complete"
 // does not create grades, mastery records, or a second academic database.
 const learningActivityAudit = new Map<string, any>();
 const allowedLearningActivities = new Set(['study_started', 'study_completed', 'notes_reviewed', 'document_read', 'read_along', 'assignment_work', 'flashcard_practice', 'component_completed']);
-app.get("/api/academic/learning-activities", (req, res) => {
+app.get("/api/academic/learning-activities", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     const activities = [...learningActivityAudit.values()].filter((entry) => !courseId || entry.courseId === courseId);
@@ -4627,6 +5022,7 @@ app.get("/api/academic/learning-activities", (req, res) => {
   } catch (err: any) { res.status(500).json({ ok: false, error: err?.message || "Failed to get learning activities" }); }
 });
 app.post("/api/academic/learning-activities", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
   try {
     const body = req.body || {};
     const eventId = typeof body.eventId === "string" ? body.eventId.trim() : "";
@@ -4655,7 +5051,7 @@ app.post("/api/academic/learning-activities", (req, res) => {
     res.status(201).json({ ok: true, duplicate: false, activity });
   } catch (err: any) { res.status(500).json({ ok: false, error: err?.message || "Failed to record learning activity" }); }
 });
-app.get("/api/academic/study-sessions", (req, res) => {
+app.get("/api/academic/study-sessions", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, sessions: sharedDatabase.getStudySessions(courseId) });
@@ -4665,6 +5061,7 @@ app.get("/api/academic/study-sessions", (req, res) => {
 });
 
 app.post("/api/academic/study-sessions", (req, res) => {
+  const actor = studentActor(req, res); if (!actor) return;
   try {
     const body = req.body || {};
     const sess = {
@@ -4677,6 +5074,7 @@ app.post("/api/academic/study-sessions", (req, res) => {
       createdAt: body.createdAt || Date.now(),
     };
     sharedDatabase.recordStudySession(sess);
+    sharedDatabase.setRecordOwner("study_sessions", sess.id, actor.studentId);
     res.json({ ok: true, session: sess });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || "Failed to record study session" });
@@ -4684,7 +5082,7 @@ app.post("/api/academic/study-sessions", (req, res) => {
 });
 
 // Flashcards & Study Guides
-app.get("/api/academic/flashcards/decks", (req, res) => {
+app.get("/api/academic/flashcards/decks", requirePresentationPermission("read"), (req, res) => {
   try {
     const courseId = typeof req.query.courseId === "string" ? req.query.courseId : undefined;
     res.json({ ok: true, decks: sharedDatabase.getFlashcardDecks(courseId) });
@@ -5134,6 +5532,11 @@ app.post("/api/canvas/relationships", (req, res) => {
       status: body.status || "approved",
       createdBy: body.createdBy || "user",
       connectorId: body.connectorId ? String(body.connectorId) : undefined,
+      sourcePort: body.sourcePort ? String(body.sourcePort) : undefined,
+      destinationPort: body.destinationPort ? String(body.destinationPort) : undefined,
+      sourcePortType: body.sourcePortType ? String(body.sourcePortType) : undefined,
+      destinationPortType: body.destinationPortType ? String(body.destinationPortType) : undefined,
+      connectionStatus: body.connectionStatus ? String(body.connectionStatus) : undefined,
       createdAt: body.createdAt || now,
       updatedAt: now,
     };
@@ -5170,6 +5573,19 @@ app.delete("/api/canvas/relationships/:id", (req, res) => {
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || "Failed to delete relationship" });
   }
+});
+
+app.post("/api/canvas/dataflow/transfers", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.status(201).json({ ok: true, envelope: connectedDataflowService.publish(req.body || {}, actor) }); } catch (error) { packageError(res, error); }
+});
+app.post("/api/canvas/dataflow/survey-drafts", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.status(201).json({ ok: true, draft: connectedDataflowService.generateDraft(req.body || {}, actor) }); } catch (error) { packageError(res, error); }
+});
+app.patch("/api/canvas/dataflow/survey-drafts/:draftId", (req, res) => {
+  const actor = packageActor(req, res); if (!actor) return;
+  try { res.json({ ok: true, draft: connectedDataflowService.updateDraft(req.params.draftId, req.body || {}, actor) }); } catch (error) { packageError(res, error); }
 });
 
 app.get("/api/workspaces/templates", (req, res) => {

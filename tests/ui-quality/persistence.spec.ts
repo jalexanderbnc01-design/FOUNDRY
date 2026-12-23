@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import { BASE, createDisposableBoard, deleteDisposableBoard, preparePage, shape, getStoredElements } from './helpers';
 
 test('element movement restores exact coordinates after reload', async ({ page }) => {
@@ -28,6 +29,9 @@ test('element movement restores exact coordinates after reload', async ({ page }
 });
 
 test('checkpoint restore and Save As preserve independent board data', async () => {
+  // Unique operation IDs per run: the server checks operation IDs across boards.
+  const OP_FIRST = `first-${randomUUID()}`;
+  const OP_SECOND = `second-${randomUUID()}`;
   const boardId = await createDisposableBoard('Phase 11 disposable checkpoints', [shape('checkpoint-card', 100, 100)]);
   let copyId = '';
   try {
@@ -35,9 +39,9 @@ test('checkpoint restore and Save As preserve independent board data', async () 
     const original = current.elements[0];
     const save = async (x: number, operationId: string) => fetch(`${BASE}/api/boards/${boardId}/save`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ operationId, baseRevision: current.revision + (operationId === 'second' ? 1 : 0), elements: [{ ...original, x }] }),
+      body: JSON.stringify({ operationId, baseRevision: current.revision + (operationId === OP_SECOND ? 1 : 0), elements: [{ ...original, x }] }),
     });
-    expect((await save(250, 'first')).ok).toBe(true);
+    expect((await save(250, OP_FIRST)).ok).toBe(true);
     const checkpointResponse = await fetch(`${BASE}/api/boards/${boardId}/checkpoints`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Phase 11 checkpoint' }),
     });
@@ -47,7 +51,7 @@ test('checkpoint restore and Save As preserve independent board data', async () 
     const second = await (await fetch(`${BASE}/api/board?boardId=${boardId}`)).json();
     const secondSave = await fetch(`${BASE}/api/boards/${boardId}/save`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ operationId: 'second', baseRevision: second.revision, elements: [{ ...original, x: 400 }] }),
+      body: JSON.stringify({ operationId: OP_SECOND, baseRevision: second.revision, elements: [{ ...original, x: 400 }] }),
     });
     expect(secondSave.ok).toBe(true);
     const restored = await fetch(`${BASE}/api/boards/${boardId}/checkpoints/${checkpointId}/restore`, { method: 'POST' });

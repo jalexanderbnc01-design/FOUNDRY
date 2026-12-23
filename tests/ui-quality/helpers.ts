@@ -1,14 +1,17 @@
 import type { Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 
 export const BASE = 'http://localhost:3210';
 
 export type Rect = { x: number; y: number; width: number; height: number };
 
 export async function createDisposableBoard(title: string, elements: any[] = []): Promise<string> {
+  // Each call owns its board: a unique title suffix, and a fresh UUID for the setup operation.
+  const uniqueTitle = `${title} [${randomUUID()}]`;
   const response = await fetch(`${BASE}/api/boards`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title, template: 'blank' }),
+    body: JSON.stringify({ title: uniqueTitle, template: 'blank' }),
   });
   const created = await response.json();
   const boardId = created.board?.id as string | undefined;
@@ -17,7 +20,7 @@ export async function createDisposableBoard(title: string, elements: any[] = [])
     const save = await fetch(`${BASE}/api/boards/${boardId}/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ operationId: `ui-quality-${Date.now()}`, baseRevision: 0, elements }),
+      body: JSON.stringify({ operationId: `ui-quality-${randomUUID()}`, baseRevision: 0, elements }),
     });
     if (!save.ok) throw new Error(`Board setup failed: ${save.status} ${await save.text()}`);
   }
@@ -35,7 +38,10 @@ export async function deleteDisposableBoard(boardId: string): Promise<void> {
 
 export async function preparePage(page: Page, boardId: string, viewport = { width: 1440, height: 900 }): Promise<void> {
   await page.setViewportSize(viewport);
-  await page.goto(`${BASE}/?boardId=${boardId}`, { waitUntil: 'networkidle' });
+  // 'networkidle' never settles when the public CDNs (fonts/Tailwind) are slow, so wait for the app itself.
+  await page.goto(`${BASE}/?boardId=${boardId}`, { waitUntil: 'domcontentloaded' });
+  await page.locator('#infinite-canvas-viewport').waitFor({ state: 'visible', timeout: 60000 }).catch(() => undefined);
+  await page.waitForTimeout(2500);
   const guest = page.getByRole('button', { name: /Continue as Guest/i });
   if (await guest.isVisible().catch(() => false)) await guest.click();
   await page.keyboard.press('Escape');

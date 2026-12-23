@@ -648,6 +648,39 @@ class WindowManagerService {
     return true;
   }
 
+  /** Shared workspace clamp (inside header, left rail and bottom bar) without touching any window —
+   *  lets non-React floating UI (Teacher window, AI pop-out) obey the same bounds as every panel. */
+  clampRect(
+    position: { x: number; y: number },
+    size: { width: number; height: number }
+  ): { position: { x: number; y: number }; size: { width: number; height: number } } {
+    return this.clampToViewport(position, size, false);
+  }
+
+  /** Pull a floating window back inside the workspace (window resized, saved bounds off-screen)
+   *  WITHOUT counting as a manual move/resize, so auto-placed panels stay auto-placed. */
+  refit(windowId: string): boolean {
+    const win = this.windows.get(windowId);
+    if (!win || win.displayMode !== "floating" || !win.visible || win.state === "expanded") return false;
+    const vw = typeof window !== "undefined" ? Math.max(320, window.innerWidth) : 1440;
+    const vh = typeof window !== "undefined" ? Math.max(320, window.innerHeight) : 900;
+    const bounded = {
+      width: Math.min(win.size.width, Math.max(220, vw - win.position.x - 8)),
+      height: Math.min(win.size.height, Math.max(180, vh - win.position.y - 8)),
+    };
+    const clamped = this.clampToViewport(win.position, bounded, win.state === "minimized");
+    const sizeChanged = clamped.size.width !== win.size.width || clamped.size.height !== win.size.height;
+    const posChanged = clamped.position.x !== win.position.x || clamped.position.y !== win.position.y;
+    if (!sizeChanged && !posChanged) return false;
+    win.size = clamped.size;
+    win.position = clamped.position;
+    if (sizeChanged) this.adapters.get(windowId)?.onResize?.(win.size);
+    if (posChanged) this.adapters.get(windowId)?.onMove?.(win.position);
+    this.notify();
+    this.scheduleSave();
+    return true;
+  }
+
   move(windowId: string, position: { x: number; y: number }): FoundryWindow | null {
     const win = this.windows.get(windowId);
     if (!win || !win.draggable) return null;

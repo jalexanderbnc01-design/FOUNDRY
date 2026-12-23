@@ -143,6 +143,24 @@ export const StatusBar: React.FC<StatusBarProps> = ({
     }
   }, [arrangeScope]);
 
+  const handleGrid = useCallback(() => {
+    setShowArrangeMenu(false);
+    workspaceArrangementEngine.gridArrangeSelected();
+  }, []);
+
+  // Shift+G: arrange selected canvas objects into a grid (ignored while typing).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.key.toLowerCase() !== "g") return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      e.preventDefault();
+      workspaceArrangementEngine.gridArrangeSelected();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const handleFit = useCallback(async (mode: FitMode) => {
     setShowFitMenu(false);
     await smartFitCalculator.fit(mode);
@@ -238,10 +256,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
     >
       {/* Left Bar: Status & Coordinates Bar */}
       <div
-        className={`foundry-panel pointer-events-auto flex items-center gap-3 px-3 py-1.5 rounded-lg border backdrop-blur-md shadow-lg text-xs transition-colors ${
+        className={`foundry-panel pointer-events-auto flex items-center gap-3 px-3 py-1.5 rounded-lg text-xs transition-colors ${
           isDarkMode
-            ? "bg-[#17191C]/95 border-[#35383C] text-[#9CA3AF] shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
-            : "bg-[#F2EFE7]/90 border-[#C7AE82]/60 text-[#17191C] shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
+            ? "sg-surface sg-layer-floating text-[#9CA3AF]"
+            : "border bg-[#F2EFE7]/90 border-[#C7AE82]/60 text-[#17191C] backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
         }`}
       >
         {/* Active Tool Badge */}
@@ -335,11 +353,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
       {/* CENTER: View Mode Switcher — hidden while the PresentationBar owns the centre slot */}
       {viewMode !== "presentation" && (
-      <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2 flex flex-col items-center gap-1">
+      <div className="sg-dock-center pointer-events-auto absolute left-1/2 -translate-x-1/2 flex flex-col items-center gap-1">
         {/* View Mode Pill */}
         <div
-          className="foundry-panel flex items-center gap-0.5 p-0.5 rounded-lg border border-[#35383C] text-[11px] font-semibold backdrop-blur-md shadow-lg"
-          style={{ background: "rgba(23,25,28,0.95)" }}
+          className="foundry-panel sg-surface sg-layer-floating flex items-center gap-0.5 p-0.5 rounded-lg text-[11px] font-semibold"
         >
           <button
             onClick={() => setViewMode("flat")}
@@ -370,10 +387,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       {/* Right Control Bar: GRID | SNAP | GUIDES | ZOOM | MINIMAP */}
       <div className="pointer-events-auto flex items-center gap-2">
         <div
-          className={`foundry-panel flex items-center gap-1 p-1 rounded-lg border backdrop-blur-md shadow-lg text-xs transition-colors ${
+          className={`foundry-panel flex items-center gap-1 p-1 rounded-lg text-xs transition-colors ${
             isDarkMode
-              ? "bg-[#17191C]/95 border-[#35383C] text-[#9CA3AF] shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
-              : "bg-[#F2EFE7]/90 border-[#C7AE82]/60 text-[#17191C] shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
+              ? "sg-surface sg-layer-floating text-[#9CA3AF]"
+              : "border bg-[#F2EFE7]/90 border-[#C7AE82]/60 text-[#17191C] backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
           }`}
         >
           {/* GRID toggle button */}
@@ -417,7 +434,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <span className="text-[11px]">GUIDES</span>
           </button>
 
-          <span className="opacity-20 mx-0.5">|</span>
+          <span className="opacity-20 mx-0.5" aria-hidden="true">|</span>
 
           {/* Zoom Out [-] */}
           <button
@@ -457,7 +474,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <Maximize2 size={13} />
           </button>
 
-          <span className="opacity-20 mx-0.5">|</span>
+          <span className="opacity-20 mx-0.5" aria-hidden="true">|</span>
 
           {/* MINIMAP Toggle */}
           <button
@@ -473,12 +490,12 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <span className="text-[11px]">MINIMAP</span>
           </button>
 
-          <span className="opacity-20 mx-0.5">|</span>
+          <span className="opacity-20 mx-0.5" aria-hidden="true">|</span>
 
           {/* AI ARRANGE dropdown */}
           <div className="relative">
             {showArrangeMenu && (
-              <div className="foundry-menu absolute bottom-full right-0 mb-2 w-72 rounded-lg border border-[#35383C] bg-[#17191C]/98 backdrop-blur-md shadow-xl text-xs animate-in fade-in slide-in-from-bottom-2 z-50">
+              <div className="foundry-menu absolute bottom-full right-0 mb-2 sg-surface sg-layer-popover w-72 rounded-lg text-xs animate-in fade-in slide-in-from-bottom-2 z-50">
                 <div className="flex items-center justify-between px-3 py-2 border-b border-[#35383C]">
                   <span className="font-semibold text-[#E8EAED] flex items-center gap-1.5">
                     <Sparkles size={12} className="text-[#BCE5F8]" />
@@ -521,6 +538,14 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                 </div>
                 {/* Mode list */}
                 <div className="p-1.5 space-y-0.5">
+                  <button
+                    onClick={handleGrid}
+                    className="w-full text-left px-2.5 py-2 rounded-md hover:bg-[#292C30] transition-colors cursor-pointer border border-[#BCE5F8]/30 mb-1"
+                    title="Shift+G"
+                  >
+                    <div className="font-semibold text-[#E8EAED] text-[11px]">Grid (selected items) <span className="opacity-50 font-normal">Shift+G</span></div>
+                    <div className="text-[10px] text-[#9CA3AF] mt-0.5">Tidy the selected objects into rows and columns, keeping each size</div>
+                  </button>
                   {(["auto", "balanced", "focus", "classroom", "research", "presentation", "spatial", "custom"] as ArrangementMode[]).map((mode) => (
                     <button
                       key={mode}
@@ -555,7 +580,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* SMART FIT dropdown */}
           <div className="relative">
             {showFitMenu && (
-              <div className="foundry-menu absolute bottom-full right-0 mb-2 w-52 rounded-lg border border-[#35383C] bg-[#17191C]/98 backdrop-blur-md shadow-xl text-xs animate-in fade-in slide-in-from-bottom-2 z-50">
+              <div className="foundry-menu absolute bottom-full right-0 mb-2 sg-surface sg-layer-popover w-52 rounded-lg text-xs animate-in fade-in slide-in-from-bottom-2 z-50">
                 <div className="px-3 py-2 border-b border-[#35383C]">
                   <span className="font-semibold text-[#E8EAED] flex items-center gap-1.5">
                     <Maximize2 size={12} className="text-[#BCE5F8]" />

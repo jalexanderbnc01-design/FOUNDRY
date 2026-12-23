@@ -158,15 +158,10 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
         </button>
 
         <button
-          onClick={async () => {
+          onClick={() => {
             setOpenMenu(null);
-            const res = await relationshipEngine.suggestRelationships(boardId, elements, selectedIds);
             onOpenRelationships();
-            onNotify?.(
-              res.length > 0
-                ? `Found ${res.length} suggested connection(s) to review.`
-                : "Opened Relationship Inspector."
-            );
+            onNotify?.("Opened Relationship Inspector. Suggestions are not saved until you add them.");
           }}
           className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-800 text-slate-200 cursor-pointer whitespace-nowrap"
         >

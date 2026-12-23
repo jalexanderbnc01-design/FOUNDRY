@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useEscapeToClose } from "../hooks/useEscapeToClose";
 import { X, Keyboard, Search } from "lucide-react";
 
 interface ShortcutsModalProps {
@@ -60,8 +61,8 @@ const SHORTCUT_CATEGORIES: ShortcutCategory[] = [
       { key: "Shift + 1", action: "Zoom to entire board (Fit all)" },
       { key: "Shift + 2", action: "Zoom to current selection" },
       { key: "0", action: "Reset zoom to 100%" },
-      { key: "Tab", action: "Toggle Clean Board Mode (Zen canvas)", badge: "Zen" },
-      { key: "Shift + Tab", action: "Toggle Presentation / Slide Mode" },
+      { key: "`", action: "Toggle Clean Board Mode (Zen canvas)", badge: "Zen" },
+      { key: "Shift + `", action: "Toggle Presentation / Slide Mode" },
     ],
   },
   {
@@ -98,6 +99,7 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
 }) => {
   const [search, setSearch] = useState("");
 
+  useEscapeToClose(isOpen, onClose);
   if (!isOpen) return null;
 
   const filteredCategories = SHORTCUT_CATEGORIES.map((cat) => ({

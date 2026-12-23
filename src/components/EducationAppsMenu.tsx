@@ -279,8 +279,11 @@ export function EducationAppsMenu() {
         aria-expanded={open}
         data-edu-apps-menu
         title="Education apps"
+        aria-label="Apps"
       >
-        <ExternalLink className="h-3.5 w-3.5" /> Apps
+        <ExternalLink className="h-3.5 w-3.5" />
+        {/* Phase 8B: text label only from xl up, as Comments and SHARE already do; icon keeps the name. */}
+        <span className="hidden xl:inline">Apps</span>
       </button>
       {open && (
         <>
