@@ -1,5 +1,5 @@
-import type { DesignDocument } from '../../../../Slate/apps/slate-ai-intelligence-toolkit/src/design-engine/types';
-import { ExportServices } from '../../../../Slate/apps/slate-ai-intelligence-toolkit/src/design-engine/export/ExportServices';
+import type { DesignDocument } from '../../../vendor/slate-ai-intelligence-toolkit/src/design-engine/types';
+import { ExportServices } from '../../../vendor/slate-ai-intelligence-toolkit/src/design-engine/export/ExportServices';
 import {
   fromDesignDocument,
   StoredPresentation,

@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { DesignDocument, DesignNode } from '../../../../Slate/apps/slate-ai-intelligence-toolkit/src/design-engine/types';
-import { PresentationEngine } from '../../../../Slate/apps/slate-ai-intelligence-toolkit/src/design-engine/presentation/PresentationEngine';
+import type { DesignDocument, DesignNode } from '../../../vendor/slate-ai-intelligence-toolkit/src/design-engine/types';
+import { PresentationEngine } from '../../../vendor/slate-ai-intelligence-toolkit/src/design-engine/presentation/PresentationEngine';
 import {
   deleteNodesById,
   duplicateNodesById,
   groupNodesIntoContainer,
   insertChildNode,
-} from '../../../../Slate/apps/slate-ai-intelligence-toolkit/src/design-engine/model/DocumentModel';
-import { ComponentRegistry } from '../../../../Slate/apps/slate-ai-intelligence-toolkit/src/design-engine/registry/ComponentRegistry';
+} from '../../../vendor/slate-ai-intelligence-toolkit/src/design-engine/model/DocumentModel';
+import { ComponentRegistry } from '../../../vendor/slate-ai-intelligence-toolkit/src/design-engine/registry/ComponentRegistry';
 import {
   foundryToolkitPanelManager,
   PresentationConflictError,

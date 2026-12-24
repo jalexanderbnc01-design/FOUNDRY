@@ -2,8 +2,8 @@ import crypto from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { SharedDatabase, sharedDatabase } from "../database/SharedDatabase";
 import { PackageServiceError, academicPackageService, type PackageActor } from "../academicPackage/AcademicPackageService";
-import { validatePackageDocument } from "../../../../FOUNDRY-NOTEBOOK/src/lib/packageContractV2.ts";
-import { makeComponent } from "../../../../FOUNDRY-NOTEBOOK/src/lib/componentContract.ts";
+import { validatePackageDocument } from "../../../vendor/foundry-notebook/src/lib/packageContractV2.ts";
+import { makeComponent } from "../../../vendor/foundry-notebook/src/lib/componentContract.ts";
 import { GenerationContractError, hashGenerationContent, normalizeGenerationRequest, AI_TEACHER_DISCLOSURE, AI_TEACHER_NAME, type GenerationRequest } from "./GenerationContract";
 
 // Provider seam. Production passes the existing Ollama adapter (server.ts); tests inject

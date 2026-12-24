@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { sharedDatabase } from "../database/SharedDatabase";
-import { validatePackageDocument, type PackageValidationReport } from "../../../../FOUNDRY-NOTEBOOK/src/lib/packageContractV2.ts";
+import { validatePackageDocument, type PackageValidationReport } from "../../../vendor/foundry-notebook/src/lib/packageContractV2.ts";
 
 export type PackageLifecycleState = "previewed" | "awaiting_approval" | "approved" | "rejected" | "applying" | "applied" | "failed" | "rolled_back";
 export type PackageActor = { actorId: string; institutionId: string; role: "teacher" | "institution_admin"; caller: string };

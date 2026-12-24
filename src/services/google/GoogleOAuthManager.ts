@@ -21,7 +21,7 @@ import {
   onAuthStateChanged,
   User,
 } from "firebase/auth";
-import firebaseConfig from "../../../.env (VITE_FIREBASE_* variables)";
+import { firebaseConfig } from "../../config/firebaseConfig";
 import { diagnosticsManager } from "../DiagnosticsManager";
 
 export interface GoogleServiceAuthorization {
@@ -385,7 +385,7 @@ export class GoogleOAuthManager {
     error?: string;
   }> {
     if (!this.isConfigured()) {
-      const err = "Google OAuth client configuration is missing in .env (VITE_FIREBASE_* variables).";
+      const err = "Google OAuth client configuration is missing. Set VITE_GOOGLE_OAUTH_CLIENT_ID and the VITE_FIREBASE_* values in .env.";
       this.verificationError = err;
       this.notify();
       return { ok: false, state: this.getState(), error: err };

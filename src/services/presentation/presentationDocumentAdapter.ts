@@ -3,11 +3,11 @@ import type {
   DesignNode,
   SlideDocument,
   SlideMasterId,
-} from '../../../../Slate/apps/slate-ai-intelligence-toolkit/src/design-engine/types';
+} from '../../../vendor/slate-ai-intelligence-toolkit/src/design-engine/types';
 import {
   createDefaultDocument,
   createSlideFromMaster,
-} from '../../../../Slate/apps/slate-ai-intelligence-toolkit/src/design-engine/model/DocumentModel';
+} from '../../../vendor/slate-ai-intelligence-toolkit/src/design-engine/model/DocumentModel';
 
 export interface StoredFlatSlide {
   id?: string;

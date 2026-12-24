@@ -37,7 +37,7 @@ import { contentArtifactService } from "./src/server/contentArtifact/ContentArti
 import type { ArtifactActor } from "./src/server/contentArtifact/ContentArtifactContract";
 import { createSlateAiTeacherGenerationService, type OllamaCall } from "./src/server/aiTeacher/SlateAiTeacherGenerationService";
 import { learningEvidenceService } from "./src/server/learningEvidence/LearningEvidenceService";
-import { paletteForTheme } from "../Slate/apps/slate-ai-intelligence-toolkit/src/design-engine/export/exportPalettes";
+import { paletteForTheme } from "./vendor/slate-ai-intelligence-toolkit/src/design-engine/export/exportPalettes";
 import { toolkitEvaluate, toolkitExplain, toolkitResearch, toolkitStatus, ToolkitEvalCase, ToolkitEvalResult, ToolkitUnavailableError, ExplanationSource, ExplanationStudyGuideOutput, ExplanationFlashcardsOutput } from "./src/server/toolkit/toolkitBridge";
 
 const app = express();
@@ -3900,12 +3900,12 @@ app.get("/api/data/diagnostics", async (_req, res) => {
     let firebaseConfigured = false;
     let firebaseProjectId: string | null = null;
     try {
-      const fbConfigPath = path.join(process.cwd(), ".env (VITE_FIREBASE_* variables)");
-      if (fs.existsSync(fbConfigPath)) {
-        const fbRaw = JSON.parse(fs.readFileSync(fbConfigPath, "utf-8"));
-        firebaseConfigured = Boolean(fbRaw.apiKey && fbRaw.authDomain && fbRaw.projectId);
-        firebaseProjectId = fbRaw.projectId || null;
-      }
+      // Deployment-specific values come from environment settings (see .env.example).
+      const fbApiKey = process.env.VITE_FIREBASE_API_KEY;
+      const fbAuthDomain = process.env.VITE_FIREBASE_AUTH_DOMAIN;
+      const fbProjectId = process.env.VITE_FIREBASE_PROJECT_ID;
+      firebaseConfigured = Boolean(fbApiKey && fbAuthDomain && fbProjectId);
+      firebaseProjectId = fbProjectId || null;
     } catch {}
 
     const subsystems = {
@@ -3946,7 +3946,7 @@ app.get("/api/data/diagnostics", async (_req, res) => {
         projectId: firebaseProjectId,
         note: firebaseConfigured
           ? "Firebase OAuth configured. User must sign in via Google to authorize Workspace scopes."
-          : "Firebase credentials missing. Update .env (VITE_FIREBASE_* variables) with real project credentials.",
+          : "Firebase credentials missing. Set the VITE_FIREBASE_* values in .env (see .env.example).",
       },
       googleServices: {
         status: "implementation_complete_pending_auth",

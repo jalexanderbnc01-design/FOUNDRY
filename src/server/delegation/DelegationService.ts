@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { validateDelegation, MAX_DELEGATION_DEPTH, DELEGATION_MAX_TTL_MS, type DelegationRequest, type DelegationExecutionReceipt, type RenderingConfirmation } from "../../../../FOUNDRY-NOTEBOOK/src/lib/delegationContract.ts";
+import { validateDelegation, MAX_DELEGATION_DEPTH, DELEGATION_MAX_TTL_MS, type DelegationRequest, type DelegationExecutionReceipt, type RenderingConfirmation } from "../../../vendor/foundry-notebook/src/lib/delegationContract.ts";
 import { PackageServiceError, type PackageActor } from "../academicPackage/AcademicPackageService";
 import { sharedDatabase } from "../database/SharedDatabase";
 

@@ -1,6 +1,9 @@
 /**
  * Foundry Education Server — Demonstration Seed (Stage B)
  * Seeds comprehensive synthetic multi-tenant university ecosystems:
+ * SYNTHETIC DATA ONLY: every institution, person, email address, portal URL and identifier in
+ * this file is invented for demonstration and testing. None corresponds to a real institution,
+ * staff member or student.
  * - Primary Institution: Synthetic Demo University (SUT) / Foundry Academy
  * - Secondary Test Institution: Synthetic Demo Institute (NIS) for isolation testing
  * - Campuses, Departments, Administrators, Educators, Students, and Default Policies

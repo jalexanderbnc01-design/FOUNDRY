@@ -6,7 +6,7 @@ import {
   TEACHER_ONLY_ACTIVITY_TYPES,
   validateLearningEvidence,
   type LearningEvidenceV1,
-} from "../../../../FOUNDRY-NOTEBOOK/src/lib/learningEvidenceContract.ts";
+} from "../../../vendor/foundry-notebook/src/lib/learningEvidenceContract.ts";
 import { computeObjectiveMastery, type MasterySnapshot } from "./masteryEngine";
 import {
   computeRecommendations,

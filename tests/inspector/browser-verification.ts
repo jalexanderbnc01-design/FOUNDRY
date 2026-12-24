@@ -34,7 +34,7 @@ import {
 import type { InspectionLayer } from "../../src/server/inspector/inspectorCore";
 import type { Principal } from "../../src/server/security/viewInspectorAccess";
 
-const FOUNDRY_ROOT = "<FOUNDRY_ROOT>";
+const FOUNDRY_ROOT = process.cwd(); // run from the repository root
 const EVIDENCE = "evidence/phase-9c-inspector-core";
 const PORT = 3320;
 const BASE = `http://127.0.0.1:${PORT}`;
