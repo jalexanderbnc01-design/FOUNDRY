@@ -261,7 +261,7 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
   const renderNoteBody = (note: AcademicNote) => {
     const lines = (note.content || "").split(/\r?\n/);
     return (
-      <div className="space-y-1 text-[11px] text-slate-200 leading-relaxed">
+      <div className="space-y-1 text-[11px] text-[var(--su-text-secondary)] leading-relaxed">
         {lines.map((line, i) => {
           const checkMatch = line.match(/^[-*]\s*\[( |x|X)\]\s*(.+)$/);
           const tsMatches = Array.from(line.matchAll(/\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?/g));
@@ -272,13 +272,13 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
                   <span
                     className={`inline-block w-3 h-3 rounded-sm border text-[9px] text-center leading-3 ${
                       checkMatch[1].toLowerCase() === "x"
-                        ? "bg-emerald-500/30 border-emerald-400 text-emerald-200"
-                        : "border-slate-500"
+                        ? "bg-[var(--su-success-soft)] border-[var(--su-success)] text-[var(--su-success)]"
+                        : "border-[var(--su-border-strong)]"
                     }`}
                   >
                     {checkMatch[1].toLowerCase() === "x" ? "✓" : ""}
                   </span>
-                  <span className={checkMatch[1].toLowerCase() === "x" ? "line-through text-slate-400" : ""}>
+                  <span className={checkMatch[1].toLowerCase() === "x" ? "line-through text-[var(--su-text-muted)]" : ""}>
                     {checkMatch[2]}
                   </span>
                 </span>
@@ -293,7 +293,7 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
                     key={`${i}_${idx}`}
                     type="button"
                     onClick={() => onSeek(sec)}
-                    className="px-1.5 py-0.2 rounded bg-[#BCE5F8]/15 border border-[#BCE5F8]/30 text-[#BCE5F8] text-[10px] font-medium hover:bg-[#BCE5F8]/25 tabular-nums"
+                    className="px-1.5 py-0.2 rounded bg-[var(--su-accent-soft)] border border-[var(--su-accent)]/30 text-[var(--su-accent)] text-[10px] font-medium hover:opacity-85 tabular-nums cursor-pointer"
                     title={`Seek player to ${m[1]}`}
                   >
                     ▶ {m[1]}
@@ -310,10 +310,10 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
       {/* Header & Composer */}
-      <div className="p-2.5 border-b border-[#292C30] space-y-2 shrink-0">
+      <div className="p-2.5 border-b border-[var(--su-border)] space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
-            <StickyNote size={13} className="text-[#BCE5F8]" />
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--su-text-primary)]">
+            <StickyNote size={13} className="text-[var(--su-accent)]" />
             <span>Timestamped Notes</span>
           </div>
           <button
@@ -322,7 +322,7 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
               applicationRegistry.launch("sticky-notes");
               windowManager.open("sticky-notes");
             }}
-            className="px-2 py-1 rounded bg-[#202327] hover:bg-[#292C30] border border-[#292C30] text-[10px] text-[#BCE5F8] flex items-center gap-1"
+            className="su-btn px-2 py-1 text-[10px] text-[var(--su-accent)] flex items-center gap-1 cursor-pointer"
             title="Open Sticky Notes Studio"
           >
             <ExternalLink size={10} />
@@ -340,8 +340,8 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
                   type="button"
                   onClick={() => setSelectedColor(c)}
                   style={{ backgroundColor: c }}
-                  className={`w-4 h-4 rounded-full border transition-transform ${
-                    selectedColor === c ? "border-white scale-110" : "border-black/40 opacity-80"
+                  className={`w-4 h-4 rounded-full border transition-transform cursor-pointer ${
+                    selectedColor === c ? "border-[var(--su-text-primary)] scale-110" : "border-black/35 opacity-80"
                   }`}
                   aria-label={`Select sticky color ${c}`}
                 />
@@ -351,7 +351,7 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
               <button
                 type="button"
                 onClick={handleCaptureTimestamp}
-                className="px-1.5 py-0.5 rounded bg-[#202327] hover:bg-[#292C30] border border-[#292C30] text-[10px] text-[#BCE5F8] flex items-center gap-1 tabular-nums"
+                className="su-btn px-1.5 py-0.5 text-[10px] text-[var(--su-accent)] flex items-center gap-1 tabular-nums cursor-pointer"
                 title="Insert active playback timestamp"
               >
                 <Clock size={10} />
@@ -360,7 +360,7 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
               <button
                 type="button"
                 onClick={handleInsertChecklistLine}
-                className="px-1.5 py-0.5 rounded bg-[#202327] hover:bg-[#292C30] border border-[#292C30] text-[10px] text-slate-200"
+                className="su-btn px-1.5 py-0.5 text-[10px] cursor-pointer"
                 title="Insert checklist item"
               >
                 - [ ]
@@ -373,7 +373,7 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Note title..."
-            className="w-full bg-[#111316] text-[11px] text-slate-100 rounded px-2 py-1 border border-[#292C30] focus:outline-none focus:border-[#7DD3FC]"
+            className="foundry-glass-input w-full text-[11px] px-2 py-1"
           />
 
           <textarea
@@ -381,7 +381,7 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder="Write key takeaways, [MM:SS] timestamps, or - [ ] checklist items..."
-            className="w-full bg-[#111316] text-[11px] text-slate-100 rounded p-2 border border-[#292C30] focus:outline-none focus:border-[#7DD3FC] resize-y"
+            className="foundry-glass-input w-full text-[11px] p-2 resize-y"
           />
 
           <div className="flex gap-1.5">
@@ -390,12 +390,12 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
               value={tagsInput}
               onChange={(e) => setTagsInput(e.target.value)}
               placeholder="Tags (comma separated)"
-              className="flex-1 bg-[#111316] text-[10px] text-slate-200 rounded px-2 py-1 border border-[#292C30]"
+              className="foundry-glass-input flex-1 text-[10px] px-2 py-1"
             />
             <button
               type="submit"
               disabled={isSaving}
-              className="px-2.5 py-1 rounded bg-[#BCE5F8] text-[#111316] text-[11px] font-semibold flex items-center gap-1 disabled:opacity-50"
+              className="su-btn su-btn-primary px-2.5 py-1 text-[11px] font-semibold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
             >
               <Plus size={11} />
               <span>{isSaving ? "Saving..." : "Save Note"}</span>
@@ -409,32 +409,32 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
             type="button"
             onClick={handleExtractChecklist}
             disabled={isExtractingTasks || notes.length === 0}
-            className="px-2 py-1 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[10px] text-slate-200 flex items-center justify-center gap-1 disabled:opacity-40"
+            className="su-btn px-2 py-1 text-[10px] flex items-center justify-center gap-1 disabled:opacity-40 cursor-pointer"
           >
-            <Sparkles size={10} className="text-[#BCE5F8]" />
+            <Sparkles size={10} className="text-[var(--su-accent)]" />
             <span>{isExtractingTasks ? "Extracting..." : "Notes → Tasks"}</span>
           </button>
           <button
             type="button"
             onClick={handleBackupToDrive}
             disabled={isBackingUp || notes.length === 0}
-            className="px-2 py-1 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[10px] text-slate-200 flex items-center justify-center gap-1 disabled:opacity-40"
+            className="su-btn px-2 py-1 text-[10px] flex items-center justify-center gap-1 disabled:opacity-40 cursor-pointer"
           >
-            <HardDriveUpload size={10} className="text-emerald-300" />
+            <HardDriveUpload size={10} className="text-[var(--su-success)]" />
             <span>{isBackingUp ? "Backing up..." : "Drive Backup"}</span>
           </button>
         </div>
       </div>
 
       {/* Saved Notes List */}
-      <div className="flex-1 overflow-y-auto p-2 space-y-2">
+      <div className="foundry-scroll-area flex-1 overflow-y-auto p-2 space-y-2">
         {loading && notes.length === 0 ? (
-          <div className="flex items-center justify-center py-8 text-xs text-slate-400 gap-1.5">
+          <div className="flex items-center justify-center py-8 text-xs text-[var(--su-text-muted)] gap-1.5">
             <RefreshCw size={12} className="animate-spin" />
             <span>Loading notes...</span>
           </div>
         ) : notes.length === 0 ? (
-          <div className="text-center py-8 px-3 text-xs text-slate-400">
+          <div className="text-center py-8 px-3 text-xs text-[var(--su-text-muted)]">
             No study notes saved yet. Capture a timestamped sticky note above to link concepts to exact video moments.
           </div>
         ) : (
@@ -446,18 +446,18 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
             return (
               <div
                 key={note.id}
-                className="rounded-lg border border-[#292C30] bg-[#17191C] overflow-hidden"
+                className="foundry-glass-raised rounded-lg border border-[var(--su-border)] overflow-hidden"
                 style={{ borderLeftWidth: "4px", borderLeftColor: color }}
               >
                 <div className="p-2 space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="text-[11px] font-semibold text-slate-100 leading-snug">
+                    <div className="text-[11px] font-semibold text-[var(--su-text-primary)] leading-snug">
                       {note.title}
                     </div>
                     <button
                       type="button"
                       onClick={() => void handleDeleteNote(note.id)}
-                      className="text-slate-500 hover:text-rose-300 shrink-0"
+                      className="text-[var(--su-text-muted)] hover:text-[var(--su-error)] shrink-0 cursor-pointer"
                       title="Delete note"
                       aria-label="Delete note"
                     >
@@ -472,7 +472,7 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
                       {displayTags.slice(0, 5).map((tag) => (
                         <span
                           key={tag}
-                          className="px-1.5 py-0.2 rounded bg-[#202327] text-[9px] text-slate-300"
+                          className="px-1.5 py-0.2 rounded bg-[var(--su-glass-bg-control)] text-[9px] text-[var(--su-text-secondary)]"
                         >
                           #{tag}
                         </span>
@@ -480,19 +480,19 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
                     </div>
                   )}
 
-                  <div className="pt-1.5 border-t border-[#292C30]/60 flex flex-wrap items-center justify-between gap-1">
+                  <div className="pt-1.5 border-t border-[var(--su-border)] flex flex-wrap items-center justify-between gap-1">
                     <button
                       type="button"
                       onClick={() => void handleConvertNoteToTask(note)}
-                      className="px-1.5 py-0.5 rounded bg-[#202327] hover:bg-[#292C30] text-[10px] text-slate-200 flex items-center gap-1"
+                      className="su-btn px-1.5 py-0.5 text-[10px] flex items-center gap-1 cursor-pointer"
                     >
-                      <CheckSquare size={10} className="text-[#BCE5F8]" />
+                      <CheckSquare size={10} className="text-[var(--su-accent)]" />
                       <span>Task</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleTearOut(note)}
-                      className="px-1.5 py-0.5 rounded bg-[#202327] hover:bg-[#292C30] text-[10px] text-amber-200 flex items-center gap-1"
+                      className="su-btn px-1.5 py-0.5 text-[10px] text-[var(--su-warning)] flex items-center gap-1 cursor-pointer"
                     >
                       <ExternalLink size={10} />
                       <span>Tear Out</span>
@@ -500,7 +500,7 @@ export const YouTubeNotesTab: React.FC<YouTubeNotesTabProps> = ({
                     <button
                       type="button"
                       onClick={() => handlePinToWhiteboard(note)}
-                      className="px-1.5 py-0.5 rounded bg-[#202327] hover:bg-[#292C30] text-[10px] text-violet-300 flex items-center gap-1"
+                      className="su-btn px-1.5 py-0.5 text-[10px] text-[var(--su-accent)] flex items-center gap-1 cursor-pointer"
                     >
                       <LayoutTemplate size={10} />
                       <span>Board</span>

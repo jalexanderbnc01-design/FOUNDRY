@@ -40,8 +40,8 @@ function timeAgo(ts: number, now: number): string {
 function Row({ label, value, valueClass }: { label: string; value: React.ReactNode; valueClass?: string }) {
   return (
     <div className="flex items-center justify-between py-0.5">
-      <span className="text-[#9A9D93]">{label}</span>
-      <span className={`font-mono font-semibold ${valueClass || "text-[#E7E2D8]"}`}>{value}</span>
+      <span className="text-[var(--su-text-secondary)]">{label}</span>
+      <span className={`font-mono tabular-nums font-semibold ${valueClass || "text-[var(--su-text-primary)]"}`}>{value}</span>
     </div>
   );
 }
@@ -52,12 +52,12 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
       onClick={() => onChange(!checked)}
       className="w-full flex items-center justify-between py-0.5 cursor-pointer text-left"
     >
-      <span className="text-[#9A9D93]">{label}</span>
+      <span className="text-[var(--su-text-secondary)]">{label}</span>
       <span
         className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border transition-colors ${
           checked
-            ? "bg-[#7E9B78]/20 text-[#A7C5C2] border-[#7E9B78]/40"
-            : "bg-[#192126] text-[#9A9D93] border-[#39433F]/40"
+            ? "bg-[var(--su-success-soft)] text-[var(--su-success)] border-[var(--su-border)]"
+            : "bg-[var(--su-glass-bg-control)] text-[var(--su-text-muted)] border-[var(--su-border)]"
         }`}
       >
         {checked ? "ON" : "OFF"}
@@ -80,7 +80,7 @@ export const DocumentSyncSection: React.FC<{
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
-    const unsubStates = documentSyncService.subscribeAll((s) => {
+    const unsubStates = documentSyncService.subscribeAll(() => {
       setStates(documentSyncService.getAllStates());
     });
     const unsubSettings = settingsManager.subscribe((all) => setSettings(all.documentSync));
@@ -159,24 +159,24 @@ export const DocumentSyncSection: React.FC<{
   const syncing = states.some((s) => s.status === "syncing");
 
   return (
-    <div className="rounded-xl border border-[#39433F]/60 bg-[#192126]/60 overflow-hidden">
-      <div className="px-3 py-2 border-b border-[#39433F]/50 flex items-center justify-between">
-        <span className="font-bold uppercase tracking-wider text-[10px] text-[#9A9D93] flex items-center gap-1.5">
-          {settings.autoRefresh ? <Wifi size={12} className="text-[#7E9B78]" /> : <WifiOff size={12} />}
+    <div className="rounded-xl border border-[var(--su-border)] bg-[var(--su-glass-bg-control)] overflow-hidden">
+      <div className="px-3 py-2 border-b border-[var(--su-border)] flex items-center justify-between">
+        <span className="font-semibold uppercase tracking-wider text-[10px] text-[var(--su-text-muted)] flex items-center gap-1.5">
+          {settings.autoRefresh ? <Wifi size={12} className="text-[var(--su-success)]" /> : <WifiOff size={12} />}
           Document Sync
         </span>
-        {syncing && <RefreshCw size={11} className="animate-spin text-[#7FB5FF]" />}
+        {syncing && <RefreshCw size={11} className="animate-spin text-[var(--su-text-link)]" />}
       </div>
 
       <div className="px-3 py-2 space-y-0.5 text-[11px]">
         <Row label="Documents on board" value={counts.total} />
-        <Row label="Synced" value={counts.synced} valueClass="text-[#A7C5C2]" />
-        <Row label="Updates available" value={counts.updates} valueClass={counts.updates > 0 ? "text-[#C4934B]" : undefined} />
-        <Row label="Unavailable" value={counts.unavailable} valueClass={counts.unavailable > 0 ? "text-[#A55445]" : undefined} />
+        <Row label="Synced" value={counts.synced} valueClass="text-[var(--su-success)]" />
+        <Row label="Updates available" value={counts.updates} valueClass={counts.updates > 0 ? "text-[var(--su-warning)]" : undefined} />
+        <Row label="Unavailable" value={counts.unavailable} valueClass={counts.unavailable > 0 ? "text-[var(--su-error)]" : undefined} />
         {counts.unchecked > 0 && <Row label="Not checked yet" value={counts.unchecked} />}
       </div>
 
-      <div className="px-3 py-2 border-t border-[#39433F]/50 space-y-0.5">
+      <div className="px-3 py-2 border-t border-[var(--su-border)] space-y-0.5">
         <Toggle
           label="Automatic refresh"
           checked={settings.autoRefresh}
@@ -187,16 +187,16 @@ export const DocumentSyncSection: React.FC<{
           checked={settings.refreshOnBoardOpen}
           onChange={(v) => settingsManager.updateCategory("documentSync", { refreshOnBoardOpen: v })}
         />
-        <div className="text-[10px] text-[#62685F] pt-0.5">
+        <div className="text-[10px] text-[var(--su-text-muted)] pt-0.5">
           Interval: every {settings.refreshIntervalMinutes} min (metadata only)
         </div>
       </div>
 
-      <div className="px-3 py-2 border-t border-[#39433F]/50 space-y-1.5">
+      <div className="px-3 py-2 border-t border-[var(--su-border)] space-y-1.5">
         <button
           onClick={refreshAll}
           disabled={refreshing}
-          className="w-full py-1.5 px-2 rounded-lg bg-[#557C7B]/25 hover:bg-[#557C7B]/40 border border-[#557C7B]/40 text-[#E7E2D8] font-semibold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+          className="su-btn w-full !min-h-7 !text-[11px]"
         >
           <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} />
           Refresh All Documents
@@ -205,7 +205,7 @@ export const DocumentSyncSection: React.FC<{
           <button
             onClick={refreshSelected}
             disabled={refreshing}
-            className="w-full py-1.5 px-2 rounded-lg bg-[#7E9B78]/20 hover:bg-[#7E9B78]/35 border border-[#7E9B78]/40 text-[#E7E2D8] font-semibold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="su-btn su-btn--primary w-full !min-h-7 !text-[11px]"
           >
             <RefreshCcw size={12} />
             Refresh Selected ({selectedDocCards.length})
@@ -214,7 +214,7 @@ export const DocumentSyncSection: React.FC<{
         {changedCards.length > 0 && (
           <button
             onClick={() => setShowChanged((v) => !v)}
-            className="w-full py-1.5 px-2 rounded-lg bg-[#C4934B]/15 hover:bg-[#C4934B]/25 border border-[#C4934B]/35 text-[#E7E2D8] font-semibold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+            className="su-btn w-full !min-h-7 !text-[11px]"
           >
             <Eye size={12} />
             View Changed Documents ({changedCards.length})
@@ -224,7 +224,7 @@ export const DocumentSyncSection: React.FC<{
       </div>
 
       {showChanged && changedCards.length > 0 && (
-        <div className="px-3 py-2 border-t border-[#39433F]/50 space-y-1 max-h-40 overflow-y-auto">
+        <div className="px-3 py-2 border-t border-[var(--su-border)] space-y-1 max-h-40 foundry-scroll-area overflow-y-auto">
           {changedCards.map((el) => {
             const key = el.slateDocument ? syncKeyOf(el.slateDocument) : "";
             const st = key ? stateByKey.get(key) : undefined;
@@ -232,12 +232,12 @@ export const DocumentSyncSection: React.FC<{
               <button
                 key={el.id}
                 onClick={() => onJumpToElement?.(el)}
-                className="w-full text-left p-1.5 rounded-lg hover:bg-[#39433F]/40 cursor-pointer"
+                className="w-full text-left p-1.5 rounded-lg hover:bg-[var(--su-glass-bg-control-hover)] cursor-pointer"
               >
-                <div className="text-[11px] text-[#E7E2D8] truncate">
+                <div className="text-[11px] text-[var(--su-text-primary)] truncate">
                   {slateProviderLabel(el.slateDocument?.provider)} · {el.title || el.slateDocument?.title || "Untitled"}
                 </div>
-                <div className="text-[10px] text-[#C4934B] truncate">
+                <div className="text-[10px] text-[var(--su-warning)] truncate">
                   {st?.changeSummary[0] || "Source updated"}
                   {st?.lastCheckedAt ? ` · checked ${timeAgo(st.lastCheckedAt, nowTick)}` : ""}
                 </div>

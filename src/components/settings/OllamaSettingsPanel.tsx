@@ -7,7 +7,6 @@ import {
   OllamaSettings,
   ProviderStatus,
 } from "../../services/ai/types";
-import { THEME } from "../../theme";
 import { renderBadge } from "./settingsUi";
 
 // Embedded "Ollama & AI Engine" panel — the same live panel that the system
@@ -89,22 +88,22 @@ export const OllamaSettingsPanel: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3" style={{ borderColor: THEME.borders }}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--su-border)] pb-3">
         <div>
-          <h3 className="text-sm font-semibold text-[#E8EAED]">
+          <h3 className="text-sm font-semibold text-[var(--su-text-primary)]">
             Ollama &amp; Local AI Engine (Stage 2)
           </h3>
-          <p className="text-xs text-[#9CA3AF] mt-0.5">
+          <p className="text-xs text-[var(--su-text-muted)] mt-0.5">
             Configure local Ollama connectivity, model discovery, and inference parameters. No silent cloud fallback.
           </p>
         </div>
         <div className="flex items-center gap-2">
           {actionFeedback && (
             <span
-              className={`text-[11px] px-2 py-0.5 rounded border ${
+              className={`text-[11px] px-2 py-0.5 rounded-md border ${
                 actionFeedback.isError
-                  ? "text-rose-300 bg-rose-500/10 border-rose-500/30"
-                  : "text-[#BCE5F8] bg-[#BCE5F8]/10 border-[#BCE5F8]/30"
+                  ? "text-[var(--su-error)] bg-[var(--su-error-soft)] border-[var(--su-error)]/30"
+                  : "text-[var(--su-accent)] bg-[var(--su-accent-soft)] border-[var(--su-accent)]/30"
               }`}
             >
               {actionFeedback.text}
@@ -113,7 +112,7 @@ export const OllamaSettingsPanel: React.FC = () => {
           <button
             onClick={handleTestOllamaConnection}
             disabled={isTestingOllama}
-            className="foundry-control flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#BCE5F8] text-[#0B0D0F] hover:opacity-90 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            className="su-btn su-btn--primary text-xs whitespace-nowrap"
           >
             <Zap size={12} />
             {isTestingOllama ? "Testing..." : "Test Connection"}
@@ -121,7 +120,7 @@ export const OllamaSettingsPanel: React.FC = () => {
           <button
             onClick={handleRefreshOllamaModels}
             disabled={isRefreshingModels}
-            className="foundry-control flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#292C30] hover:bg-[#35383C] text-[#E8EAED] border border-[#35383C] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            className="su-btn text-xs whitespace-nowrap"
           >
             <RefreshCw size={12} className={isRefreshingModels ? "animate-spin" : ""} />
             Refresh Models
@@ -131,10 +130,10 @@ export const OllamaSettingsPanel: React.FC = () => {
 
       {/* Live Connection Banner */}
       <div
-        className={`p-3.5 rounded-lg border text-xs space-y-1.5 ${
+        className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
           ollamaStatus.connected
-            ? "border-[#39E58C]/30 bg-[#39E58C]/8"
-            : "border-[#35383C] bg-[#17191C]"
+            ? "border-[var(--su-success)]/30 bg-[var(--su-success-soft)]"
+            : "foundry-glass-raised border-[var(--su-border)]"
         }`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -142,13 +141,13 @@ export const OllamaSettingsPanel: React.FC = () => {
             <span
               className={`w-2 h-2 rounded-full ${
                 ollamaStatus.connected
-                  ? "bg-[#39E58C]"
+                  ? "bg-[var(--su-success)]"
                   : ollamaStatus.lastCheckedAt
-                  ? "bg-rose-400"
-                  : "bg-[#9CA3AF]"
+                  ? "bg-[var(--su-error)]"
+                  : "bg-[var(--su-text-muted)]"
               }`}
             />
-            <span className="font-medium text-[#E8EAED]">
+            <span className="font-medium text-[var(--su-text-primary)]">
               {ollamaStatus.connected
                 ? `Connected to Ollama v${ollamaStatus.version || "unknown"}`
                 : ollamaStatus.lastCheckedAt
@@ -156,7 +155,7 @@ export const OllamaSettingsPanel: React.FC = () => {
                 : "Ollama Not Verified"}
             </span>
             {ollamaStatus.latencyMs !== null && ollamaStatus.connected && (
-              <span className="font-mono text-[11px] text-[#39E58C] tabular-nums">
+              <span className="font-mono text-[11px] text-[var(--su-success)] tabular-nums">
                 {ollamaStatus.latencyMs}ms
               </span>
             )}
@@ -167,19 +166,19 @@ export const OllamaSettingsPanel: React.FC = () => {
           )}
         </div>
         {ollamaStatus.error && (
-          <div className="text-[11px] text-rose-300">{ollamaStatus.error}</div>
+          <div className="text-[11px] text-[var(--su-error)]">{ollamaStatus.error}</div>
         )}
         {ollamaStatus.guidance && (
-          <div className="text-[11px] text-[#9CA3AF] leading-relaxed">
+          <div className="text-[11px] text-[var(--su-text-muted)] leading-relaxed">
             {ollamaStatus.guidance}
           </div>
         )}
         {ollamaStatus.isHostedOrigin && (
-          <div className="mt-1 p-2 rounded bg-[#222427] border border-[#35383C] text-[11px] text-[#BCE5F8] flex items-start gap-2">
+          <div className="mt-1 p-2 rounded-lg bg-[var(--su-glass-bg-control)] border border-[var(--su-border)] text-[11px] text-[var(--su-accent)] flex items-start gap-2">
             <AlertCircle size={14} className="shrink-0 mt-0.5" />
             <span>
               Running from a remote browser origin ({typeof window !== "undefined" ? window.location.origin : ""}). Use <b>Direct Browser / Local Bridge</b> mode with{" "}
-              <code className="px-1 py-0.5 rounded bg-[#0B0D0F]">OLLAMA_ORIGINS="{typeof window !== "undefined" ? window.location.origin : "*"}" ollama serve</code> or an HTTPS local tunnel.
+              <code className="px-1 py-0.5 rounded bg-[var(--su-bg-canvas)]">OLLAMA_ORIGINS="{typeof window !== "undefined" ? window.location.origin : "*"}" ollama serve</code> or an HTTPS local tunnel.
             </span>
           </div>
         )}
@@ -188,7 +187,7 @@ export const OllamaSettingsPanel: React.FC = () => {
       {/* Connection Config */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">
+          <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5">
             Connection Mode
           </label>
           <select
@@ -196,14 +195,14 @@ export const OllamaSettingsPanel: React.FC = () => {
             onChange={(e) =>
               handleOllamaUpdate({ connectionMode: e.target.value as "backend" | "direct" })
             }
-            className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-3 py-2 text-xs text-[#E8EAED] outline-none focus:border-[#BCE5F8]"
+            className="foundry-control foundry-glass-input w-full px-3 py-2 text-xs"
           >
             <option value="backend">Local Foundry Backend Proxy (/api/ai → Ollama)</option>
             <option value="direct">Direct Browser / Local AI Bridge (CORS)</option>
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">
+          <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5">
             Ollama Endpoint URL
           </label>
           <input
@@ -211,26 +210,26 @@ export const OllamaSettingsPanel: React.FC = () => {
             value={ollamaSettings.baseUrl}
             onChange={(e) => handleOllamaUpdate({ baseUrl: e.target.value })}
             placeholder="http://127.0.0.1:11434"
-            className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-3 py-2 text-xs font-mono text-[#E8EAED] outline-none focus:border-[#BCE5F8]"
+            className="foundry-control foundry-glass-input w-full px-3 py-2 text-xs font-mono"
           />
         </div>
       </div>
 
       {/* Model Selection & Capabilities */}
-      <div className="p-3.5 rounded-lg border border-[#35383C] bg-[#17191C] space-y-3">
+      <div className="foundry-glass-raised p-3.5 rounded-xl border border-[var(--su-border)] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="text-xs font-medium text-[#E8EAED]">
+            <div className="text-xs font-medium text-[var(--su-text-primary)]">
               Active Ollama Model ({ollamaModels.length} discovered)
             </div>
-            <div className="text-[11px] text-[#9CA3AF]">
+            <div className="text-[11px] text-[var(--su-text-muted)]">
               Discovered live via <code className="font-mono">/api/tags</code>. Never hardcoded.
             </div>
           </div>
           <select
             value={ollamaSettings.selectedModel || ""}
             onChange={(e) => aiProviderManager.selectModel(e.target.value || null)}
-            className="foundry-control min-w-56 bg-[#222427] border border-[#35383C] rounded-lg px-3 py-1.5 text-xs text-[#E8EAED] outline-none focus:border-[#BCE5F8]"
+            className="foundry-control foundry-glass-input min-w-56 px-3 py-1.5 text-xs"
           >
             {ollamaModels.length === 0 ? (
               <option value="">No installed models detected</option>
@@ -250,9 +249,9 @@ export const OllamaSettingsPanel: React.FC = () => {
           if (!activeInfo) return null;
           return (
             <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
-              <span className="px-2 py-0.5 rounded bg-[#222427] border border-[#35383C] text-[#9CA3AF]">
+              <span className="px-2 py-0.5 rounded-md bg-[var(--su-glass-bg-control)] border border-[var(--su-border)] text-[var(--su-text-muted)]">
                 Tools:{" "}
-                <b className={activeInfo.supportsTools ? "text-[#39E58C]" : "text-amber-300"}>
+                <b className={activeInfo.supportsTools ? "text-[var(--su-success)]" : "text-[var(--su-warning)]"}>
                   {activeInfo.supportsTools === undefined
                     ? "Inspecting..."
                     : activeInfo.supportsTools
@@ -261,13 +260,13 @@ export const OllamaSettingsPanel: React.FC = () => {
                 </b>
               </span>
               {activeInfo.contextLength && (
-                <span className="px-2 py-0.5 rounded bg-[#222427] border border-[#35383C] text-[#9CA3AF] tabular-nums">
-                  Model Max Ctx: <b className="text-[#E8EAED]">{activeInfo.contextLength}</b>
+                <span className="px-2 py-0.5 rounded-md bg-[var(--su-glass-bg-control)] border border-[var(--su-border)] text-[var(--su-text-muted)] tabular-nums">
+                  Model Max Ctx: <b className="text-[var(--su-text-primary)]">{activeInfo.contextLength}</b>
                 </span>
               )}
               {activeInfo.details?.quantization_level && (
-                <span className="px-2 py-0.5 rounded bg-[#222427] border border-[#35383C] text-[#9CA3AF]">
-                  Quant: <b className="text-[#E8EAED]">{activeInfo.details.quantization_level}</b>
+                <span className="px-2 py-0.5 rounded-md bg-[var(--su-glass-bg-control)] border border-[var(--su-border)] text-[var(--su-text-muted)]">
+                  Quant: <b className="text-[var(--su-text-primary)]">{activeInfo.details.quantization_level}</b>
                 </span>
               )}
             </div>
@@ -275,9 +274,9 @@ export const OllamaSettingsPanel: React.FC = () => {
         })()}
 
         {runningModels.length > 0 && (
-          <div className="pt-2 border-t border-[#35383C] text-[11px] text-[#9CA3AF]">
+          <div className="pt-2 border-t border-[var(--su-border)] text-[11px] text-[var(--su-text-muted)]">
             Loaded in memory (`/api/ps`):{" "}
-            <span className="font-mono text-[#39E58C]">
+            <span className="font-mono text-[var(--su-success)]">
               {runningModels.map((r) => r.name).join(", ")}
             </span>
           </div>
@@ -287,7 +286,7 @@ export const OllamaSettingsPanel: React.FC = () => {
       {/* Inference Parameters */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div>
-          <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1 tabular-nums">
+          <label className="block text-[11px] font-medium text-[var(--su-text-secondary)] mb-1 tabular-nums">
             Temperature ({ollamaSettings.temperature.toFixed(2)})
           </label>
           <input
@@ -299,11 +298,11 @@ export const OllamaSettingsPanel: React.FC = () => {
             onChange={(e) =>
               handleOllamaUpdate({ temperature: Math.max(0, Math.min(2, parseFloat(e.target.value) || 0)) })
             }
-            className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#E8EAED] tabular-nums"
+            className="foundry-control foundry-glass-input w-full px-2.5 py-1.5 text-xs font-mono tabular-nums"
           />
         </div>
         <div>
-          <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+          <label className="block text-[11px] font-medium text-[var(--su-text-secondary)] mb-1">
             Context Window (num_ctx)
           </label>
           <input
@@ -315,11 +314,11 @@ export const OllamaSettingsPanel: React.FC = () => {
             onChange={(e) =>
               handleOllamaUpdate({ numCtx: Math.max(512, parseInt(e.target.value || "4096", 10)) })
             }
-            className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#E8EAED] tabular-nums"
+            className="foundry-control foundry-glass-input w-full px-2.5 py-1.5 text-xs font-mono tabular-nums"
           />
         </div>
         <div>
-          <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+          <label className="block text-[11px] font-medium text-[var(--su-text-secondary)] mb-1">
             Max Output (num_predict)
           </label>
           <input
@@ -331,22 +330,22 @@ export const OllamaSettingsPanel: React.FC = () => {
             onChange={(e) =>
               handleOllamaUpdate({ numPredict: Math.max(64, parseInt(e.target.value || "1024", 10)) })
             }
-            className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#E8EAED] tabular-nums"
+            className="foundry-control foundry-glass-input w-full px-2.5 py-1.5 text-xs font-mono tabular-nums"
           />
         </div>
         <div>
-          <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+          <label className="block text-[11px] font-medium text-[var(--su-text-secondary)] mb-1">
             Keep Alive
           </label>
           <input
             type="text"
             value={ollamaSettings.keepAlive}
             onChange={(e) => handleOllamaUpdate({ keepAlive: e.target.value })}
-            className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#E8EAED]"
+            className="foundry-control foundry-glass-input w-full px-2.5 py-1.5 text-xs font-mono"
           />
         </div>
         <div>
-          <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+          <label className="block text-[11px] font-medium text-[var(--su-text-secondary)] mb-1">
             top_p
           </label>
           <input
@@ -358,11 +357,11 @@ export const OllamaSettingsPanel: React.FC = () => {
             onChange={(e) =>
               handleOllamaUpdate({ topP: Math.max(0, Math.min(1, parseFloat(e.target.value) || 0.9)) })
             }
-            className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#E8EAED] tabular-nums"
+            className="foundry-control foundry-glass-input w-full px-2.5 py-1.5 text-xs font-mono tabular-nums"
           />
         </div>
         <div>
-          <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+          <label className="block text-[11px] font-medium text-[var(--su-text-secondary)] mb-1">
             top_k
           </label>
           <input
@@ -373,11 +372,11 @@ export const OllamaSettingsPanel: React.FC = () => {
             onChange={(e) =>
               handleOllamaUpdate({ topK: Math.max(1, parseInt(e.target.value || "40", 10)) })
             }
-            className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#E8EAED] tabular-nums"
+            className="foundry-control foundry-glass-input w-full px-2.5 py-1.5 text-xs font-mono tabular-nums"
           />
         </div>
         <div>
-          <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+          <label className="block text-[11px] font-medium text-[var(--su-text-secondary)] mb-1">
             repeat_penalty
           </label>
           <input
@@ -391,11 +390,11 @@ export const OllamaSettingsPanel: React.FC = () => {
                 repeatPenalty: Math.max(0.5, Math.min(2, parseFloat(e.target.value) || 1.1)),
               })
             }
-            className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#E8EAED] tabular-nums"
+            className="foundry-control foundry-glass-input w-full px-2.5 py-1.5 text-xs font-mono tabular-nums"
           />
         </div>
         <div>
-          <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+          <label className="block text-[11px] font-medium text-[var(--su-text-secondary)] mb-1">
             Timeout (ms)
           </label>
           <input
@@ -407,75 +406,75 @@ export const OllamaSettingsPanel: React.FC = () => {
             onChange={(e) =>
               handleOllamaUpdate({ timeoutMs: Math.max(3000, parseInt(e.target.value || "60000", 10)) })
             }
-            className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#E8EAED] tabular-nums"
+            className="foundry-control foundry-glass-input w-full px-2.5 py-1.5 text-xs font-mono tabular-nums"
           />
         </div>
       </div>
 
       {/* Toggles */}
-      <div className="divide-y divide-[#35383C] border-t border-b border-[#35383C]">
+      <div className="divide-y divide-[var(--su-border)] border-t border-b border-[var(--su-border)]">
         <label className="flex items-center justify-between py-2.5 cursor-pointer">
           <div>
-            <div className="text-xs font-medium text-[#E8EAED]">Enable Ollama AI Engine</div>
-            <div className="text-[11px] text-[#9CA3AF]">Allow Foundry AI Chat to send prompts to Ollama</div>
+            <div className="text-xs font-medium text-[var(--su-text-primary)]">Enable Ollama AI Engine</div>
+            <div className="text-[11px] text-[var(--su-text-muted)]">Allow Foundry AI Chat to send prompts to Ollama</div>
           </div>
           <input
             type="checkbox"
             checked={ollamaSettings.enabled}
             onChange={(e) => handleOllamaUpdate({ enabled: e.target.checked })}
-            className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+            className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
           />
         </label>
         <label className="flex items-center justify-between py-2.5 cursor-pointer">
           <div>
-            <div className="text-xs font-medium text-[#E8EAED]">Stream Responses</div>
-            <div className="text-[11px] text-[#9CA3AF]">Stream tokens incrementally over NDJSON</div>
+            <div className="text-xs font-medium text-[var(--su-text-primary)]">Stream Responses</div>
+            <div className="text-[11px] text-[var(--su-text-muted)]">Stream tokens incrementally over NDJSON</div>
           </div>
           <input
             type="checkbox"
             checked={ollamaSettings.streaming}
             onChange={(e) => handleOllamaUpdate({ streaming: e.target.checked })}
-            className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+            className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
           />
         </label>
         <label className="flex items-center justify-between py-2.5 cursor-pointer">
           <div>
-            <div className="text-xs font-medium text-[#E8EAED]">Auto-Discover Models on Startup</div>
-            <div className="text-[11px] text-[#9CA3AF]">Probe Ollama and refresh installed model list when Foundry loads</div>
+            <div className="text-xs font-medium text-[var(--su-text-primary)]">Auto-Discover Models on Startup</div>
+            <div className="text-[11px] text-[var(--su-text-muted)]">Probe Ollama and refresh installed model list when Foundry loads</div>
           </div>
           <input
             type="checkbox"
             checked={ollamaSettings.autoDiscoverOnStartup}
             onChange={(e) => handleOllamaUpdate({ autoDiscoverOnStartup: e.target.checked })}
-            className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+            className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
           />
         </label>
       </div>
 
       {/* Test Generation */}
-      <div className="p-3.5 rounded-lg border border-[#35383C] bg-[#17191C] space-y-2.5">
-        <div className="text-xs font-medium text-[#E8EAED]">Test Live Generation</div>
+      <div className="foundry-glass-raised p-3.5 rounded-xl border border-[var(--su-border)] space-y-2.5">
+        <div className="text-xs font-medium text-[var(--su-text-primary)]">Test Live Generation</div>
         <div className="flex gap-2">
           <input
             type="text"
             value={testGenPrompt}
             onChange={(e) => setTestGenPrompt(e.target.value)}
-            className="foundry-control flex-1 bg-[#222427] border border-[#35383C] rounded-lg px-3 py-1.5 text-xs text-[#E8EAED] outline-none focus:border-[#BCE5F8]"
+            className="foundry-control foundry-glass-input flex-1 px-3 py-1.5 text-xs"
           />
           <button
             onClick={handleTestGenerate}
             disabled={isTestingGen}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#292C30] hover:bg-[#35383C] text-[#BCE5F8] border border-[#35383C] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            className="su-btn text-xs whitespace-nowrap"
           >
             {isTestingGen ? "Running..." : "Test Generation"}
           </button>
         </div>
         {testGenResult && (
           <div
-            className={`p-2.5 rounded border text-xs font-mono whitespace-pre-wrap ${
+            className={`p-2.5 rounded-lg border text-xs font-mono whitespace-pre-wrap ${
               testGenResult.ok
-                ? "border-[#39E58C]/30 bg-[#39E58C]/10 text-[#39E58C]"
-                : "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                ? "border-[var(--su-success)]/30 bg-[var(--su-success-soft)] text-[var(--su-success)]"
+                : "border-[var(--su-error)]/30 bg-[var(--su-error-soft)] text-[var(--su-error)]"
             }`}
           >
             {testGenResult.ok && testGenResult.latencyMs !== undefined

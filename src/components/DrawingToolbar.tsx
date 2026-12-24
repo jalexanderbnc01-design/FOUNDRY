@@ -62,14 +62,10 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
   return (
     <div
       id="drawing-mode-toolbar"
-      className={`foundry-panel fixed left-20 top-1/2 -translate-y-1/2 z-40 w-64 p-3 backdrop-blur-xl rounded-lg border shadow-2xl transition-colors duration-150 animate-in fade-in slide-in-from-left-4 ${
-        isDarkMode
-          ? "bg-[#17191C]/95 border-[#35383C] text-[#E8EAED] shadow-[0_16px_40px_rgba(0,0,0,0.6)]"
-          : "bg-white/95 border-slate-200 text-slate-800 shadow-[0_16px_36px_rgba(0,0,0,0.12)]"
-      }`}
+      className="foundry-panel sg-surface sg-layer-floating fixed left-20 top-1/2 -translate-y-1/2 z-40 w-64 p-3 rounded-[14px] border text-[var(--su-text-primary)] transition-colors duration-150 animate-in fade-in slide-in-from-left-4"
     >
       {/* Header */}
-      <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200/60 dark:border-[#35383C]">
+      <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--su-border)]">
         <div className="flex items-center gap-2">
           <Paintbrush size={15} className="text-blue-500" />
           <span className="text-xs font-bold uppercase tracking-wider">Drawing Mode</span>
@@ -77,7 +73,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
         {onClose && (
           <button
             onClick={onClose}
-            className="foundry-icon-button rounded-md hover:bg-slate-100 dark:hover:bg-[#292C30] text-slate-400 hover:text-slate-600 transition-colors"
+            className="foundry-icon-button rounded-[8px] hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] transition-colors"
           >
             <X size={14} />
           </button>

@@ -37,6 +37,9 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
   // Presentation only: how the status line is styled. Auth outcomes are decided by googleOAuthManager.
   const [statusTone, setStatusTone] = useState<"loading" | "success" | "error">("loading");
   const [imgError, setImgError] = useState(false);
+  // Local student sign-in (student ID + password, /sign-in backend). Shown only when the user switches to it.
+  const [localMode, setLocalMode] = useState(false);
+  const [studentId, setStudentId] = useState("");
 
   const panelRef = useRef<HTMLElement>(null);
   const googleBtnRef = useRef<HTMLButtonElement>(null);
@@ -162,6 +165,55 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
       setStatusTone("error");
       setStatusMessage("Unable to complete the request. Check your connection or account and try again.");
       setPassword("");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const switchToLocal = () => {
+    setLocalMode(true);
+    setPassword("");
+    setShowPassword(false);
+    setStatusMessage("");
+  };
+
+  const switchToFirebase = () => {
+    setLocalMode(false);
+    setPassword("");
+    setShowPassword(false);
+    setStatusMessage("");
+  };
+
+  const handleLocalSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setStatusTone("loading");
+    setStatusMessage("Connecting...");
+    try {
+      const response = await fetch("/api/auth/student/login", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId, password }),
+      });
+      setPassword("");
+      if (response.ok) {
+        // The session cookie is set; reload so the workspace loads with it.
+        window.location.reload();
+        return;
+      }
+      const body = (await response.json().catch(() => ({}))) as { code?: string };
+      setStatusTone("error");
+      setStatusMessage(
+        body.code === "LOCKED_OUT"
+          ? "Too many attempts. Try again later."
+          : "Sign-in failed. Check your student ID and password."
+      );
+    } catch {
+      setPassword("");
+      setStatusTone("error");
+      setStatusMessage("Unable to reach the sign-in service. Try again.");
     } finally {
       setBusy(false);
     }
@@ -347,6 +399,78 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
 
               {statusBlock}
             </div>
+          ) : localMode ? (
+            <>
+              <form onSubmit={handleLocalSubmit}>
+                <div className="grid gap-3">
+                  <div>
+                    <label htmlFor="foundry-local-student" className="su-label">Student ID</label>
+                    <input
+                      id="foundry-local-student"
+                      type="text"
+                      autoComplete="username"
+                      required
+                      maxLength={64}
+                      value={studentId}
+                      onChange={(e) => setStudentId(e.target.value)}
+                      className="su-field min-w-0"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="foundry-local-password" className="su-label">Password</label>
+                    <div className="relative">
+                      <input
+                        id="foundry-local-password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete="current-password"
+                        required
+                        maxLength={256}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="su-field min-w-0 !pr-12"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        aria-pressed={showPassword}
+                        className="su-icon-btn absolute right-1 top-1/2 -translate-y-1/2 !w-10 !h-10"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          className="w-[18px] h-[18px]"
+                          aria-hidden="true"
+                        >
+                          <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+                          <circle cx="12" cy="12" r="3" />
+                          {showPassword && <path d="M3 3l18 18" />}
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div className="h-4" />
+                <button
+                  type="submit"
+                  disabled={busy}
+                  aria-busy={busy || undefined}
+                  className="su-btn su-btn--primary su-btn--block su-btn--touch"
+                >
+                  {busy ? "Working..." : "Sign in"}
+                </button>
+              </form>
+
+              {statusBlock}
+
+              <div className="mt-5">
+                <button type="button" onClick={switchToFirebase} className="su-btn su-btn--block su-btn--touch">
+                  Back to Google or email sign-in
+                </button>
+              </div>
+            </>
           ) : (
             <>
               {!isReset && (
@@ -498,18 +622,20 @@ export const AccountLoginPanel: React.FC<AccountLoginPanelProps> = ({
 
               {statusBlock}
 
-              <p className="text-center text-[13px] text-[var(--su-text-secondary)] mt-5 mb-0">
-                <span>
-                  {isReset ? "Remembered it?" : mode === "login" ? "New to Foundry?" : "Already have an account?"}
-                </span>{" "}
-                <button
-                  type="button"
-                  onClick={() => switchMode(mode === "login" ? "signup" : "login")}
-                  className={linkClass}
-                >
-                  {mode === "login" ? "Create an account" : "Sign in"}
-                </button>
-              </p>
+              {mode === "login" ? (
+                <div className="mt-5">
+                  <button type="button" onClick={switchToLocal} className="su-btn su-btn--block su-btn--touch">
+                    Switch to local login
+                  </button>
+                </div>
+              ) : (
+                <p className="text-center text-[13px] text-[var(--su-text-secondary)] mt-5 mb-0">
+                  <span>{isReset ? "Remembered it?" : "Already have an account?"}</span>{" "}
+                  <button type="button" onClick={() => switchMode("login")} className={linkClass}>
+                    Sign in
+                  </button>
+                </p>
+              )}
 
               {onContinueAsGuest && !isReset && (
                 <div className="mt-5 pt-4 border-t border-[var(--su-border)]">

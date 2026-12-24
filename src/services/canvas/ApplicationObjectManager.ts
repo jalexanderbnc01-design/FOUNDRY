@@ -94,6 +94,15 @@ export const CANVAS_SUPPORTED_APPS: CanvasAppDescriptor[] = [
     summary: "Embedded FOUNDRY Class classroom (Biology 101)",
   },
   {
+    appId: "foundry-notebook",
+    name: "FOUNDRY Notebook",
+    category: "knowledge",
+    defaultWidth: 920,
+    defaultHeight: 620,
+    accentColor: "#4f46e5",
+    summary: "Embedded FOUNDRY Notebook workspace",
+  },
+  {
     appId: "survey-engine",
     name: "Survey Engine Panel",
     category: "planning",

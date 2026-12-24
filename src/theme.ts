@@ -72,27 +72,27 @@ export const FOUNDRY_SPACE = {
 
 // EDU-10C: Shared border radius scale
 export const FOUNDRY_RADIUS = {
-  sm: "4px",
-  md: "6px",
-  lg: "8px",
-  xl: "12px",
+  sm: "8px",
+  md: "10px",
+  lg: "14px",
+  xl: "18px",
 } as const;
 
 // UI-STD-001 Phase 9: shared visual tokens for controls and floating surfaces.
 // Canvas paper keeps its existing darker value; these tokens standardize the
 // interface chrome without changing board geometry or interaction behavior.
 export const FOUNDRY_UI = {
-  background: "#17191C",
-  panel: "#222427",
-  elevated: "#292C30",
-  border: "#35383C",
-  primaryText: "#E8EAED",
-  secondaryText: "#9CA3AF",
-  accent: THEME.selected,
+  background: "var(--su-bg-nav, #16181D)",
+  panel: "var(--su-bg-panel, #1C1F24)",
+  elevated: "var(--su-bg-surface, #24272D)",
+  border: "var(--su-border, rgba(255,255,255,0.10))",
+  primaryText: "var(--su-text-primary, #F1F3F6)",
+  secondaryText: "var(--su-text-secondary, #B0B7C2)",
+  accent: "var(--su-accent, #BCE5F8)",
   iconSize: 16,
   controlHeight: "32px",
-  panelRadius: "8px",
-  controlRadius: "6px",
+  panelRadius: "14px",
+  controlRadius: "8px",
   spacing: {
     xs: "4px",
     sm: "8px",

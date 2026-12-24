@@ -12,7 +12,6 @@ import {
   InstitutionConfig,
   InstitutionConnectionStatus,
 } from "../../services/institution/InstitutionConnectionManager";
-import { THEME } from "../../theme";
 import { renderBadge } from "./settingsUi";
 
 // Embedded "APIs & Integrations" panel — same content as the system Settings
@@ -48,12 +47,12 @@ export const GoogleSettingsPanel: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3" style={{ borderColor: THEME.borders }}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--su-border)] pb-3">
         <div>
-          <h3 className="text-sm font-semibold text-[#E8EAED]">
+          <h3 className="text-sm font-semibold text-[var(--su-text-primary)]">
             APIs & Integrations & Institution Connection Manager
           </h3>
-          <p className="text-xs text-[#9CA3AF] mt-0.5">
+          <p className="text-xs text-[var(--su-text-muted)] mt-0.5">
             Configure Education Server URL, institution sync, grade synchronization, and authorized API endpoints.
           </p>
         </div>
@@ -71,7 +70,7 @@ export const GoogleSettingsPanel: React.FC = () => {
               }
             }}
             disabled={isTestingInst}
-            className="foundry-control flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#BCE5F8] text-[#0B0D0F] hover:opacity-90 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            className="su-btn su-btn--primary text-xs whitespace-nowrap"
           >
             <Zap size={12} />
             {isTestingInst ? "Testing..." : "Test Connection"}
@@ -82,7 +81,7 @@ export const GoogleSettingsPanel: React.FC = () => {
               const syncRes = await institutionConnectionManager.synchronize();
               setInstFeedback(syncRes.message);
             }}
-            className="foundry-control flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#292C30] hover:bg-[#35383C] text-[#E8EAED] border border-[#35383C] cursor-pointer whitespace-nowrap"
+            className="su-btn text-xs whitespace-nowrap"
           >
             <RefreshCw size={12} />
             Synchronize
@@ -92,10 +91,10 @@ export const GoogleSettingsPanel: React.FC = () => {
 
       {/* Connection Status Banner */}
       <div
-        className={`p-3.5 rounded-lg border text-xs space-y-1.5 ${
+        className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
           instStatus.connectionState === "connected"
-            ? "border-[#39E58C]/30 bg-[#39E58C]/8"
-            : "border-[#35383C] bg-[#17191C]"
+            ? "border-[var(--su-success)]/30 bg-[var(--su-success-soft)]"
+            : "foundry-glass-raised border-[var(--su-border)]"
         }`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -103,13 +102,13 @@ export const GoogleSettingsPanel: React.FC = () => {
             <span
               className={`w-2 h-2 rounded-full ${
                 instStatus.connectionState === "connected"
-                  ? "bg-[#39E58C]"
+                  ? "bg-[var(--su-success)]"
                   : instStatus.lastTestedAt
-                  ? "bg-amber-400"
-                  : "bg-[#9CA3AF]"
+                  ? "bg-[var(--su-warning)]"
+                  : "bg-[var(--su-text-muted)]"
               }`}
             />
-            <span className="font-medium text-[#E8EAED]">
+            <span className="font-medium text-[var(--su-text-primary)]">
               {instStatus.connectionState === "connected"
                 ? `Connected to ${instStatus.institutionName}`
                 : instStatus.lastTestedAt
@@ -117,7 +116,7 @@ export const GoogleSettingsPanel: React.FC = () => {
                 : "Education Server Connection Not Tested"}
             </span>
             {instStatus.latencyMs !== null && instStatus.connectionState === "connected" && (
-              <span className="font-mono text-[11px] text-[#39E58C] tabular-nums">
+              <span className="font-mono text-[11px] text-[var(--su-success)] tabular-nums">
                 {instStatus.latencyMs}ms
               </span>
             )}
@@ -134,62 +133,62 @@ export const GoogleSettingsPanel: React.FC = () => {
           )}
         </div>
         {instStatus.errorMessage && (
-          <div className="text-[11px] text-amber-300 font-mono">{instStatus.errorMessage}</div>
+          <div className="text-[11px] text-[var(--su-warning)] font-mono">{instStatus.errorMessage}</div>
         )}
         {instFeedback && (
-          <div className="text-[11px] text-[#BCE5F8] font-mono">{instFeedback}</div>
+          <div className="text-[11px] text-[var(--su-accent)] font-mono">{instFeedback}</div>
         )}
       </div>
 
       {/* Configuration Fields */}
-      <div className="p-4 rounded-lg border border-[#35383C] bg-[#17191C] space-y-4">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-[#BCE5F8]">Institution Server Configuration</h4>
+      <div className="foundry-glass-raised p-4 rounded-xl border border-[var(--su-border)] space-y-4">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--su-accent)]">Institution Server Configuration</h4>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-medium text-[#9CA3AF] mb-1">Institution Name</label>
+            <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1">Institution Name</label>
             <input
               type="text"
               value={instConfig.institutionName}
               onChange={(e) => {
                 institutionConnectionManager.updateConfig({ institutionName: e.target.value });
               }}
-              className="foundry-control w-full bg-[#222427] border border-[#35383C] rounded-lg px-3 py-2 text-xs text-[#E8EAED] outline-none focus:border-[#BCE5F8]"
+              className="foundry-control foundry-glass-input w-full px-3 py-2 text-xs"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#9CA3AF] mb-1">Education Server Endpoint URL</label>
+            <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1">Education Server Endpoint URL</label>
             <input
               type="text"
               value={instConfig.serverUrl}
               onChange={(e) => {
                 institutionConnectionManager.updateConfig({ serverUrl: e.target.value });
               }}
-              className="foundry-control w-full bg-[#222427] border border-[#35383C] rounded-lg px-3 py-2 text-xs text-[#E8EAED] outline-none focus:border-[#BCE5F8]"
+              className="foundry-control foundry-glass-input w-full px-3 py-2 text-xs"
             />
           </div>
         </div>
-        <div className="flex items-center justify-between text-[11px] text-[#9CA3AF] pt-1">
+        <div className="flex items-center justify-between text-[11px] text-[var(--su-text-muted)] pt-1">
           <span>Protocol: HTTPS / REST API (v1)</span>
           <span>Session: Bearer Token Authentication</span>
         </div>
       </div>
 
       {/* Academic Data Ownership & Boundary */}
-      <div className="p-4 rounded-lg border border-[#35383C] bg-[#222427] space-y-3">
+      <div className="foundry-glass-raised p-4 rounded-xl border border-[var(--su-border)] space-y-3">
         <div className="flex items-center gap-2">
-          <Shield size={14} className="text-[#39E58C]" />
-          <h4 className="text-xs font-semibold text-[#E8EAED]">Academic Data Ownership & Boundary</h4>
+          <Shield size={14} className="text-[var(--su-success)]" />
+          <h4 className="text-xs font-semibold text-[var(--su-text-primary)]">Academic Data Ownership & Boundary</h4>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          <div className="p-3 rounded-lg bg-[#17191C] border border-[#35383C] space-y-1.5">
-            <div className="font-medium text-[#BCE5F8]">Official School Records</div>
-            <p className="text-[11px] text-[#9CA3AF] leading-relaxed">
+          <div className="p-3 rounded-lg bg-[var(--su-glass-bg-control)] border border-[var(--su-border)] space-y-1.5">
+            <div className="font-medium text-[var(--su-accent)]">Official School Records</div>
+            <p className="text-[11px] text-[var(--su-text-muted)] leading-relaxed">
               Authoritative source is the external Education Server. Synced data is read-only, certified by educator digital signatures, and retained under institutional academic policies.
             </p>
           </div>
-          <div className="p-3 rounded-lg bg-[#17191C] border border-[#35383C] space-y-1.5">
-            <div className="font-medium text-[#39E58C]">Personal Workspace Data</div>
-            <p className="text-[11px] text-[#9CA3AF] leading-relaxed">
+          <div className="p-3 rounded-lg bg-[var(--su-glass-bg-control)] border border-[var(--su-border)] space-y-1.5">
+            <div className="font-medium text-[var(--su-success)]">Personal Workspace Data</div>
+            <p className="text-[11px] text-[var(--su-text-muted)] leading-relaxed">
               Stored locally in SQLite. Your private notes, flashcards, study guides, canvas drawings, and AI chat memories remain 100% on this device and are never automatically published.
             </p>
           </div>
@@ -197,8 +196,8 @@ export const GoogleSettingsPanel: React.FC = () => {
       </div>
 
       {/* Authorized Student Data Scopes */}
-      <div className="p-4 rounded-lg border border-[#35383C] bg-[#17191C] space-y-3">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-[#BCE5F8]">Authorized Student Data Scopes</h4>
+      <div className="foundry-glass-raised p-4 rounded-xl border border-[var(--su-border)] space-y-3">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--su-accent)]">Authorized Student Data Scopes</h4>
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 text-xs">
           {[
             { name: "Student Profile", desc: "Enrollment & Program" },
@@ -214,25 +213,25 @@ export const GoogleSettingsPanel: React.FC = () => {
             { name: "Calendar Events", desc: "Exams & Deadlines" },
             { name: "Announcements", desc: "Institution Notices" },
           ].map((item) => (
-            <div key={item.name} className="p-2 rounded bg-[#222427] border border-[#35383C]">
-              <div className="font-medium text-[#E8EAED] text-[11px] flex items-center gap-1.5">
-                <CheckCircle2 size={11} className="text-[#39E58C]" />
+            <div key={item.name} className="p-2 rounded-lg bg-[var(--su-glass-bg-control)] border border-[var(--su-border)]">
+              <div className="font-medium text-[var(--su-text-primary)] text-[11px] flex items-center gap-1.5">
+                <CheckCircle2 size={11} className="text-[var(--su-success)]" />
                 {item.name}
               </div>
-              <div className="text-[10px] text-[#9CA3AF] mt-0.5">{item.desc}</div>
+              <div className="text-[10px] text-[var(--su-text-muted)] mt-0.5">{item.desc}</div>
             </div>
           ))}
         </div>
       </div>
 
       {/* Google Workspace & OAuth Integration */}
-      <div className="p-4 rounded-lg border border-[#35383C] bg-[#17191C] space-y-4">
+      <div className="foundry-glass-raised p-4 rounded-xl border border-[var(--su-border)] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-[#BCE5F8]">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--su-accent)]">
               Google Workspace & Study Tools Integration
             </h4>
-            <p className="text-[11px] text-[#9CA3AF] mt-0.5">
+            <p className="text-[11px] text-[var(--su-text-muted)] mt-0.5">
               One shared client-side Google connection for Drive, Picker, Docs, Slides, Sheets, Calendar, Tasks, Forms, Classroom (read-only), and Gmail (read-only).
             </p>
           </div>
@@ -256,7 +255,7 @@ export const GoogleSettingsPanel: React.FC = () => {
                         : v.error || "Verification failed."
                     );
                   }}
-                  className="foundry-control flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#292C30] hover:bg-[#35383C] text-[#E8EAED] border border-[#35383C] disabled:opacity-50 cursor-pointer"
+                  className="su-btn text-xs"
                 >
                   <RefreshCw size={12} className={isTestingGoogle ? "animate-spin" : ""} />
                   {isTestingGoogle ? "Probing..." : "Verify APIs"}
@@ -268,7 +267,7 @@ export const GoogleSettingsPanel: React.FC = () => {
                     setGoogleProbes([]);
                     setGoogleFeedback("Signed out. In-memory OAuth credentials cleared.");
                   }}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#292023] hover:bg-[#3a262b] text-[#FCA5A5] border border-[#5B2D36] cursor-pointer"
+                  className="su-btn su-btn--danger text-xs"
                 >
                   Sign Out
                 </button>
@@ -316,7 +315,7 @@ export const GoogleSettingsPanel: React.FC = () => {
                       setGoogleProbes([]);
                       setGoogleFeedback("Signed out.");
                     }}
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#292023] hover:bg-[#3a262b] text-[#FCA5A5] border border-[#5B2D36] cursor-pointer"
+                    className="su-btn su-btn--danger text-xs"
                   >
                     Sign Out
                   </button>
@@ -327,9 +326,9 @@ export const GoogleSettingsPanel: React.FC = () => {
         </div>
 
         {/* Verified Connection Status Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[#222427] border border-[#35383C]">
+        <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[var(--su-glass-bg-control)] border border-[var(--su-border)]">
           <div className="space-y-0.5">
-            <div className="text-xs font-medium text-[#E8EAED]">
+            <div className="text-xs font-medium text-[var(--su-text-primary)]">
               {googleState.connected && googleState.verified
                 ? `Verified Workspace Account: ${googleState.email}`
                 : googleState.accountAuthenticated
@@ -338,7 +337,7 @@ export const GoogleSettingsPanel: React.FC = () => {
                 ? "Google Session Expired"
                 : "Google Account Not Connected"}
             </div>
-            <div className="text-[11px] text-[#9CA3AF]">
+            <div className="text-[11px] text-[var(--su-text-muted)]">
               {googleState.connected && googleState.verified
                 ? `${googleState.scopes.length} OAuth scope(s) granted · In-memory session only · Project ${googleState.projectId}`
                 : googleState.accountAuthenticated
@@ -347,22 +346,22 @@ export const GoogleSettingsPanel: React.FC = () => {
             </div>
           </div>
           {googleState.connected && googleState.verified ? (
-            <span className="text-[11px] font-mono text-[#39E58C] bg-[#39E58C]/10 border border-[#39E58C]/30 px-2 py-1 rounded">
+            <span className="text-[11px] font-mono text-[var(--su-success)] bg-[var(--su-success-soft)] border border-[var(--su-success)]/30 px-2 py-1 rounded-md">
               Verified Connected
             </span>
           ) : googleState.accountAuthenticated ? (
-            <span className="text-[11px] font-mono text-[#BCE5F8] bg-[#BCE5F8]/10 border border-[#BCE5F8]/30 px-2 py-1 rounded">
+            <span className="text-[11px] font-mono text-[var(--su-accent)] bg-[var(--su-accent-soft)] border border-[var(--su-accent)]/30 px-2 py-1 rounded-md">
               Basic Auth Only
             </span>
           ) : (
-            <span className="text-[11px] font-mono text-amber-300 bg-amber-400/10 border border-amber-400/30 px-2 py-1 rounded">
+            <span className="text-[11px] font-mono text-[var(--su-warning)] bg-[var(--su-warning-soft)] border border-[var(--su-warning)]/30 px-2 py-1 rounded-md">
               {googleState.tokenExpired ? "Expired" : "Disconnected"}
             </span>
           )}
         </div>
 
         {googleFeedback && (
-          <div className="text-[11px] text-[#BCE5F8] font-mono px-1">{googleFeedback}</div>
+          <div className="text-[11px] text-[var(--su-accent)] font-mono px-1">{googleFeedback}</div>
         )}
 
         {/* Per-Service Live Authorization & Connectivity Grid */}
@@ -379,19 +378,19 @@ export const GoogleSettingsPanel: React.FC = () => {
               : "disconnected";
             const badgeCls =
               statusLabel === "working" || statusLabel === "authorized"
-                ? "text-[#39E58C] bg-[#39E58C]/10 border-[#39E58C]/30"
+                ? "text-[var(--su-success)] bg-[var(--su-success-soft)] border-[var(--su-success)]/30"
                 : statusLabel === "blocked" || statusLabel === "failed"
-                ? "text-[#FCA5A5] bg-red-500/10 border-red-500/30"
-                : "text-[#9CA3AF] bg-[#1C2026] border-[#35383C]";
+                ? "text-[var(--su-error)] bg-[var(--su-error-soft)] border-[var(--su-error)]/30"
+                : "text-[var(--su-text-muted)] bg-[var(--su-glass-bg-control)] border-[var(--su-border)]";
             return (
-              <div key={id} className="p-2.5 rounded-lg bg-[#222427] border border-[#35383C] flex items-start justify-between gap-2">
+              <div key={id} className="p-2.5 rounded-lg bg-[var(--su-glass-bg-control)] border border-[var(--su-border)] flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="font-medium text-[#E8EAED] text-[11px]">{meta.name}</div>
-                  <div className="text-[10px] text-[#9CA3AF] mt-0.5 line-clamp-2">
+                  <div className="font-medium text-[var(--su-text-primary)] text-[11px]">{meta.name}</div>
+                  <div className="text-[10px] text-[var(--su-text-muted)] mt-0.5 line-clamp-2">
                     {probe ? probe.message : meta.description}
                   </div>
                 </div>
-                <span className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded border shrink-0 ${badgeCls}`}>
+                <span className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded-md border shrink-0 ${badgeCls}`}>
                   {statusLabel}
                 </span>
               </div>

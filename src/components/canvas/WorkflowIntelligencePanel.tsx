@@ -266,25 +266,25 @@ export const WorkflowIntelligencePanel: React.FC<{
     .filter(({ key }) => !rejectedSuggestions.has(key)) || [];
 
   return (
-    <div id="workflow-intelligence-panel" className="foundry-panel p-3 rounded-lg bg-[#17191C]/90 border border-[#35383C] space-y-2">
+    <div id="workflow-intelligence-panel" className="foundry-glass-raised p-3 rounded-lg border border-[var(--su-border)] space-y-2">
       <div className="flex items-center justify-between">
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-          <Sparkles size={11} className="text-amber-300" /> Workflow Intelligence
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-text-muted)] flex items-center gap-1.5">
+          <Sparkles size={11} className="text-[var(--su-warning)]" /> Workflow Intelligence
         </div>
-        {loading && <RefreshCw size={11} className="animate-spin text-sky-300" />}
+        {loading && <RefreshCw size={11} className="animate-spin text-[var(--su-accent)]" />}
       </div>
 
       {/* Scope selector */}
       <select
         value={scope}
         onChange={(e) => setScope(e.target.value as ScopeMode)}
-        className="w-full bg-[#0B0D0F] border border-[#35383C] rounded px-2 py-1 text-[11px] text-[#E8EAED]"
+        className="foundry-glass-input w-full px-2 py-1 text-[11px]"
       >
         {(Object.keys(SCOPE_LABELS) as ScopeMode[]).map((s) => (
           <option key={s} value={s}>{SCOPE_LABELS[s]}</option>
         ))}
       </select>
-      <div className="text-[10px] text-slate-500">
+      <div className="text-[10px] text-[var(--su-text-muted)] tabular-nums">
         Documents: {scopeRefs.length} · Relationships: {relationshipPayload.length}
       </div>
 
@@ -292,7 +292,7 @@ export const WorkflowIntelligencePanel: React.FC<{
       <select
         value={mode}
         onChange={(e) => setMode(e.target.value as AnalysisMode)}
-        className="w-full bg-[#0B0D0F] border border-[#35383C] rounded px-2 py-1 text-[11px] text-[#E8EAED]"
+        className="foundry-glass-input w-full px-2 py-1 text-[11px]"
       >
         {MODES.map((m) => (
           <option key={m} value={m}>{ANALYSIS_MODE_LABELS[m]}</option>
@@ -300,7 +300,7 @@ export const WorkflowIntelligencePanel: React.FC<{
       </select>
 
       {/* Context controls (Section 9) */}
-      <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] text-slate-400">
+      <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] text-[var(--su-text-secondary)]">
         {(
           [
             ["includeContent", "Content"],
@@ -315,7 +315,7 @@ export const WorkflowIntelligencePanel: React.FC<{
               type="checkbox"
               checked={Boolean(options[key])}
               onChange={(e) => toggleOption(key, e.target.checked)}
-              className="accent-sky-500"
+              className="accent-[var(--su-accent)]"
             />
             {label}
           </label>
@@ -328,14 +328,14 @@ export const WorkflowIntelligencePanel: React.FC<{
             max={3}
             value={options.maxTraversal || 2}
             onChange={(e) => toggleOption("maxTraversal", Math.max(1, Math.min(3, Number(e.target.value) || 2)))}
-            className="w-10 bg-[#0B0D0F] border border-[#35383C] rounded px-1 py-0.5 text-[10px] text-[#E8EAED]"
+            className="foundry-glass-input w-10 px-1 py-0.5 text-[10px]"
           />
         </label>
         {models.length > 0 && (
           <select
             value={model}
             onChange={(e) => setModel(e.target.value)}
-            className="bg-[#0B0D0F] border border-[#35383C] rounded px-1 py-0.5 text-[10px] text-[#E8EAED] col-span-2"
+            className="foundry-glass-input px-1 py-0.5 text-[10px] col-span-2"
             title="Ollama provider model (existing provider settings)"
           >
             {models.map((m) => (
@@ -350,7 +350,7 @@ export const WorkflowIntelligencePanel: React.FC<{
         <button
           onClick={runAnalysis}
           disabled={!canAnalyze}
-          className="flex-1 px-2 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+          className="flex-1 px-2 py-1.5 rounded-lg bg-[var(--su-warning-soft)] hover:opacity-90 border border-[var(--su-warning)]/35 text-[var(--su-warning)] text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 transition-colors"
         >
           {loading ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
           {loading ? "Analyzing…" : ANALYSIS_MODE_LABELS[mode]}
@@ -358,7 +358,7 @@ export const WorkflowIntelligencePanel: React.FC<{
         {loading && (
           <button
             onClick={cancelAnalysis}
-            className="px-2 py-1.5 rounded-lg bg-[#222427] hover:bg-[#35383C] text-[#E8EAED] text-[11px] flex items-center gap-1 cursor-pointer"
+            className="su-btn px-2 py-1.5 text-[11px] flex items-center gap-1 cursor-pointer"
             title="Cancel active analysis"
           >
             <Ban size={12} /> Cancel
@@ -366,58 +366,58 @@ export const WorkflowIntelligencePanel: React.FC<{
         )}
       </div>
       {scopeRefs.length === 0 && (
-        <div className="text-[10px] text-slate-500">No documents in the selected scope.</div>
+        <div className="text-[10px] text-[var(--su-text-muted)]">No documents in the selected scope.</div>
       )}
 
-      {error && <div className="text-[10px] text-red-400 leading-snug">{error}</div>}
+      {error && <div className="text-[10px] text-[var(--su-error)] leading-snug">{error}</div>}
       {outdated && result && (
-        <div className="text-[10px] text-amber-300 flex items-center gap-1">
+        <div className="text-[10px] text-[var(--su-warning)] flex items-center gap-1">
           <AlertTriangle size={11} /> Source documents changed since this analysis — run it again for fresh results.
         </div>
       )}
 
       {/* Results (Section 4/5/7/8) — only from actual analysis */}
       {result && (
-        <div className="space-y-2 pt-1 border-t border-[#35383C]">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Overview</div>
-          <div className="text-[11px] text-[#E8EAED] leading-snug">{result.summary}</div>
+        <div className="space-y-2 pt-1 border-t border-[var(--su-border)]">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-text-muted)]">Overview</div>
+          <div className="text-[11px] text-[var(--su-text-primary)] leading-snug">{result.summary}</div>
           <div className="grid grid-cols-3 gap-1 text-[10px]">
-            <div className="p-1.5 rounded bg-[#0B0D0F]/60 border border-[#35383C]">
-              <div className="text-slate-500">Missing refs</div>
-              <div className="font-mono text-amber-300">{result.missingInformation.length}</div>
+            <div className="p-1.5 rounded bg-[var(--su-bg-surface)] border border-[var(--su-border)]">
+              <div className="text-[var(--su-text-muted)]">Missing refs</div>
+              <div className="font-mono text-[var(--su-warning)] tabular-nums">{result.missingInformation.length}</div>
             </div>
-            <div className="p-1.5 rounded bg-[#0B0D0F]/60 border border-[#35383C]">
-              <div className="text-slate-500">Dep. conflicts</div>
-              <div className="font-mono text-amber-300">{result.dependencyIssues.length}</div>
+            <div className="p-1.5 rounded bg-[var(--su-bg-surface)] border border-[var(--su-border)]">
+              <div className="text-[var(--su-text-muted)]">Dep. conflicts</div>
+              <div className="font-mono text-[var(--su-warning)] tabular-nums">{result.dependencyIssues.length}</div>
             </div>
-            <div className="p-1.5 rounded bg-[#0B0D0F]/60 border border-[#35383C]">
-              <div className="text-slate-500">Tasks</div>
-              <div className="font-mono text-emerald-300">{result.suggestedTasks.length}</div>
+            <div className="p-1.5 rounded bg-[var(--su-bg-surface)] border border-[var(--su-border)]">
+              <div className="text-[var(--su-text-muted)]">Tasks</div>
+              <div className="font-mono text-[var(--su-success)] tabular-nums">{result.suggestedTasks.length}</div>
             </div>
           </div>
-          <div className="text-[9px] text-slate-600">
+          <div className="text-[9px] text-[var(--su-text-muted)]">
             {result.provider} · {result.model} · {result.documentsAnalyzed.length} analyzed
             {result.documentsExcluded.length > 0 && ` · ${result.documentsExcluded.length} excluded`}
           </div>
 
           {result.documentsExcluded.length > 0 && (
-            <div className="text-[10px] text-slate-500">
+            <div className="text-[10px] text-[var(--su-text-muted)]">
               Excluded: {result.documentsExcluded.map((d) => `${d.documentId} (${d.reason})`).join("; ")}
             </div>
           )}
 
           {result.findings.length > 0 && (
             <div className="space-y-1">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-text-muted)] flex items-center gap-1">
                 <FileSearch size={11} /> Findings ({result.findings.length})
               </div>
               {result.findings.slice(0, 8).map((f, i) => (
-                <div key={i} className="p-1.5 rounded bg-[#0B0D0F]/60 border border-[#35383C] space-y-0.5">
+                <div key={i} className="p-1.5 rounded bg-[var(--su-bg-surface)] border border-[var(--su-border)] space-y-0.5">
                   <div className="flex items-center gap-1.5">
-                    <span className="px-1 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[9px]">{f.type}</span>
-                    <span className="text-[11px] text-[#E8EAED] font-medium truncate">{f.title}</span>
+                    <span className="px-1 py-0.5 rounded bg-[var(--su-accent-soft)] text-[var(--su-accent)] text-[9px]">{f.type}</span>
+                    <span className="text-[11px] text-[var(--su-text-primary)] font-medium truncate">{f.title}</span>
                   </div>
-                  <div className="text-[10px] text-slate-400 leading-snug">{f.detail}</div>
+                  <div className="text-[10px] text-[var(--su-text-secondary)] leading-snug">{f.detail}</div>
                   <button
                     onClick={() =>
                       setShowEvidence((prev) => {
@@ -428,12 +428,12 @@ export const WorkflowIntelligencePanel: React.FC<{
                         return next;
                       })
                     }
-                    className="text-[9px] text-slate-500 hover:text-[#E8EAED] flex items-center gap-1 cursor-pointer"
+                    className="text-[9px] text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] flex items-center gap-1 cursor-pointer"
                   >
                     <Eye size={9} /> {showEvidence.has(String(i)) ? "Hide evidence" : "View evidence"}
                   </button>
                   {showEvidence.has(String(i)) && (
-                    <div className="text-[9px] text-slate-500 italic leading-snug border-l-2 border-[#35383C] pl-1.5">
+                    <div className="text-[9px] text-[var(--su-text-muted)] italic leading-snug border-l-2 border-[var(--su-border-strong)] pl-1.5">
                       “{f.evidence}” — {f.sourceDocument}
                     </div>
                   )}
@@ -444,27 +444,27 @@ export const WorkflowIntelligencePanel: React.FC<{
 
           {activeSuggestions.length > 0 && (
             <div className="space-y-1">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-text-muted)] flex items-center gap-1">
                 <GitBranch size={11} /> Recommendations ({activeSuggestions.length})
               </div>
               {activeSuggestions.map(({ s, i, key }) => (
-                <div key={key} className="p-1.5 rounded border border-dashed border-amber-500/40 bg-amber-500/5 space-y-1">
-                  <div className="text-[10px] text-[#E8EAED]">
-                    Connect <span className="text-amber-300">{s.sourceDocument.split(":").pop()}</span> →{" "}
-                    <span className="text-amber-300">{s.targetDocument.split(":").pop()}</span>
-                    <span className="text-slate-500"> ({s.type})</span>
+                <div key={key} className="p-1.5 rounded border border-dashed border-[var(--su-warning)]/40 bg-[var(--su-warning-soft)] space-y-1">
+                  <div className="text-[10px] text-[var(--su-text-primary)]">
+                    Connect <span className="text-[var(--su-warning)] font-medium">{s.sourceDocument.split(":").pop()}</span> →{" "}
+                    <span className="text-[var(--su-warning)] font-medium">{s.targetDocument.split(":").pop()}</span>
+                    <span className="text-[var(--su-text-muted)]"> ({s.type})</span>
                   </div>
-                  <div className="text-[10px] text-slate-400 leading-snug">{s.reason}</div>
+                  <div className="text-[10px] text-[var(--su-text-secondary)] leading-snug">{s.reason}</div>
                   <div className="flex gap-1.5">
                     <button
                       onClick={() => acceptSuggestion(i)}
-                      className="px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-[10px] flex items-center gap-1 cursor-pointer"
+                      className="px-1.5 py-0.5 rounded bg-[var(--su-success-soft)] hover:opacity-90 border border-[var(--su-success)]/40 text-[var(--su-success)] text-[10px] flex items-center gap-1 cursor-pointer"
                     >
                       <Check size={10} /> Accept
                     </button>
                     <button
                       onClick={() => setRejectedSuggestions((prev) => new Set(prev).add(key))}
-                      className="px-1.5 py-0.5 rounded bg-[#222427] hover:bg-[#35383C] text-[#E8EAED] text-[10px] cursor-pointer"
+                      className="su-btn px-1.5 py-0.5 text-[10px] cursor-pointer"
                     >
                       Reject
                     </button>
@@ -476,13 +476,13 @@ export const WorkflowIntelligencePanel: React.FC<{
 
           {result.suggestedTasks.length > 0 && (
             <div className="space-y-1">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-text-muted)] flex items-center gap-1">
                 <ListTodo size={11} /> Potential tasks ({result.suggestedTasks.length}) — suggestions only
               </div>
               {result.suggestedTasks.slice(0, 10).map((t, i) => (
-                <div key={i} className="p-1.5 rounded bg-[#0B0D0F]/60 border border-[#35383C]">
-                  <div className="text-[10px] text-[#E8EAED]">{t.title}</div>
-                  <div className="text-[9px] text-slate-500">{t.reason}{t.sourceItem ? ` — “${t.sourceItem}”` : ""}</div>
+                <div key={i} className="p-1.5 rounded bg-[var(--su-bg-surface)] border border-[var(--su-border)]">
+                  <div className="text-[10px] text-[var(--su-text-primary)]">{t.title}</div>
+                  <div className="text-[9px] text-[var(--su-text-muted)]">{t.reason}{t.sourceItem ? ` — “${t.sourceItem}”` : ""}</div>
                 </div>
               ))}
             </div>
@@ -490,28 +490,28 @@ export const WorkflowIntelligencePanel: React.FC<{
 
           {result.missingInformation.length > 0 && (
             <div className="space-y-0.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Missing information</div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-text-muted)]">Missing information</div>
               {result.missingInformation.map((m, i) => (
-                <div key={i} className="text-[10px] text-amber-200/80 leading-snug">• {m}</div>
+                <div key={i} className="text-[10px] text-[var(--su-warning)] leading-snug">• {m}</div>
               ))}
             </div>
           )}
           {result.dependencyIssues.length > 0 && (
             <div className="space-y-0.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Dependency issues</div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-text-muted)]">Dependency issues</div>
               {result.dependencyIssues.map((d, i) => (
-                <div key={i} className="text-[10px] text-red-300/90 leading-snug">• {d}</div>
+                <div key={i} className="text-[10px] text-[var(--su-error)] leading-snug">• {d}</div>
               ))}
             </div>
           )}
           {result.rawResponse && (
-            <div className="text-[9px] text-slate-600 italic">Unstructured response: {result.rawResponse.slice(0, 300)}…</div>
+            <div className="text-[9px] text-[var(--su-text-muted)] italic">Unstructured response: {result.rawResponse.slice(0, 300)}…</div>
           )}
         </div>
       )}
 
       {/* Ask about this workflow (existing AI chat interface) */}
-      <div className="pt-1 border-t border-[#35383C] space-y-1">
+      <div className="pt-1 border-t border-[var(--su-border)] space-y-1">
         <div className="flex gap-1.5">
           <input
             value={askInput}
@@ -520,18 +520,18 @@ export const WorkflowIntelligencePanel: React.FC<{
               if (e.key === "Enter" && !asking) void ask();
             }}
             placeholder="Ask about this workflow…"
-            className="flex-1 bg-[#0B0D0F] border border-[#35383C] rounded px-2 py-1 text-[11px] text-[#E8EAED] placeholder-slate-600"
+            className="foundry-glass-input flex-1 px-2 py-1 text-[11px]"
           />
           <button
             onClick={() => void ask()}
             disabled={asking || !askInput.trim()}
-            className="px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-40"
+            className="px-2 py-1 rounded bg-[var(--su-accent-soft)] hover:bg-[var(--su-glass-bg-control-hover)] border border-[var(--su-accent)]/40 text-[var(--su-accent)] text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-40 transition-colors"
           >
             {asking ? <Loader2 size={11} className="animate-spin" /> : <Send size={11} />}
           </button>
         </div>
         {askResponse && (
-          <div className="text-[10px] text-[#E8EAED] leading-relaxed whitespace-pre-wrap max-h-40 foundry-scroll-area overflow-y-auto p-1.5 rounded bg-[#0B0D0F]/60 border border-[#35383C]">
+          <div className="text-[10px] text-[var(--su-text-primary)] leading-relaxed whitespace-pre-wrap max-h-40 foundry-scroll-area overflow-y-auto p-1.5 rounded bg-[var(--su-bg-surface)] border border-[var(--su-border)]">
             {askResponse}
           </div>
         )}

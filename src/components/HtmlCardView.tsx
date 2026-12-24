@@ -131,16 +131,13 @@ export const HtmlCardView: React.FC<HtmlCardViewProps> = ({
   if (zoom < 0.25) {
     return (
       <div
-        className={`w-full h-full flex flex-col items-center justify-center rounded border p-2 text-center select-none ${
-          isDarkMode
-            ? "bg-[#121A1F] border-[#39433F] text-[#9A9D93]"
-            : "bg-[#F2EFE7] border-[#C7AE82]/50 text-[#62685F]"
-        }`}
+        data-fp-variant="compact"
+        className="foundry-frame w-full h-full flex flex-col items-center justify-center p-2 text-center select-none"
       >
-        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#557C7B]">
-          HTML CARD
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-accent)]">
+          HTML App
         </span>
-        <span className="text-[9px] truncate max-w-[90%] opacity-80">
+        <span className="text-[9px] truncate max-w-[90%] text-[var(--su-text-muted)]">
           {element.title || element.sourceName || "Component"}
         </span>
       </div>
@@ -148,116 +145,85 @@ export const HtmlCardView: React.FC<HtmlCardViewProps> = ({
   }
 
   const rawCode = element.rawHtml || element.content || "";
+  const stateDotColor =
+    currentState === "live"
+      ? "bg-[var(--su-success)]"
+      : currentState === "snapshot"
+      ? "bg-[var(--su-warning)]"
+      : currentState === "image"
+      ? "bg-[var(--su-accent)]"
+      : "bg-[var(--su-text-muted)]";
 
   return (
     <div
       onDoubleClick={handleDoubleClick}
-      className={`w-full h-full flex flex-col rounded-lg overflow-hidden transition-all duration-150 ${
-        isDarkMode
-          ? "bg-[#121A1F] text-[#E7E2D8] border border-[#39433F] shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
-          : "bg-white text-[#121A1F] border border-[#C7AE82]/50 shadow-[0_10px_30px_rgba(0,0,0,0.08)]"
-      } ${
-        isSelected
-          ? "ring-2 ring-[#557C7B] shadow-[0_0_0_1px_rgba(85,124,123,0.5),0_16px_40px_rgba(0,0,0,0.2)]"
-          : ""
-      }`}
+      data-fp-variant="standard"
+      data-fp-focused={isSelected ? "true" : "false"}
+      className="foundry-frame w-full h-full flex flex-col overflow-hidden"
     >
-      {/* Retro-modern Whiteboard Card Header */}
-      <div
-        className={`flex items-center justify-between px-3 py-1.5 text-[11px] font-mono select-none border-b shrink-0 cursor-grab active:cursor-grabbing ${
-          isDarkMode
-            ? "bg-[#0D1418] text-[#E7E2D8] border-[#39433F]"
-            : "bg-[#151D1E] text-[#E7E1D6] border-[#37423E]"
-        }`}
-      >
-        <div className="flex items-center gap-2 truncate pr-2">
-          {/* Status Indicator */}
-          <span
-            className={`w-2 h-2 rounded-full ${
-              currentState === "live"
-                ? "bg-[#7E9B78] animate-pulse"
-                : currentState === "snapshot"
-                ? "bg-[#C4934B]"
-                : currentState === "image"
-                ? "bg-[#557C7B]"
-                : "bg-[#C7AE82]"
-            }`}
-          />
-          <span className="font-bold tracking-wider uppercase text-[10px] text-[#C7AE82]">
-            HTML CARD
+      {/* Unified Glass Card Header */}
+      <div className="foundry-frame__header flex items-center justify-between px-3 gap-2 select-none shrink-0 cursor-grab active:cursor-grabbing">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className={`w-2 h-2 rounded-full shrink-0 ${stateDotColor}`} aria-hidden="true" />
+          <span className="text-xs font-semibold truncate text-[var(--su-text-primary)]">
+            {element.title || element.sourceName || "HTML App"}
           </span>
-          <span
-            className={`text-[9px] px-1.5 py-0.2 rounded font-mono font-semibold uppercase ${
-              currentState === "live"
-                ? "bg-[#7E9B78]/20 text-[#7E9B78] border border-[#7E9B78]/40"
-                : currentState === "snapshot"
-                ? "bg-[#C4934B]/20 text-[#C4934B] border border-[#C4934B]/40"
-                : currentState === "image"
-                ? "bg-[#557C7B]/20 text-[#557C7B] border border-[#557C7B]/40"
-                : "bg-[#C7AE82]/20 text-[#C7AE82] border border-[#C7AE82]/40"
-            }`}
-          >
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--su-glass-bg-control)] border border-[var(--su-border)] text-[var(--su-text-secondary)] uppercase shrink-0">
             {currentState}
           </span>
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-1">
-          {/* Rasterize Snapshot trigger */}
+        <div className="flex items-center gap-0.5 shrink-0">
           <button
             onClick={handleRasterize}
             disabled={isRasterizing}
-            className="px-1.5 py-0.5 rounded bg-[#557C7B]/30 hover:bg-[#557C7B]/50 text-[#E7E2D8] text-[9px] font-semibold tracking-normal flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
+            className="h-6 px-2 rounded-md bg-[var(--su-accent-soft)] hover:opacity-90 text-[var(--su-accent)] border border-[var(--su-accent)]/30 text-[10px] font-medium flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50 mr-0.5"
             title="Rasterize card into static image"
           >
             <Camera size={10} />
-            <span>{isRasterizing ? "RENDERING..." : "RASTERIZE"}</span>
+            <span>{isRasterizing ? "Rendering…" : "Rasterize"}</span>
           </button>
 
-          {/* Edit HTML Source Modal */}
           {onOpenSourceModal && (
             <button
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenSourceModal(element);
               }}
-              className="p-1 rounded hover:bg-white/10 text-[#C7AE82] cursor-pointer transition-colors"
+              className="foundry-frame__control"
               title="Edit Raw HTML in Code Modal"
+              aria-label="Edit HTML source"
             >
               <Code size={12} />
             </button>
           )}
 
-          {/* Copy HTML Source */}
           <button
             onClick={handleCopyCode}
-            className="p-1 rounded hover:bg-white/10 text-[#E7E2D8] cursor-pointer transition-colors"
+            className="foundry-frame__control"
             title="Copy HTML markup"
+            aria-label="Copy HTML markup"
           >
-            {copied ? <Check size={12} className="text-[#7E9B78]" /> : <Copy size={12} />}
+            {copied ? <Check size={12} className="text-[var(--su-success)]" /> : <Copy size={12} />}
           </button>
 
-          {/* Delete Card */}
           <button
             onClick={(e) => {
               e.stopPropagation();
               onDeleteElement(element.id);
             }}
-            className="p-1 rounded hover:bg-[#A55445]/20 text-[#A55445] cursor-pointer transition-colors"
+            className="foundry-frame__control foundry-frame__control--close"
             title="Delete card"
+            aria-label="Delete HTML card"
           >
             <Trash2 size={12} />
           </button>
         </div>
       </div>
 
-      {/* Card Body: Dynamic representation based on state */}
-      <div
-        className={`flex-1 w-full h-full overflow-auto relative p-3 text-[13px] leading-relaxed font-sans ${
-          isDarkMode ? "bg-slate-900/90 text-slate-100" : "bg-[#f8fafc] text-slate-900"
-        }`}
-      >
-        {/* STATE: IMAGE (Rasterized PNG) */}
+      {/* Solid Readable Body */}
+      <div className="foundry-frame__body flex-1 w-full min-h-0 overflow-auto relative p-3 text-[13px] leading-relaxed font-sans rounded-none">
         {currentState === "image" && element.rasterUrl && (
           <div className="w-full h-full flex flex-col items-center justify-center select-none">
             <img
@@ -265,20 +231,18 @@ export const HtmlCardView: React.FC<HtmlCardViewProps> = ({
               alt="Rasterized snapshot"
               className="max-w-full max-h-full object-contain pointer-events-none block rounded shadow-xs"
             />
-            <span className="mt-1 text-[10px] text-slate-400 font-mono">
+            <span className="mt-1 text-[10px] text-[var(--su-text-muted)]">
               Static Cached Image · Double-click for Live DOM
             </span>
           </div>
         )}
 
-        {/* STATE: CODE (Raw syntax display) */}
         {currentState === "code" && (
-          <div className="w-full h-full overflow-auto font-mono text-[11px] p-2 bg-slate-950 text-cyan-300 rounded border border-slate-800 select-text leading-relaxed whitespace-pre-wrap">
+          <div className="w-full h-full overflow-auto font-mono text-[11px] p-2.5 bg-[var(--su-bg-canvas)] text-[var(--su-accent)] rounded-lg border border-[var(--su-border)] select-text leading-relaxed whitespace-pre-wrap">
             {rawCode}
           </div>
         )}
 
-        {/* STATE: SNAPSHOT (Frozen DOM - pointer events disabled) */}
         {currentState === "snapshot" && (
           <div
             ref={bodyRef}
@@ -287,95 +251,38 @@ export const HtmlCardView: React.FC<HtmlCardViewProps> = ({
           />
         )}
 
-        {/* STATE: LIVE (Interactive DOM with DOMPurify) */}
         {currentState === "live" && (
           <div
             ref={bodyRef}
-            className="interactive-live-dom w-full h-full pointer-events-auto select-text overflow-auto prose prose-sm max-w-none [&_a]:text-[#557C7B] [&_a]:underline [&_table]:border [&_table]:w-full [&_td]:border [&_td]:p-1.5 [&_th]:border [&_th]:p-1.5 [&_img]:max-w-full [&_img]:h-auto"
+            className="interactive-live-dom w-full h-full pointer-events-auto select-text overflow-auto prose prose-sm max-w-none [&_a]:text-[var(--su-text-link)] [&_a]:underline [&_table]:border [&_table]:w-full [&_td]:border [&_td]:p-1.5 [&_th]:border [&_th]:p-1.5 [&_img]:max-w-full [&_img]:h-auto"
             dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
           />
         )}
       </div>
 
-      {/* State Switcher Bottom Pill Bar */}
-      <div
-        className={`flex items-center justify-between px-3 py-1 text-[10px] font-mono border-t shrink-0 select-none ${
-          isDarkMode
-            ? "bg-[#0D1418] border-[#39433F] text-[#9A9D93]"
-            : "bg-[#F2EFE7] border-[#C7AE82]/40 text-[#62685F]"
-        }`}
-      >
+      {/* Unified Footer Mode Switcher */}
+      <div className="flex items-center justify-between px-3 py-1.5 text-[10px] border-t border-[var(--su-border)] bg-[var(--su-bg-surface)] text-[var(--su-text-secondary)] shrink-0 select-none">
         <div className="flex items-center gap-1">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setCardState("live");
-            }}
-            className={`px-2 py-0.5 rounded font-semibold transition-colors cursor-pointer ${
-              currentState === "live"
-                ? "bg-[#7E9B78] text-white shadow-2xs"
-                : isDarkMode
-                ? "hover:text-[#E7E2D8] hover:bg-[#192126]"
-                : "hover:text-[#121A1F] hover:bg-[#E6E0D2]"
-            }`}
-            title="Full interactive live DOM"
-          >
-            LIVE
-          </button>
-
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setCardState("snapshot");
-            }}
-            className={`px-2 py-0.5 rounded font-semibold transition-colors cursor-pointer ${
-              currentState === "snapshot"
-                ? "bg-[#C4934B] text-white shadow-2xs"
-                : isDarkMode
-                ? "hover:text-[#E7E2D8] hover:bg-[#192126]"
-                : "hover:text-[#121A1F] hover:bg-[#E6E0D2]"
-            }`}
-            title="Frozen DOM state"
-          >
-            SNAPSHOT
-          </button>
-
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setCardState("image");
-            }}
-            className={`px-2 py-0.5 rounded font-semibold transition-colors cursor-pointer ${
-              currentState === "image"
-                ? "bg-[#557C7B] text-white shadow-2xs"
-                : isDarkMode
-                ? "hover:text-[#E7E2D8] hover:bg-[#192126]"
-                : "hover:text-[#121A1F] hover:bg-[#E6E0D2]"
-            }`}
-            title="Rasterized PNG image"
-          >
-            IMAGE
-          </button>
-
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setCardState("code");
-            }}
-            className={`px-2 py-0.5 rounded font-semibold transition-colors cursor-pointer ${
-              currentState === "code"
-                ? "bg-[#B87557] text-white shadow-2xs"
-                : isDarkMode
-                ? "hover:text-[#E7E2D8] hover:bg-[#192126]"
-                : "hover:text-[#121A1F] hover:bg-[#E6E0D2]"
-            }`}
-            title="View raw HTML source markup"
-          >
-            CODE
-          </button>
+          {(["live", "snapshot", "image", "code"] as HtmlCardState[]).map((mode) => (
+            <button
+              key={mode}
+              onClick={(e) => {
+                e.stopPropagation();
+                setCardState(mode);
+              }}
+              className={`px-2 py-0.5 rounded-md font-medium capitalize transition-colors cursor-pointer ${
+                currentState === mode
+                  ? "bg-[var(--su-accent-soft)] text-[var(--su-accent)] border border-[var(--su-accent)]/35"
+                  : "hover:text-[var(--su-text-primary)] hover:bg-[var(--su-glass-bg-control-hover)] border border-transparent"
+              }`}
+              title={`Switch to ${mode} view`}
+            >
+              {mode}
+            </button>
+          ))}
         </div>
 
-        <div className="flex items-center gap-1.5 text-[10px] truncate">
+        <div className="flex items-center gap-1.5 text-[10px] text-[var(--su-text-muted)] tabular-nums truncate">
           <span>{element.width}×{element.height}</span>
           <span>·</span>
           <span>Z:{element.zIndex}</span>

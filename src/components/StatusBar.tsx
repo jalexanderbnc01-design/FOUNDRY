@@ -13,6 +13,9 @@ import {
   ChevronDown,
   RotateCw,
   HelpCircle,
+  Image as ImageIcon,
+  Layers,
+  LayoutGrid,
 } from "lucide-react";
 import {
   workspaceArrangementEngine,
@@ -51,16 +54,22 @@ interface StatusBarProps {
   onFitToScreen: () => void;
   onResetZoom: () => void;
   onToggleShortcuts?: () => void;
+  onOpenWallpaperPicker?: () => void;
   saveStatus?: SaveStatus;
   lastSavedAt?: number | null;
   onOpenSaveRecovery?: () => void;
   isDarkMode?: boolean;
+  pagesCount?: number;
+  currentPageIndex?: number;
+  isPageStripOpen?: boolean;
+  onTogglePageStrip?: () => void;
+  onOpenPageOverview?: () => void;
 }
 
 export const StatusBar: React.FC<StatusBarProps> = ({
   viewport,
   setViewport,
-  elements,
+  elements: _elements,
   selectedElements,
   activeTool,
   gridEnabled,
@@ -78,10 +87,15 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   onFitToScreen,
   onResetZoom,
   onToggleShortcuts,
+  onOpenWallpaperPicker,
   saveStatus,
   lastSavedAt,
   onOpenSaveRecovery,
-  isDarkMode = false,
+  pagesCount = 1,
+  currentPageIndex = 0,
+  isPageStripOpen = false,
+  onTogglePageStrip,
+  onOpenPageOverview,
 }) => {
   const [showArrangeMenu, setShowArrangeMenu] = useState(false);
   const [showFitMenu, setShowFitMenu] = useState(false);
@@ -240,7 +254,6 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       ? "Sync: Connecting"
       : "Sync: Offline";
 
-  // Same palette as the retired floating "Slate connected" badge.
   const slateColors: Record<string, string> = {
     connected: "#3fb950",
     synchronizing: "#d29922",
@@ -249,20 +262,19 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   };
   const slateColor = slateColors[slateBridge.status] || "#8b949e";
 
+  const idleDockBtn = "text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] hover:bg-[var(--su-glass-bg-control-hover)]";
+  const activeDockBtn = "bg-[var(--su-accent)] text-[var(--su-text-on-accent)] shadow-xs";
+
   return (
     <div
       id="canvas-bottom-dock"
-      className="fixed bottom-4 inset-x-5 z-[175] flex items-center justify-between pointer-events-none select-none"
+      className="fixed bottom-4 inset-x-3 sm:inset-x-4 xl:inset-x-5 z-[175] flex items-center justify-between gap-2 pointer-events-none select-none"
     >
       {/* Left Bar: Status & Coordinates Bar */}
       <div
-        className={`foundry-panel pointer-events-auto flex items-center gap-3 px-3 py-1.5 rounded-lg text-xs transition-colors ${
-          isDarkMode
-            ? "sg-surface sg-layer-floating text-[#9CA3AF]"
-            : "border bg-[#F2EFE7]/90 border-[#C7AE82]/60 text-[#17191C] backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
-        }`}
+        className="foundry-panel sg-surface sg-layer-floating pointer-events-auto flex items-center gap-2 xl:gap-3 px-2.5 xl:px-3 py-1.5 rounded-[14px] text-xs text-[var(--su-text-secondary)] transition-colors whitespace-nowrap min-w-0 shrink"
       >
-        {/* Active Tool Badge */}
+        {/* Active Tool Label */}
         <div
           className="flex items-center gap-1.5 font-medium"
           title={
@@ -271,29 +283,29 @@ export const StatusBar: React.FC<StatusBarProps> = ({
               : getToolDisplayName(activeTool)
           }
         >
-          <span className="w-2 h-2 rounded-full bg-[#39E58C]" />
-          <span className={`font-semibold ${isDarkMode ? "text-[#E8EAED]" : "text-[#17191C]"}`}>
+          <span className="w-1.5 h-1.5 rounded-full bg-[#39E58C]" />
+          <span className="font-semibold text-[var(--su-text-primary)]">
             {getToolDisplayName(activeTool)}
           </span>
         </div>
 
-        {/* Selected Objects Info — only while something is selected */}
+        {/* Selected Objects Info */}
         {selectedElements.length > 0 && (
-          <div className="text-[11px] text-[#9CA3AF] tabular-nums">
+          <div className="text-[11px] text-[var(--su-text-muted)] tabular-nums">
             {selectedElements.length === 1
               ? `1 item (${selectedElements[0].type})`
               : `${selectedElements.length} items selected`}
           </div>
         )}
 
-        {/* Canvas World Coordinates — only while the pointer is over the canvas */}
+        {/* Canvas World Coordinates */}
         {cursorInfo.over && (
-          <div className="font-mono text-[11px] text-[#9CA3AF] tabular-nums hidden sm:block">
+          <div className="font-mono text-[11px] text-[var(--su-text-muted)] tabular-nums hidden 2xl:block">
             X: {cursorInfo.x} Y: {cursorInfo.y}
           </div>
         )}
 
-        {/* Truthful Sync status — compact dot + count */}
+        {/* Truthful Sync status */}
         <div
           className="flex items-center gap-1.5 text-[11px] font-medium hidden md:flex"
           role="status"
@@ -304,7 +316,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           <span className="tabular-nums" style={{ color: syncColor }}>{activeUsersCount}</span>
         </div>
 
-        {/* Slate education bridge status (replaces the floating badge) */}
+        {/* Slate education bridge status */}
         {slateBridge.mode !== "standalone" && (
           <div
             className="flex items-center gap-1.5 text-[11px] font-medium"
@@ -317,11 +329,11 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           </div>
         )}
 
-        {/* UI-STD-001 Phase 8 — compact, acknowledgment-backed save state. */}
+        {/* Save status */}
         {onOpenSaveRecovery && (
           <button
             onClick={onOpenSaveRecovery}
-            className="flex items-center gap-1.5 text-[11px] font-medium px-1.5 py-0.5 rounded-md hover:bg-[#292C30] cursor-pointer"
+            className="flex items-center gap-1.5 text-[11px] font-medium px-1.5 py-0.5 rounded-[6px] hover:bg-[var(--su-glass-bg-control-hover)] cursor-pointer"
             title={`Save state: ${saveStatus || "saved"}${lastSavedAt ? ` · confirmed ${new Date(lastSavedAt).toLocaleTimeString()}` : ""}`}
           >
             <span
@@ -343,7 +355,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {onToggleShortcuts && (
           <button
             onClick={onToggleShortcuts}
-            className="foundry-icon-button rounded-md hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] transition-colors cursor-pointer"
+            className={`foundry-icon-button rounded-[8px] transition-colors cursor-pointer ${idleDockBtn}`}
             title="Keyboard Shortcuts & Hints (?)"
           >
             <HelpCircle size={13} />
@@ -351,19 +363,16 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         )}
       </div>
 
-      {/* CENTER: View Mode Switcher — hidden while the PresentationBar owns the centre slot */}
+      {/* CENTER: View Mode Switcher + Board Pages Controls */}
       {viewMode !== "presentation" && (
-      <div className="sg-dock-center pointer-events-auto absolute left-1/2 -translate-x-1/2 flex flex-col items-center gap-1">
-        {/* View Mode Pill */}
-        <div
-          className="foundry-panel sg-surface sg-layer-floating flex items-center gap-0.5 p-0.5 rounded-lg text-[11px] font-semibold"
-        >
+      <div className="sg-dock-center pointer-events-auto flex items-center justify-center shrink-0">
+        <div className="foundry-panel sg-surface sg-layer-floating flex items-center gap-0.5 p-0.5 rounded-[12px] text-[11px] font-semibold">
           <button
             onClick={() => setViewMode("flat")}
-            className={`foundry-control px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+            className={`foundry-control px-2.5 py-1 rounded-[8px] transition-colors cursor-pointer whitespace-nowrap ${
               viewMode === "flat"
-                ? "bg-[#292C30] text-[#E8EAED] shadow-xs"
-                : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#1a1d20]"
+                ? "bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)] shadow-xs"
+                : idleDockBtn
             }`}
             title="2D Canvas Flat Mode"
           >
@@ -371,63 +380,100 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           </button>
           <button
             onClick={() => setViewMode("presentation")}
-            className={`foundry-control px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+            className={`foundry-control px-2.5 py-1 rounded-[8px] transition-colors cursor-pointer whitespace-nowrap ${
               viewMode === "presentation"
                 ? "bg-[#39E58C] text-[#0B0D0F] shadow-xs font-bold"
-                : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#1a1d20]"
+                : idleDockBtn
             }`}
             title="Slide Deck Presentation Mode"
           >
             SLIDES
           </button>
+
+          {onTogglePageStrip && (
+            <>
+              <span className="opacity-20 mx-0.5 select-none" aria-hidden="true">|</span>
+              <button
+                type="button"
+                onClick={onTogglePageStrip}
+                aria-expanded={isPageStripOpen}
+                aria-controls="board-page-strip"
+                className={`foundry-control px-2 py-1 rounded-[8px] transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+                  isPageStripOpen ? activeDockBtn : idleDockBtn
+                }`}
+                title="Toggle Pages thumbnail strip"
+              >
+                <Layers size={13} />
+                <span className="hidden xl:inline text-[11px]">PAGES</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenPageOverview}
+                aria-label={`Page ${Math.min(currentPageIndex + 1, Math.max(1, pagesCount))} of ${Math.max(1, pagesCount)}. Open page overview`}
+                title="Open page overview grid"
+                className={`foundry-control px-1.5 py-1 rounded-[8px] transition-colors cursor-pointer font-mono text-[11px] tabular-nums whitespace-nowrap ${idleDockBtn}`}
+              >
+                {Math.min(currentPageIndex + 1, Math.max(1, pagesCount))}/{Math.max(1, pagesCount)}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenPageOverview}
+                aria-label="Open page overview grid"
+                title="Page Overview Grid"
+                className={`foundry-icon-button rounded-[8px] transition-colors cursor-pointer ${idleDockBtn}`}
+              >
+                <LayoutGrid size={13} />
+              </button>
+            </>
+          )}
         </div>
       </div>
       )}
 
-      {/* Right Control Bar: GRID | SNAP | GUIDES | ZOOM | MINIMAP */}
-      <div className="pointer-events-auto flex items-center gap-2">
-        <div
-          className={`foundry-panel flex items-center gap-1 p-1 rounded-lg text-xs transition-colors ${
-            isDarkMode
-              ? "sg-surface sg-layer-floating text-[#9CA3AF]"
-              : "border bg-[#F2EFE7]/90 border-[#C7AE82]/60 text-[#17191C] backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
-          }`}
-        >
+      {/* Right Control Bar */}
+      <div className="pointer-events-auto flex items-center gap-2 shrink-0">
+        <div className="foundry-panel sg-surface sg-layer-floating flex items-center gap-1 p-1 rounded-[14px] text-xs text-[var(--su-text-secondary)] transition-colors">
+          {/* WALLPAPER trigger button */}
+          {onOpenWallpaperPicker && (
+            <button
+              onClick={onOpenWallpaperPicker}
+              className={`foundry-icon-button rounded-[8px] transition-colors cursor-pointer ${idleDockBtn}`}
+              title="Wallpaper & Canvas Atmosphere"
+              aria-label="Wallpaper and Canvas Atmosphere"
+            >
+              <ImageIcon size={13} />
+            </button>
+          )}
+
           {/* GRID toggle button */}
           <button
             onClick={() => setGridEnabled((prev) => !prev)}
-            className={`foundry-control px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
-              gridEnabled
-                ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
-                : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
+            className={`foundry-control px-2 py-1 rounded-[8px] font-semibold transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+              gridEnabled ? activeDockBtn : idleDockBtn
             }`}
             title="Toggle Canvas Grid Dots"
           >
             <Grid size={13} />
-            <span className="text-[11px]">GRID</span>
+            <span className="text-[11px] hidden lg:inline">GRID</span>
           </button>
 
           {/* SNAP toggle button */}
           <button
             onClick={() => setSnapEnabled((prev) => !prev)}
-            className={`foundry-control px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
-              snapEnabled
-                ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
-                : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
+            className={`foundry-control px-2 py-1 rounded-[8px] font-semibold transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+              snapEnabled ? activeDockBtn : idleDockBtn
             }`}
             title="Toggle Snapping to Elements & Grid"
           >
             <Magnet size={13} />
-            <span className="text-[11px]">SNAP</span>
+            <span className="text-[11px] hidden lg:inline">SNAP</span>
           </button>
 
           {/* GUIDES toggle button */}
           <button
             onClick={() => setGuidesEnabled((prev) => !prev)}
-            className={`foundry-control px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
-              guidesEnabled
-                ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
-                : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
+            className={`foundry-control px-2 py-1 rounded-[8px] font-semibold transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+              guidesEnabled ? activeDockBtn : idleDockBtn
             }`}
             title="Toggle Smart Alignment Guides"
           >
@@ -439,18 +485,16 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* Zoom Out [-] */}
           <button
             onClick={() => handleZoom(0.8)}
-            className="foundry-icon-button rounded-md hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] transition-colors cursor-pointer"
+            className={`foundry-icon-button rounded-[8px] transition-colors cursor-pointer ${idleDockBtn}`}
             title="Zoom Out"
           >
             <ZoomOut size={13} />
           </button>
 
-          {/* 100% / Reset Zoom Clickable Label */}
+          {/* 100% / Reset Zoom */}
           <button
             onClick={onResetZoom}
-            className={`px-2 py-0.5 text-xs font-mono font-bold hover:bg-[#292C30] rounded-md transition-colors cursor-pointer tabular-nums ${
-              isDarkMode ? "text-[#E8EAED]" : "text-[#17191C]"
-            }`}
+            className="px-2 py-0.5 text-xs font-mono font-bold hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)] rounded-[8px] transition-colors cursor-pointer tabular-nums"
             title="Reset Zoom to 100% (0)"
           >
             {Math.round(viewport.zoom * 100)}%
@@ -459,7 +503,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* Zoom In [+] */}
           <button
             onClick={() => handleZoom(1.25)}
-            className="foundry-icon-button rounded-md hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] transition-colors cursor-pointer"
+            className={`foundry-icon-button rounded-[8px] transition-colors cursor-pointer ${idleDockBtn}`}
             title="Zoom In"
           >
             <ZoomIn size={13} />
@@ -468,7 +512,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* Fit Screen */}
           <button
             onClick={onFitToScreen}
-            className="foundry-icon-button rounded-md hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] transition-colors cursor-pointer"
+            className={`foundry-icon-button rounded-[8px] transition-colors cursor-pointer ${idleDockBtn}`}
             title="Fit to Content (Shift+1)"
           >
             <Maximize2 size={13} />
@@ -479,15 +523,13 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* MINIMAP Toggle */}
           <button
             onClick={() => setShowMinimap((prev) => !prev)}
-            className={`foundry-control px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
-              showMinimap
-                ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
-                : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
+            className={`foundry-control px-2 py-1 rounded-[8px] font-semibold transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+              showMinimap ? activeDockBtn : idleDockBtn
             }`}
             title="Toggle Minimap View"
           >
             <Map size={13} />
-            <span className="text-[11px]">MINIMAP</span>
+            <span className="text-[11px] hidden lg:inline">MINIMAP</span>
           </button>
 
           <span className="opacity-20 mx-0.5" aria-hidden="true">|</span>
@@ -495,17 +537,17 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* AI ARRANGE dropdown */}
           <div className="relative">
             {showArrangeMenu && (
-              <div className="foundry-menu absolute bottom-full right-0 mb-2 sg-surface sg-layer-popover w-72 rounded-lg text-xs animate-in fade-in slide-in-from-bottom-2 z-50">
-                <div className="flex items-center justify-between px-3 py-2 border-b border-[#35383C]">
-                  <span className="font-semibold text-[#E8EAED] flex items-center gap-1.5">
-                    <Sparkles size={12} className="text-[#BCE5F8]" />
+              <div className="foundry-menu absolute bottom-full right-0 mb-2 sg-surface sg-layer-popover w-72 rounded-[14px] text-xs text-[var(--su-text-primary)] animate-in fade-in slide-in-from-bottom-2 z-50">
+                <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--su-border)]">
+                  <span className="font-semibold text-[var(--su-text-primary)] flex items-center gap-1.5">
+                    <Sparkles size={12} className="text-[var(--su-accent)]" />
                     AI Arrange
                   </span>
                   <div className="flex items-center gap-0.5">
                     <button
                       onClick={handleWorkspaceUndo}
                       disabled={!workspaceLayoutTransaction.canUndo()}
-                      className="p-1 rounded hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      className="p-1 rounded hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
                       title="Undo last arrangement"
                     >
                       <RotateCcw size={11} />
@@ -513,7 +555,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                     <button
                       onClick={handleWorkspaceRedo}
                       disabled={!workspaceLayoutTransaction.canRedo()}
-                      className="p-1 rounded hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      className="p-1 rounded hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
                       title="Redo arrangement"
                     >
                       <RotateCw size={11} />
@@ -526,10 +568,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                     <button
                       key={s}
                       onClick={() => setArrangeScope(s)}
-                      className={`flex-1 py-1 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
+                      className={`flex-1 py-1 rounded-[6px] text-[10px] font-semibold transition-colors cursor-pointer ${
                         arrangeScope === s
-                          ? "bg-[#292C30] text-[#E8EAED]"
-                          : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#1a1d20]"
+                          ? "bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)]"
+                          : "text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] hover:bg-[var(--su-glass-bg-control)]"
                       }`}
                     >
                       {ARRANGEMENT_SCOPE_LABELS[s]}
@@ -540,21 +582,25 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                 <div className="p-1.5 space-y-0.5">
                   <button
                     onClick={handleGrid}
-                    className="w-full text-left px-2.5 py-2 rounded-md hover:bg-[#292C30] transition-colors cursor-pointer border border-[#BCE5F8]/30 mb-1"
+                    className="w-full text-left px-2.5 py-2 rounded-[8px] hover:bg-[var(--su-glass-bg-control-hover)] transition-colors cursor-pointer border border-[var(--su-accent)]/30 mb-1"
                     title="Shift+G"
                   >
-                    <div className="font-semibold text-[#E8EAED] text-[11px]">Grid (selected items) <span className="opacity-50 font-normal">Shift+G</span></div>
-                    <div className="text-[10px] text-[#9CA3AF] mt-0.5">Tidy the selected objects into rows and columns, keeping each size</div>
+                    <div className="font-semibold text-[var(--su-text-primary)] text-[11px]">
+                      Grid (selected items) <span className="opacity-50 font-normal">Shift+G</span>
+                    </div>
+                    <div className="text-[10px] text-[var(--su-text-muted)] mt-0.5">
+                      Tidy the selected objects into rows and columns, keeping each size
+                    </div>
                   </button>
                   {(["auto", "balanced", "focus", "classroom", "research", "presentation", "spatial", "custom"] as ArrangementMode[]).map((mode) => (
                     <button
                       key={mode}
                       onClick={() => handleArrange(mode)}
                       disabled={isArranging}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[#292C30] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="w-full text-left px-2.5 py-1.5 rounded-[8px] hover:bg-[var(--su-glass-bg-control-hover)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <div className="font-semibold text-[#E8EAED] text-[11px]">{ARRANGEMENT_MODE_LABELS[mode]}</div>
-                      <div className="text-[10px] text-[#9CA3AF] mt-0.5">{ARRANGEMENT_MODE_DESCRIPTIONS[mode]}</div>
+                      <div className="font-semibold text-[var(--su-text-primary)] text-[11px]">{ARRANGEMENT_MODE_LABELS[mode]}</div>
+                      <div className="text-[10px] text-[var(--su-text-muted)] mt-0.5">{ARRANGEMENT_MODE_DESCRIPTIONS[mode]}</div>
                     </button>
                   ))}
                 </div>
@@ -562,12 +608,12 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             )}
             <button
               onClick={() => { setShowArrangeMenu((p) => !p); setShowFitMenu(false); }}
-              className={`foundry-control px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
+              className={`foundry-control px-2.5 py-1 rounded-[8px] font-semibold transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap ${
                 showArrangeMenu
-                  ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
+                  ? activeDockBtn
                   : isArranging
-                  ? "text-[#BCE5F8] animate-pulse"
-                  : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
+                  ? "text-[var(--su-accent)]"
+                  : idleDockBtn
               }`}
               title="AI Arrange workspace (Windows, Canvas, or Both)"
             >
@@ -580,10 +626,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {/* SMART FIT dropdown */}
           <div className="relative">
             {showFitMenu && (
-              <div className="foundry-menu absolute bottom-full right-0 mb-2 sg-surface sg-layer-popover w-52 rounded-lg text-xs animate-in fade-in slide-in-from-bottom-2 z-50">
-                <div className="px-3 py-2 border-b border-[#35383C]">
-                  <span className="font-semibold text-[#E8EAED] flex items-center gap-1.5">
-                    <Maximize2 size={12} className="text-[#BCE5F8]" />
+              <div className="foundry-menu absolute bottom-full right-0 mb-2 sg-surface sg-layer-popover w-52 rounded-[14px] text-xs text-[var(--su-text-primary)] animate-in fade-in slide-in-from-bottom-2 z-50">
+                <div className="px-3 py-2 border-b border-[var(--su-border)]">
+                  <span className="font-semibold text-[var(--su-text-primary)] flex items-center gap-1.5">
+                    <Maximize2 size={12} className="text-[var(--su-accent)]" />
                     Smart Fit
                   </span>
                 </div>
@@ -592,7 +638,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                     <button
                       key={mode}
                       onClick={() => handleFit(mode)}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] transition-colors cursor-pointer font-medium text-[11px]"
+                      className={`w-full text-left px-2.5 py-1.5 rounded-[8px] transition-colors cursor-pointer font-medium text-[11px] ${idleDockBtn}`}
                     >
                       {FIT_MODE_LABELS[mode]}
                     </button>
@@ -602,10 +648,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             )}
             <button
               onClick={() => { setShowFitMenu((p) => !p); setShowArrangeMenu(false); }}
-              className={`foundry-control px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
-                showFitMenu
-                  ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
-                  : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
+              className={`foundry-control px-2.5 py-1 rounded-[8px] font-semibold transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+                showFitMenu ? activeDockBtn : idleDockBtn
               }`}
               title="Smart Fit canvas viewport"
             >
@@ -614,9 +658,9 @@ export const StatusBar: React.FC<StatusBarProps> = ({
               <ChevronDown size={10} className={showFitMenu ? "rotate-180 transition-transform" : ""} />
             </button>
           </div>
-
         </div>
       </div>
     </div>
   );
 };
+

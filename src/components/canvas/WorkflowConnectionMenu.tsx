@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { RelationshipType } from "../../types";
 import { WORKFLOW_RELATIONSHIP_TYPES } from "../../services/canvas/RelationshipEngine";
+import { FOUNDRY_Z_LAYERS } from "../../theme";
 
 const ICONS: Partial<Record<RelationshipType, React.ComponentType<{ size?: number }>>> = {
   precedes: ArrowRightLeft,
@@ -72,31 +73,27 @@ export const WorkflowConnectionMenu: React.FC<WorkflowConnectionMenuProps> = ({
 
   return (
     <>
-      <div className="fixed inset-0 z-[998]" onMouseDown={onClose} />
+      <div className="fixed inset-0" style={{ zIndex: FOUNDRY_Z_LAYERS.dialog }} onMouseDown={onClose} />
       <div
         ref={ref}
-        className={`fixed z-[999] w-56 rounded-xl border shadow-2xl overflow-hidden text-xs ${
-          isDarkMode ? "bg-[#12161e] border-slate-700/80 text-slate-100" : "bg-white border-slate-300 text-slate-900"
-        }`}
-        style={{ left, top }}
+        className="foundry-menu sg-surface sg-layer-popover fixed w-56 rounded-xl border border-[var(--su-border)] text-[var(--su-text-primary)] overflow-hidden text-xs"
+        style={{ left, top, zIndex: FOUNDRY_Z_LAYERS.dialog + 1 }}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className={`px-3 py-2 border-b ${isDarkMode ? "border-slate-800 bg-[#171c25]" : "border-slate-200 bg-slate-50"}`}>
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">Create Connection</div>
-          <div className="text-[10px] text-slate-400 truncate mt-0.5">
+        <div className="px-3 py-2 border-b border-[var(--su-border)] bg-[var(--su-glass-sheen)]">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-accent)]">Create Connection</div>
+          <div className="text-[10px] text-[var(--su-text-muted)] truncate mt-0.5">
             {fromLabel} → {toLabel}
           </div>
         </div>
-        <div className="py-1 max-h-80 overflow-y-auto">
+        <div className="foundry-scroll-area py-1 max-h-80 overflow-y-auto">
           {WORKFLOW_RELATIONSHIP_TYPES.map(({ type, label }) => {
             const Icon = ICONS[type] || Workflow;
             return (
               <button
                 key={type}
                 onClick={() => onPick(type)}
-                className={`w-full flex items-center gap-2 px-3 py-1.5 text-left cursor-pointer ${
-                  isDarkMode ? "hover:bg-slate-800/80" : "hover:bg-slate-100"
-                }`}
+                className="foundry-menu-item w-full flex items-center gap-2 px-3 py-1.5 text-left cursor-pointer hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)]"
               >
                 <Icon size={13} />
                 <span>{label}</span>

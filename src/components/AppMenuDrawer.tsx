@@ -21,9 +21,18 @@ import {
   BookOpen,
 } from "lucide-react";
 import { Logo } from "./Logo";
-import { THEME } from "../theme";
 import { BoardMetadata } from "../types";
 import { studioManager } from "../services/studios/StudioManager";
+import { WorkspacePreviewGallery, type GalleryBoardItem } from "./WorkspacePreviewGallery";
+import {
+  loadBoardProjectMap,
+  loadFavoriteBoardIds,
+  loadWorkspaceProjects,
+  saveBoardProjectMap,
+  saveFavoriteBoardIds,
+  saveWorkspaceProjects,
+  WORKSPACE_PREFS_EVENT,
+} from "../services/workspacePreferences";
 
 
 /** Pick dark or light initials so the avatar letter stays readable on any user colour (WCAG AA). */
@@ -55,29 +64,25 @@ export interface AppMenuDrawerProps {
   onOpenAccount?: () => void;
   onOpenStudentHub?: () => void;
   preventOutsideClose?: boolean;
+  isLoadingBoards?: boolean;
+  isDarkMode?: boolean;
+  thumbnailVersion?: number;
+  onRefreshBoards?: () => void;
   currentUser: { name: string; color: string; email?: string; photoUrl?: string | null };
 }
 
-interface BoardMeta {
-  id: string;
-  title: string;
-  project: string;
-  updatedAt: string;
-  isFavorite?: boolean;
+function resolveUpdatedAtMs(b: BoardMetadata): number | undefined {
+  const candidates = [b.updatedAt, b.updated_at, b.createdAt, b.created_at];
+  for (const val of candidates) {
+    if (typeof val === "number" && Number.isFinite(val) && val > 0) return val;
+  }
+  return undefined;
 }
-
-const SAMPLE_BOARDS: BoardMeta[] = [
-  { id: "b1", title: "Sprint Brainstorm", project: "VIREHOLD", updatedAt: "Just now", isFavorite: true },
-  { id: "b2", title: "System Architecture", project: "VIREHOLD", updatedAt: "2 hours ago", isFavorite: true },
-  { id: "b3", title: "Slate UI Design System", project: "Slate UI", updatedAt: "Yesterday", isFavorite: false },
-  { id: "b4", title: "Mobile UX Flow 2.0", project: "Research", updatedAt: "3 days ago", isFavorite: false },
-  { id: "b5", title: "Quarterly Strategy Map", project: "VIREHOLD", updatedAt: "1 week ago", isFavorite: false },
-];
 
 function formatTimestamp(ts: number | string | undefined): string {
   if (!ts) return "Recently";
   if (typeof ts === "string") return ts;
-  const diff = Date.now() - ts;
+  const diff = Math.max(0, Date.now() - ts);
   if (diff < 60000) return "Just now";
   if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
   if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
@@ -100,31 +105,74 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
   onOpenAccount,
   onOpenStudentHub,
   preventOutsideClose = false,
+  isLoadingBoards = false,
+  isDarkMode = true,
+  thumbnailVersion = 0,
+  onRefreshBoards,
   currentUser,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<"home" | "recent" | "favorites" | "shared">("home");
   const [selectedProject, setSelectedProject] = useState<string | null>(null);
-  const [projects, setProjects] = useState<string[]>(["VIREHOLD", "Slate UI", "Research"]);
+  const [projects, setProjects] = useState<string[]>(() => loadWorkspaceProjects());
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavoriteBoardIds());
+  const [boardProjectMap, setBoardProjectMap] = useState<Record<string, string>>(() => loadBoardProjectMap());
   const [newProjectInput, setNewProjectInput] = useState("");
   const [isAddingProject, setIsAddingProject] = useState(false);
+  const [mobilePane, setMobilePane] = useState<"menu" | "gallery">("menu");
   const [avatarImgError, setAvatarImgError] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
+  const galleryWrapperRef = useRef<HTMLDivElement>(null);
+  const mobileHeaderRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setAvatarImgError(false);
   }, [currentUser.photoUrl]);
 
-  const activeBoards: BoardMeta[] =
-    boardsList && boardsList.length > 0
-      ? boardsList.map((b) => ({
-          id: b.id,
-          title: b.title,
-          project: "VIREHOLD",
-          updatedAt: formatTimestamp(b.updatedAt),
-          isFavorite: b.isFavorite ?? false,
-        }))
-      : SAMPLE_BOARDS;
+  // Sync preferences if updated from another tab or component.
+  useEffect(() => {
+    const syncPrefs = () => {
+      setFavoriteIds(loadFavoriteBoardIds());
+      setProjects(loadWorkspaceProjects());
+      setBoardProjectMap(loadBoardProjectMap());
+    };
+    window.addEventListener(WORKSPACE_PREFS_EVENT, syncPrefs);
+    window.addEventListener("storage", syncPrefs);
+    return () => {
+      window.removeEventListener(WORKSPACE_PREFS_EVENT, syncPrefs);
+      window.removeEventListener("storage", syncPrefs);
+    };
+  }, []);
+
+  // Refresh board list when opening the workspace menu so thumbnails & dates stay current.
+  useEffect(() => {
+    if (isOpen && onRefreshBoards) {
+      onRefreshBoards();
+    }
+    if (isOpen) {
+      setMobilePane("menu");
+    }
+  }, [isOpen, onRefreshBoards]);
+
+  const favoriteSet = new Set(favoriteIds);
+
+  const activeBoards: GalleryBoardItem[] = (boardsList || []).map((b) => {
+    const updatedAtMs = resolveUpdatedAtMs(b);
+    const isShared = Boolean(
+      b.shared || b.isShared || (Array.isArray(b.sharedWith) && b.sharedWith.length > 0)
+    );
+    return {
+      id: b.id,
+      title: b.title,
+      project: boardProjectMap[b.id],
+      updatedAtMs,
+      updatedAtLabel: formatTimestamp(updatedAtMs),
+      elementCount: b.elementCount,
+      revision: b.revision,
+      isFavorite: favoriteSet.has(b.id),
+      isShared,
+    };
+  });
 
   // Close on Escape or click outside (unless Account Panel is guarding interaction)
   useEffect(() => {
@@ -136,9 +184,10 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
       if (preventOutsideClose) return;
       const targetEl = e.target as HTMLElement | null;
       if (targetEl?.closest?.("[data-foundry-account-panel]")) return;
-      if (drawerRef.current && !drawerRef.current.contains(e.target as Node)) {
-        onClose();
-      }
+      if (drawerRef.current?.contains(e.target as Node)) return;
+      if (galleryWrapperRef.current?.contains(e.target as Node)) return;
+      if (mobileHeaderRef.current?.contains(e.target as Node)) return;
+      onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     document.addEventListener("mousedown", handleClickOutside);
@@ -153,69 +202,133 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
   const handleCreateProject = () => {
     const trimmed = newProjectInput.trim();
     if (trimmed && !projects.includes(trimmed)) {
-      setProjects((prev) => [...prev, trimmed]);
+      const next = [...projects, trimmed];
+      setProjects(next);
+      saveWorkspaceProjects(next);
       setSelectedProject(trimmed);
       setNewProjectInput("");
       setIsAddingProject(false);
     }
   };
 
-  const filteredBoards = activeBoards.filter((b) => {
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      return b.title.toLowerCase().includes(query) || b.id.toLowerCase().includes(query);
+  const handleToggleFavorite = (boardId: string) => {
+    const next = favoriteSet.has(boardId)
+      ? favoriteIds.filter((id) => id !== boardId)
+      : [...favoriteIds, boardId];
+    setFavoriteIds(next);
+    saveFavoriteBoardIds(next);
+  };
+
+  const handleAssignProject = (boardId: string, project: string | null) => {
+    const next = { ...boardProjectMap };
+    if (project) {
+      next[boardId] = project;
+    } else {
+      delete next[boardId];
     }
-    if (selectedProject) {
-      return b.project === selectedProject;
-    }
-    if (activeTab === "recent") return true;
-    if (activeTab === "favorites") return b.isFavorite;
-    if (activeTab === "shared") return b.project === "VIREHOLD";
-    return true;
-  });
+    setBoardProjectMap(next);
+    saveBoardProjectMap(next);
+  };
+
+  const handleClearFilters = () => {
+    setSearchQuery("");
+    setSelectedProject(null);
+    setActiveTab("home");
+  };
+
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const filteredBoards = activeBoards
+    .filter((b) => {
+      if (trimmedQuery) {
+        return (
+          b.title.toLowerCase().includes(trimmedQuery) ||
+          b.id.toLowerCase().includes(trimmedQuery) ||
+          (b.project || "").toLowerCase().includes(trimmedQuery)
+        );
+      }
+      if (selectedProject) {
+        return b.project === selectedProject;
+      }
+      if (activeTab === "favorites") return b.isFavorite;
+      if (activeTab === "shared") return b.isShared;
+      return true;
+    })
+    .sort((a, b) => {
+      if (activeTab === "recent") {
+        return (b.updatedAtMs || 0) - (a.updatedAtMs || 0);
+      }
+      return 0;
+    });
 
   return (
     <div
-      className={`fixed inset-0 z-[200] flex pointer-events-auto animate-in fade-in duration-150 ${
-        preventOutsideClose ? "bg-[#080b10a0] backdrop-blur-[5px]" : "bg-black/40 backdrop-blur-xs"
+      className={`fixed inset-0 z-[200] flex flex-col sm:flex-row pointer-events-auto animate-in fade-in duration-150 ${
+        preventOutsideClose ? "sg-scrim" : "bg-black/35 backdrop-blur-xs"
       }`}
     >
+      {/* Compact mobile pane toggle (< 640px) so neither sidebar nor gallery clips */}
+      <div
+        ref={mobileHeaderRef}
+        className="sm:hidden flex items-center justify-between px-3 py-2 border-b border-[var(--su-glass-border)] foundry-glass shrink-0"
+      >
+        <div className="sg-segmented" role="radiogroup" aria-label="Workspace view">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={mobilePane === "menu"}
+            onClick={() => setMobilePane("menu")}
+            className="sg-segmented__option cursor-pointer"
+          >
+            Menu
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={mobilePane === "gallery"}
+            onClick={() => setMobilePane("gallery")}
+            className="sg-segmented__option cursor-pointer"
+          >
+            Gallery
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="sg-icon-button p-1.5 rounded-lg text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] cursor-pointer"
+          title="Close menu (Esc)"
+          aria-label="Close menu"
+        >
+          <X size={16} />
+        </button>
+      </div>
+
       <div
         ref={drawerRef}
-        className="w-72 sm:w-80 h-full flex flex-col border-r shadow-2xl animate-in slide-in-from-left duration-150 select-none overflow-hidden"
-        style={{
-          backgroundColor: THEME.menuPanel, // #222427
-          borderColor: THEME.borderMain, // #35383C
-          color: THEME.mainText, // #E8EAED
-        }}
+        className={`${mobilePane === "menu" ? "flex" : "hidden"} sm:flex foundry-glass w-full sm:w-80 flex-1 sm:flex-none sm:h-full flex-col border-r border-[var(--su-glass-border)] shadow-2xl animate-in slide-in-from-left duration-150 select-none overflow-hidden text-[var(--su-text-primary)] shrink-0`}
       >
-        {/* Drawer Header: SLATE WHITEBOARD logo */}
-        <div
-          className="p-3 border-b flex items-center justify-between shrink-0"
-          style={{ borderColor: THEME.borderMain }}
-        >
+        {/* Drawer Header */}
+        <div className="p-3 border-b border-[var(--su-glass-border)] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <Logo className="w-7 h-7" showText={false} />
             <div className="leading-tight">
-              <span className="font-bold text-xs tracking-wider uppercase block" style={{ color: THEME.mainText }}>
+              <span className="font-bold text-xs tracking-wider uppercase block text-[var(--su-text-primary)]">
                 Foundry
               </span>
-              <span className="text-[10px] tracking-wide" style={{ color: THEME.secondaryText }}>
+              <span className="text-[10px] tracking-wide text-[var(--su-text-secondary)]">
                 Workspace Foundation
               </span>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-md transition-colors cursor-pointer"
-            style={{ color: THEME.secondaryText }}
-            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = THEME.menuHover)}
-            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
-            title="Close menu (Esc)"
-            aria-label="Close menu"
-          >
-            <X size={15} />
-          </button>
+          <span className="hidden sm:inline-flex">
+            <button
+              onClick={onClose}
+              className="sg-icon-button p-1.5 rounded-lg text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] cursor-pointer"
+              title="Close menu (Esc)"
+              aria-label="Close menu"
+            >
+              <X size={15} />
+            </button>
+          </span>
         </div>
 
         {/* Primary Action: + NEW BOARD */}
@@ -225,13 +338,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
               onNewBoard();
               onClose();
             }}
-            className="w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
-            style={{
-              backgroundColor: THEME.selected, // #667B63 sage
-              color: "var(--su-text-on-accent, #0B0D0F)", // dark text: white on #BCE5F8 was 1.3:1
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.filter = "brightness(1.1)")}
-            onMouseLeave={(e) => (e.currentTarget.style.filter = "none")}
+            className="su-btn su-btn-primary w-full py-2 px-3 rounded-[10px] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
           >
             <Plus size={15} strokeWidth={2.5} />
             <span className="tracking-wide">NEW BOARD</span>
@@ -240,27 +347,19 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
 
         {/* Quick Search */}
         <div className="px-3 pb-2 shrink-0">
-          <div
-            className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-colors"
-            style={{
-              backgroundColor: THEME.mainBar, // #17191C
-              borderColor: THEME.borderMain,
-              color: THEME.mainText,
-            }}
-          >
-            <Search size={13} style={{ color: THEME.secondaryText }} />
+          <div className="foundry-glass-input flex items-center gap-2 px-2.5 py-1.5 rounded-[10px] text-xs transition-colors">
+            <Search size={13} className="text-[var(--su-text-secondary)] shrink-0" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search boards..."
-              className="bg-transparent border-none outline-hidden w-full min-h-6 text-xs placeholder:text-[#909891]"
+              className="bg-transparent border-none outline-hidden w-full min-h-6 text-xs text-[var(--su-text-primary)] placeholder:text-[var(--su-text-secondary)]"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery("")}
-                className="text-[11px] hover:opacity-80"
-                style={{ color: THEME.secondaryText }}
+                className="text-[11px] text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] cursor-pointer"
               >
                 ✕
               </button>
@@ -272,7 +371,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
         <div className="flex-1 foundry-scroll-area overflow-y-auto px-2 space-y-4 text-xs">
           {/* SECTION: STUDIOS */}
           <div>
-            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#BCE5F8]">
+            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--su-accent)]">
               Studios (Priority)
             </div>
             <div className="space-y-0.5">
@@ -281,9 +380,9 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   studioManager.setCurrentStudio("education-studio");
                   onClose();
                 }}
-                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer hover:bg-[#292C30] text-[#E8EAED]"
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer text-[var(--su-text-primary)]"
               >
-                <GraduationCap size={14} className="text-[#BCE5F8]" />
+                <GraduationCap size={14} className="text-[var(--su-accent)]" />
                 <span className="font-semibold">Education Studio</span>
               </button>
               <button
@@ -291,9 +390,9 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   studioManager.setCurrentStudio("research-studio");
                   onClose();
                 }}
-                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer hover:bg-[#292C30] text-[#E8EAED]"
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer text-[var(--su-text-primary)]"
               >
-                <BookOpen size={14} className="text-[#B8A5F5]" />
+                <BookOpen size={14} className="text-[var(--su-accent-2,#a78bfa)]" />
                 <span className="font-semibold">Research Studio</span>
               </button>
             </div>
@@ -301,121 +400,50 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
 
           {/* SECTION: WORKSPACE */}
           <div>
-            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: THEME.secondaryText }}>
+            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--su-text-secondary)]">
               Workspace
             </div>
             <div className="space-y-0.5">
-              <button
-                onClick={() => {
-                  setActiveTab("home");
-                  setSelectedProject(null);
-                }}
-                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
-                style={{
-                  backgroundColor: activeTab === "home" && !selectedProject ? THEME.menuHover : "transparent",
-                  color: activeTab === "home" && !selectedProject ? THEME.mainText : THEME.secondaryText,
-                }}
-                onMouseEnter={(e) => {
-                  if (activeTab !== "home" || selectedProject) e.currentTarget.style.backgroundColor = THEME.menuHover;
-                }}
-                onMouseLeave={(e) => {
-                  if (activeTab !== "home" || selectedProject) e.currentTarget.style.backgroundColor = "transparent";
-                }}
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full"
-                  style={{ backgroundColor: activeTab === "home" && !selectedProject ? THEME.selected : "transparent" }}
-                />
-                <Home size={14} />
-                <span className="font-medium">Home</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setActiveTab("recent");
-                  setSelectedProject(null);
-                }}
-                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
-                style={{
-                  backgroundColor: activeTab === "recent" && !selectedProject ? THEME.menuHover : "transparent",
-                  color: activeTab === "recent" && !selectedProject ? THEME.mainText : THEME.secondaryText,
-                }}
-                onMouseEnter={(e) => {
-                  if (activeTab !== "recent" || selectedProject) e.currentTarget.style.backgroundColor = THEME.menuHover;
-                }}
-                onMouseLeave={(e) => {
-                  if (activeTab !== "recent" || selectedProject) e.currentTarget.style.backgroundColor = "transparent";
-                }}
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full"
-                  style={{ backgroundColor: activeTab === "recent" && !selectedProject ? THEME.selected : "transparent" }}
-                />
-                <Clock size={14} />
-                <span className="font-medium">Recent</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setActiveTab("favorites");
-                  setSelectedProject(null);
-                }}
-                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
-                style={{
-                  backgroundColor: activeTab === "favorites" && !selectedProject ? THEME.menuHover : "transparent",
-                  color: activeTab === "favorites" && !selectedProject ? THEME.mainText : THEME.secondaryText,
-                }}
-                onMouseEnter={(e) => {
-                  if (activeTab !== "favorites" || selectedProject) e.currentTarget.style.backgroundColor = THEME.menuHover;
-                }}
-                onMouseLeave={(e) => {
-                  if (activeTab !== "favorites" || selectedProject) e.currentTarget.style.backgroundColor = "transparent";
-                }}
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full"
-                  style={{ backgroundColor: activeTab === "favorites" && !selectedProject ? THEME.selected : "transparent" }}
-                />
-                <Star size={14} />
-                <span className="font-medium">Favorites</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setActiveTab("shared");
-                  setSelectedProject(null);
-                }}
-                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
-                style={{
-                  backgroundColor: activeTab === "shared" && !selectedProject ? THEME.menuHover : "transparent",
-                  color: activeTab === "shared" && !selectedProject ? THEME.mainText : THEME.secondaryText,
-                }}
-                onMouseEnter={(e) => {
-                  if (activeTab !== "shared" || selectedProject) e.currentTarget.style.backgroundColor = THEME.menuHover;
-                }}
-                onMouseLeave={(e) => {
-                  if (activeTab !== "shared" || selectedProject) e.currentTarget.style.backgroundColor = "transparent";
-                }}
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full"
-                  style={{ backgroundColor: activeTab === "shared" && !selectedProject ? THEME.selected : "transparent" }}
-                />
-                <Users size={14} />
-                <span className="font-medium">Shared With Me</span>
-              </button>
+              {(
+                [
+                  { id: "home", label: "Home", Icon: Home },
+                  { id: "recent", label: "Recent", Icon: Clock },
+                  { id: "favorites", label: "Favorites", Icon: Star },
+                  { id: "shared", label: "Shared With Me", Icon: Users },
+                ] as const
+              ).map(({ id, label, Icon }) => {
+                const isSelected = activeTab === id && !selectedProject;
+                return (
+                  <button
+                    key={id}
+                    onClick={() => {
+                      setActiveTab(id);
+                      setSelectedProject(null);
+                    }}
+                    className={`foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
+                      isSelected
+                        ? "bg-[var(--su-bg-control-hover)] text-[var(--su-text-primary)]"
+                        : "text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
+                    }`}
+                  >
+                    <span
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: isSelected ? "var(--su-accent)" : "transparent" }}
+                    />
+                    <Icon size={14} />
+                    <span className="font-medium">{label}</span>
+                  </button>
+                );
+              })}
 
               <button
                 onClick={() => {
                   window.dispatchEvent(new CustomEvent("foundry:open-slate-library"));
                   onClose();
                 }}
-                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
-                style={{ color: THEME.secondaryText }}
-                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = THEME.menuHover)}
-                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
               >
-                <BookOpen size={14} style={{ color: "#9ecbff" }} />
+                <BookOpen size={14} className="text-[var(--su-accent)]" />
                 <span className="font-medium">Slate Notes Library</span>
               </button>
             </div>
@@ -423,11 +451,11 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
 
           {/* SECTION: PROJECTS */}
           <div>
-            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider flex items-center justify-between" style={{ color: THEME.secondaryText }}>
+            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider flex items-center justify-between text-[var(--su-text-secondary)]">
               <span>Projects</span>
               <button
                 onClick={() => setIsAddingProject(!isAddingProject)}
-                className="hover:text-white transition-colors cursor-pointer min-w-6 min-h-6 inline-flex items-center justify-center rounded"
+                className="hover:text-[var(--su-text-primary)] transition-colors cursor-pointer min-w-6 min-h-6 inline-flex items-center justify-center rounded"
                 title="Add Project"
                 aria-label="Add project"
               >
@@ -436,31 +464,31 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
             </div>
 
             <div className="space-y-0.5">
-              {projects.map((proj) => (
-                <button
-                  key={proj}
-                  onClick={() => {
-                    setSelectedProject(selectedProject === proj ? null : proj);
-                  }}
-                  className="foundry-menu-item w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
-                  style={{
-                    backgroundColor: selectedProject === proj ? THEME.menuHover : "transparent",
-                    color: selectedProject === proj ? THEME.mainText : THEME.secondaryText,
-                  }}
-                  onMouseEnter={(e) => {
-                    if (selectedProject !== proj) e.currentTarget.style.backgroundColor = THEME.menuHover;
-                  }}
-                  onMouseLeave={(e) => {
-                    if (selectedProject !== proj) e.currentTarget.style.backgroundColor = "transparent";
-                  }}
-                >
-                  <div className="flex items-center gap-2 truncate">
-                    <Folder size={14} style={{ color: selectedProject === proj ? THEME.warmHighlight : THEME.secondaryText }} />
-                    <span className="font-medium truncate">{proj}</span>
-                  </div>
-                  <ChevronRight size={12} className="opacity-40" />
-                </button>
-              ))}
+              {projects.map((proj) => {
+                const isProjSelected = selectedProject === proj;
+                return (
+                  <button
+                    key={proj}
+                    onClick={() => {
+                      setSelectedProject(isProjSelected ? null : proj);
+                    }}
+                    className={`foundry-menu-item w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
+                      isProjSelected
+                        ? "bg-[var(--su-bg-control-hover)] text-[var(--su-text-primary)]"
+                        : "text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <Folder
+                        size={14}
+                        className={isProjSelected ? "text-[var(--su-warning)]" : "text-[var(--su-text-secondary)]"}
+                      />
+                      <span className="font-medium truncate">{proj}</span>
+                    </div>
+                    <ChevronRight size={12} className="opacity-40" />
+                  </button>
+                );
+              })}
 
               {isAddingProject && (
                 <div className="p-1.5 flex items-center gap-1.5">
@@ -471,13 +499,11 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                     onKeyDown={(e) => e.key === "Enter" && handleCreateProject()}
                     placeholder="Project name..."
                     autoFocus
-                    className="flex-1 px-2 py-1 text-xs rounded border bg-black/20 outline-hidden"
-                    style={{ borderColor: THEME.borderMain, color: THEME.mainText }}
+                    className="foundry-glass-input flex-1 px-2 py-1 text-xs rounded-lg outline-hidden text-[var(--su-text-primary)]"
                   />
                   <button
                     onClick={handleCreateProject}
-                    className="p-1 rounded text-xs cursor-pointer"
-                    style={{ backgroundColor: THEME.selected, color: "#FFFFFF" }}
+                    className="p-1.5 rounded-lg text-xs cursor-pointer bg-[var(--su-accent)] text-[var(--su-text-on-accent)]"
                   >
                     <Check size={12} />
                   </button>
@@ -487,8 +513,8 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
           </div>
 
           {/* ACTIVE BOARDS LIST */}
-          <div className="border-t pt-2" style={{ borderColor: THEME.borderMain }}>
-            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: THEME.secondaryText }}>
+          <div className="border-t border-[var(--su-glass-border)] pt-2">
+            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--su-text-secondary)]">
               {selectedProject ? `${selectedProject} Boards` : "Boards"}
             </div>
             <div className="space-y-0.5">
@@ -499,17 +525,11 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                 return (
                   <div
                     key={board.id}
-                    className="group flex items-center justify-between px-2.5 py-1.5 rounded-md transition-colors"
-                    style={{
-                      backgroundColor: isActive ? THEME.menuHover : "transparent",
-                      color: isActive ? THEME.mainText : THEME.secondaryText,
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!isActive) e.currentTarget.style.backgroundColor = THEME.menuHover;
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!isActive) e.currentTarget.style.backgroundColor = "transparent";
-                    }}
+                    className={`foundry-menu-item group flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-colors ${
+                      isActive
+                        ? "bg-[var(--su-bg-control-hover)] text-[var(--su-text-primary)]"
+                        : "text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
+                    }`}
                   >
                     <button
                       onClick={() => {
@@ -520,14 +540,16 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                     >
                       <span
                         className="w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: isActive ? THEME.selected : THEME.borderMain }}
+                        style={{
+                          backgroundColor: isActive ? "var(--su-accent)" : "var(--su-glass-border)",
+                        }}
                       />
-                      <span className={`truncate text-xs ${isActive ? "font-semibold text-white" : ""}`}>
+                      <span className={`truncate text-xs ${isActive ? "font-semibold text-[var(--su-text-primary)]" : ""}`}>
                         {board.title}
                       </span>
                     </button>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[11px]" style={{ color: THEME.secondaryText }}>{board.updatedAt}</span>
+                      <span className="text-[11px] text-[var(--su-text-secondary)] tabular-nums">{board.updatedAtLabel}</span>
                       {onDeleteBoard && board.id !== "default" && (
                         <button
                           onClick={(e) => {
@@ -536,7 +558,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                               onDeleteBoard(board.id);
                             }
                           }}
-                          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-red-400 min-w-6 min-h-6 inline-flex items-center justify-center rounded transition-opacity cursor-pointer text-stone-400"
+                          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-[var(--su-danger)] min-w-6 min-h-6 inline-flex items-center justify-center rounded transition-opacity cursor-pointer text-[var(--su-text-secondary)]"
                           title="Delete board"
                           aria-label={`Delete board ${board.title}`}
                         >
@@ -551,8 +573,8 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
           </div>
 
           {/* SECTION: RESOURCES */}
-          <div className="border-t pt-2" style={{ borderColor: THEME.borderMain }}>
-            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: THEME.secondaryText }}>
+          <div className="border-t border-[var(--su-glass-border)] pt-2">
+            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--su-text-secondary)]">
               Resources
             </div>
             <div className="space-y-0.5">
@@ -561,18 +583,9 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   onOpenTemplates();
                   onClose();
                 }}
-                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
-                style={{ color: THEME.secondaryText }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = THEME.menuHover;
-                  e.currentTarget.style.color = THEME.mainText;
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "transparent";
-                  e.currentTarget.style.color = THEME.secondaryText;
-                }}
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
               >
-                <Sparkles size={14} style={{ color: THEME.warmHighlight }} />
+                <Sparkles size={14} className="text-[var(--su-warning)]" />
                 <span>Templates</span>
               </button>
 
@@ -581,16 +594,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   onOpenImports();
                   onClose();
                 }}
-                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
-                style={{ color: THEME.secondaryText }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = THEME.menuHover;
-                  e.currentTarget.style.color = THEME.mainText;
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "transparent";
-                  e.currentTarget.style.color = THEME.secondaryText;
-                }}
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
               >
                 <Upload size={14} />
                 <span>Imports (HTML & JSON)</span>
@@ -599,8 +603,8 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
           </div>
 
           {/* SECTION: SYSTEM */}
-          <div className="border-t pt-2" style={{ borderColor: THEME.borderMain }}>
-            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: THEME.secondaryText }}>
+          <div className="border-t border-[var(--su-glass-border)] pt-2">
+            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--su-text-secondary)]">
               System
             </div>
             <div className="space-y-0.5">
@@ -609,22 +613,13 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   onOpenShortcuts();
                   onClose();
                 }}
-                className="foundry-menu-item w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
-                style={{ color: THEME.secondaryText }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = THEME.menuHover;
-                  e.currentTarget.style.color = THEME.mainText;
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "transparent";
-                  e.currentTarget.style.color = THEME.secondaryText;
-                }}
+                className="foundry-menu-item w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
               >
                 <div className="flex items-center gap-2">
                   <HelpCircle size={14} />
                   <span>Keyboard Shortcuts</span>
                 </div>
-                <kbd className="text-[10px] font-mono px-1 rounded bg-black/20">?</kbd>
+                <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--su-bg-control)] border border-[var(--su-glass-border)]">?</kbd>
               </button>
 
               <button
@@ -632,16 +627,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   if (onOpenStudentHub) onOpenStudentHub();
                   onClose();
                 }}
-                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
-                style={{ color: THEME.secondaryText }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = THEME.menuHover;
-                  e.currentTarget.style.color = THEME.mainText;
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "transparent";
-                  e.currentTarget.style.color = THEME.secondaryText;
-                }}
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
               >
                 <div className="flex items-center gap-2">
                   <Users size={14} />
@@ -654,16 +640,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   if (onOpenSettings) onOpenSettings();
                   onClose();
                 }}
-                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-left transition-colors cursor-pointer"
-                style={{ color: THEME.secondaryText }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = THEME.menuHover;
-                  e.currentTarget.style.color = THEME.mainText;
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "transparent";
-                  e.currentTarget.style.color = THEME.secondaryText;
-                }}
+                className="foundry-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
               >
                 <Settings size={14} />
                 <span>Settings</span>
@@ -673,21 +650,13 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
         </div>
 
         {/* Bottom Profile Bar: User Avatar + Name (click to open Account Panel) + Settings Icon */}
-        <div
-          className="p-3 border-t flex items-center justify-between gap-2 shrink-0"
-          style={{
-            borderColor: THEME.borderMain,
-            backgroundColor: THEME.mainBar,
-          }}
-        >
+        <div className="p-3 border-t border-[var(--su-glass-border)] bg-[var(--su-bg-control)] flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {
               if (onOpenAccount) onOpenAccount();
             }}
-            className="flex items-center gap-2.5 min-w-0 flex-1 text-left p-1 -m-1 rounded-lg transition-colors cursor-pointer"
-            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = THEME.menuHover)}
-            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
+            className="foundry-menu-item flex items-center gap-2.5 min-w-0 flex-1 text-left p-1 -m-1 rounded-lg transition-colors cursor-pointer"
             title="Account & Sign-in"
           >
             {currentUser.photoUrl && !avatarImgError ? (
@@ -696,21 +665,24 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                 alt={currentUser.name}
                 referrerPolicy="no-referrer"
                 onError={() => setAvatarImgError(true)}
-                className="w-7 h-7 rounded-full object-cover shrink-0 border border-white/15 shadow-xs"
+                className="w-7 h-7 rounded-full object-cover shrink-0 border border-[var(--su-glass-border)] shadow-xs"
               />
             ) : (
               <div
                 className="w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 shadow-xs"
-                style={{ backgroundColor: currentUser.color || THEME.selected, color: avatarTextColor(currentUser.color || THEME.selected) }}
+                style={{
+                  backgroundColor: currentUser.color || "var(--su-accent)",
+                  color: currentUser.color ? avatarTextColor(currentUser.color) : "var(--su-text-on-accent)",
+                }}
               >
                 {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : "G"}
               </div>
             )}
             <div className="truncate">
-              <span className="font-semibold text-xs truncate block" style={{ color: THEME.mainText }}>
+              <span className="font-semibold text-xs truncate block text-[var(--su-text-primary)]">
                 {currentUser.name || "Guest"}
               </span>
-              <span className="text-[11px] truncate block" style={{ color: THEME.secondaryText }}>
+              <span className="text-[11px] truncate block text-[var(--su-text-secondary)]">
                 {currentUser.email || "Not signed in"}
               </span>
             </div>
@@ -722,21 +694,41 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
               if (onOpenSettings) onOpenSettings();
               onClose();
             }}
-            className="p-1.5 rounded-md transition-colors cursor-pointer shrink-0"
-            style={{ color: THEME.secondaryText }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = THEME.menuHover;
-              e.currentTarget.style.color = THEME.mainText;
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = "transparent";
-              e.currentTarget.style.color = THEME.secondaryText;
-            }}
+            className="sg-icon-button p-1.5 rounded-lg text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] cursor-pointer shrink-0"
             title="Account & Board Settings"
           >
             <Settings size={16} />
           </button>
         </div>
+      </div>
+
+      {/* UI-01: Two-column visual Workspace Preview Gallery immediately beside sidebar */}
+      <div
+        ref={galleryWrapperRef}
+        className={`${mobilePane === "gallery" ? "flex" : "hidden"} sm:flex flex-1 min-w-0 h-full overflow-hidden`}
+      >
+        <WorkspacePreviewGallery
+          boards={filteredBoards}
+          activeTab={activeTab}
+          selectedProject={selectedProject}
+          searchQuery={searchQuery}
+          projects={projects}
+          currentBoardId={currentBoardId}
+          isLoading={isLoadingBoards}
+          isDarkMode={isDarkMode}
+          thumbnailVersion={thumbnailVersion}
+          onSelectBoard={(id) => {
+            onSelectBoard(id);
+            onClose();
+          }}
+          onToggleFavorite={handleToggleFavorite}
+          onAssignProject={handleAssignProject}
+          onClearFilters={handleClearFilters}
+          onNewBoard={() => {
+            onNewBoard();
+            onClose();
+          }}
+        />
       </div>
     </div>
   );

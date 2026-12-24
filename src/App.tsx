@@ -29,13 +29,27 @@ import { DrawingToolbar } from "./components/DrawingToolbar";
 import { VectorToolbar } from "./components/VectorToolbar";
 import { PropertiesPanel } from "./components/PropertiesPanel";
 import { StatusBar } from "./components/StatusBar";
+import { PageThumbnailStrip } from "./components/pages/PageThumbnailStrip";
+import { PageOverviewModal } from "./components/pages/PageOverviewModal";
+import {
+  DEFAULT_PAGE_ID,
+  createPageId,
+  duplicatePageElements,
+  filterElementsForPage,
+  getBoardPages,
+  isPageMetaElement,
+  nextDefaultPageName,
+  reorderPagesList,
+  sanitizePageName,
+} from "./utils/boardPages";
 import { BoardSearchModal } from "./components/BoardSearchModal";
 import { ExportModal } from "./components/ExportModal";
 import { SettingsModal, SettingsTab } from "./components/SettingsModal";
 import { EducationSettingsHost } from "./components/settings/EducationSettingsHost";
+import { WallpaperPickerModal } from "./components/WallpaperControls";
 import { GoogleConfirmModal } from "./components/GoogleConfirmModal";
 import { AccountLoginPanel } from "./components/AccountLoginPanel";
-import { StickyNotesPanel } from "./components/StickyNotesPanel";
+import { StickyNotesPanel, STICKY_WINDOW_ID } from "./components/StickyNotesPanel";
 import { SlateNotesLibraryPanel } from "./components/SlateNotesLibraryPanel";
 import { LessonNotebookPanel } from "./components/LessonNotebookPanel";
 import { buildSlateDocumentElements, SlateInsertRequest } from "./services/slateLibrary/insertSlateDocuments";
@@ -129,11 +143,13 @@ export default function App() {
     boardTitle,
     setBoardTitle,
     boardsList,
+    isLoadingBoards,
+    refreshBoards,
     switchBoard,
     createBoard,
     deleteBoard,
     duplicateBoard,
-    elements,
+    elements: allBoardElements,
     activeUsers,
     currentUser,
     connectionStatus,
@@ -152,6 +168,10 @@ export default function App() {
     batchUpdateElements,
     deleteElements,
     replaceBoard,
+    setHistoryPage,
+    savePageMeta,
+    duplicatePageState,
+    deletePageState,
     sendCursor,
     undo,
     redo,
@@ -169,6 +189,79 @@ export default function App() {
     sendReactionBurst,
     sendPresentationSlide,
   } = useRealtimeBoard();
+
+  // UI-08: Board Pages derived from existing board storage (legacy boards synthesize Page 1).
+  const boardPages = useMemo(() => getBoardPages(allBoardElements), [allBoardElements]);
+  const hasExplicitPageMeta = useMemo(() => allBoardElements.some(isPageMetaElement), [allBoardElements]);
+  const legacyPageId = boardPages[0]?.id || DEFAULT_PAGE_ID;
+  const [activePageId, setActivePageId] = useState<string>(DEFAULT_PAGE_ID);
+  const [isPageStripOpen, setIsPageStripOpen] = useState(false);
+  const [isPageOverviewOpen, setIsPageOverviewOpen] = useState(false);
+  const pageViewportsRef = React.useRef<Map<string, Viewport>>(new Map());
+  const boardPagesRef = React.useRef(boardPages);
+  boardPagesRef.current = boardPages;
+
+  const resolvedActivePageId = useMemo(
+    () => (boardPages.some((p) => p.id === activePageId) ? activePageId : legacyPageId),
+    [boardPages, activePageId, legacyPageId]
+  );
+  const currentPageIndex = useMemo(
+    () => Math.max(0, boardPages.findIndex((p) => p.id === resolvedActivePageId)),
+    [boardPages, resolvedActivePageId]
+  );
+
+  // Scoped elements for the active page (never contains hidden page-meta records).
+  const elements = useMemo(
+    () => filterElementsForPage(allBoardElements, resolvedActivePageId, legacyPageId),
+    [allBoardElements, resolvedActivePageId, legacyPageId]
+  );
+
+  const pagesWithElements = useMemo(
+    () =>
+      boardPages.map((page) => ({
+        page,
+        elements: filterElementsForPage(allBoardElements, page.id, legacyPageId),
+      })),
+    [boardPages, allBoardElements, legacyPageId]
+  );
+
+  // Keep per-page undo/redo stacks and new-element tagging aligned with the active page.
+  useEffect(() => {
+    setHistoryPage(resolvedActivePageId);
+    if (resolvedActivePageId !== activePageId) {
+      setActivePageId(resolvedActivePageId);
+    }
+  }, [resolvedActivePageId, activePageId, setHistoryPage]);
+
+  // Seed local viewport cache from persisted page metadata when boards/pages load.
+  useEffect(() => {
+    boardPages.forEach((p) => {
+      if (p.viewport && !pageViewportsRef.current.has(p.id)) {
+        pageViewportsRef.current.set(p.id, p.viewport);
+      }
+    });
+  }, [boardPages]);
+
+  // Reset/restore active page when switching boards.
+  useEffect(() => {
+    if (!boardId) return;
+    pageViewportsRef.current.clear();
+    let restored = DEFAULT_PAGE_ID;
+    try {
+      const saved = sessionStorage.getItem(`foundry.activePage.${boardId}`);
+      if (saved && saved.trim()) restored = saved.trim();
+    } catch {}
+    setActivePageId(restored);
+    setHistoryPage(restored);
+  }, [boardId, setHistoryPage]);
+
+  // Persist active page selection per tab session for seamless reload recovery.
+  useEffect(() => {
+    if (!boardId || !resolvedActivePageId) return;
+    try {
+      sessionStorage.setItem(`foundry.activePage.${boardId}`, resolvedActivePageId);
+    } catch {}
+  }, [boardId, resolvedActivePageId]);
 
   // Navigation & Viewport camera
   const [viewport, setViewport] = useState<Viewport>({
@@ -214,6 +307,49 @@ export default function App() {
       saveStateManager.saveSession(boardId, viewport);
     }
   }, [boardId, viewport]);
+
+  // Keep per-page viewport memory updated (and persist into page-meta once multi-page metadata exists).
+  const latestViewportRef = React.useRef<Viewport>(viewport);
+  latestViewportRef.current = viewport;
+  useEffect(() => {
+    if (!resolvedActivePageId) return;
+    pageViewportsRef.current.set(resolvedActivePageId, viewport);
+    if (!hasExplicitPageMeta) return;
+    const handle = setTimeout(() => {
+      const currentPages = boardPagesRef.current;
+      const target = currentPages.find((p) => p.id === resolvedActivePageId);
+      if (!target) return;
+      const prevV = target.viewport;
+      if (
+        prevV &&
+        Math.abs(prevV.x - viewport.x) < 2 &&
+        Math.abs(prevV.y - viewport.y) < 2 &&
+        Math.abs(prevV.zoom - viewport.zoom) < 0.005
+      ) {
+        return;
+      }
+      const nextPages = currentPages.map((p) =>
+        p.id === resolvedActivePageId
+          ? { ...p, viewport: { x: viewport.x, y: viewport.y, zoom: viewport.zoom } }
+          : p
+      );
+      savePageMeta(nextPages);
+    }, 900);
+    return () => clearTimeout(handle);
+  }, [viewport, resolvedActivePageId, hasExplicitPageMeta, savePageMeta]);
+
+  // Restore saved viewport when reopening a multi-page board.
+  const restoredPageViewportForRef = React.useRef<string>("");
+  useEffect(() => {
+    const key = `${boardId}:${resolvedActivePageId}`;
+    if (!hasExplicitPageMeta || restoredPageViewportForRef.current === key) return;
+    const targetPage = boardPages.find((p) => p.id === resolvedActivePageId);
+    if (targetPage?.viewport) {
+      setViewport(targetPage.viewport);
+      pageViewportsRef.current.set(resolvedActivePageId, targetPage.viewport);
+      restoredPageViewportForRef.current = key;
+    }
+  }, [boardId, resolvedActivePageId, hasExplicitPageMeta, boardPages]);
 
   // Tools & Selection
   const [activeTool, setActiveTool] = useState<ToolType>("select");
@@ -274,6 +410,7 @@ export default function App() {
   const [showAiAssistantModal, setShowAiAssistantModal] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showWallpaperModal, setShowWallpaperModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>("general");
   const eduControllerRef = React.useRef<any>(null);
@@ -288,6 +425,45 @@ export default function App() {
   const [isPropertiesPanelOpen, setIsPropertiesPanelOpen] = useState(false);
   const [followingUserId, setFollowingUserId] = useState<string | null>(null);
   const [showPeerCursors, setShowPeerCursors] = useState(true);
+  const [isStickyNotesOpen, setIsStickyNotesOpen] = useState(() => {
+    const w = windowManager.getWindow(STICKY_WINDOW_ID);
+    return Boolean(w?.visible && w?.state !== "minimized");
+  });
+
+  useEffect(() => {
+    const sync = () => {
+      const w = windowManager.getWindow(STICKY_WINDOW_ID);
+      setIsStickyNotesOpen(Boolean(w?.visible && w?.state !== "minimized"));
+    };
+    sync();
+    return windowManager.subscribe(sync);
+  }, []);
+
+  const handleToggleStickyNotes = () => {
+    let w = windowManager.getWindow(STICKY_WINDOW_ID);
+    if (!w) {
+      windowManager.register({
+        windowId: STICKY_WINDOW_ID,
+        appId: "sticky-notes",
+        title: "Sticky Notes Studio",
+        displayMode: "floating",
+        position: { x: Math.max(20, window.innerWidth - 440), y: 70 },
+        size: { width: 396, height: 640 },
+        state: "normal",
+        visible: true,
+        zIndex: FOUNDRY_Z_LAYERS.floatingWorkspaceMin + 2,
+        resizable: true,
+        draggable: true,
+      });
+      windowManager.open(STICKY_WINDOW_ID);
+      return;
+    }
+    if (w.visible && w.state !== "minimized") {
+      windowManager.focus(STICKY_WINDOW_ID);
+    } else {
+      windowManager.open(STICKY_WINDOW_ID);
+    }
+  };
 
   useEffect(() => {
     const timer = window.setTimeout(() => setAuthCheckFallback(true), 400);
@@ -323,6 +499,21 @@ export default function App() {
     (accountPanelState === "open" ||
       (accountPanelState === "auto" && isAuthReady && !googleState.accountAuthenticated));
 
+  // Local student sign-in (cookie session). Shown when no Firebase account is signed in.
+  const [localStudentId, setLocalStudentId] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/student/session")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.authenticated && typeof data.studentId === "string") setLocalStudentId(data.studentId);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const effectiveCurrentUser = useMemo(() => {
     if (googleState.accountAuthenticated) {
       const displayName =
@@ -336,6 +527,15 @@ export default function App() {
         photoUrl: googleState.photoUrl || null,
       };
     }
+    if (localStudentId) {
+      return {
+        id: currentUser.id,
+        name: localStudentId,
+        color: currentUser.color,
+        email: "Local student sign-in",
+        photoUrl: null,
+      };
+    }
     return {
       id: currentUser.id,
       name: "Guest",
@@ -345,6 +545,7 @@ export default function App() {
     };
   }, [
     currentUser,
+    localStudentId,
     googleState.accountAuthenticated,
     googleState.displayName,
     googleState.email,
@@ -352,14 +553,30 @@ export default function App() {
   ]);
 
   // Canvas View & Interaction Settings
-  const [gridEnabled, setGridEnabled] = useState(true);
+  const [gridEnabled, setGridEnabled] = useState<boolean>(
+    () => settingsManager.getSettings().wallpaper?.gridVisible ?? true
+  );
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [guidesEnabled, setGuidesEnabled] = useState(true);
   const [showMinimap, setShowMinimap] = useState(false);
 
-  // Dark mode state with localStorage persistence (Foundry Dark is default)
+  const [appearancePrefs, setAppearancePrefs] = useState(() => {
+    const app = settingsManager.getSettings().appearance;
+    return {
+      themeMode: app.themeMode,
+      reducedTransparency: Boolean(app.reducedTransparency),
+      reducedMotion: Boolean(app.reducedMotion),
+    };
+  });
+
+  // Dark mode state with localStorage & SettingsManager persistence (Foundry Dark is default)
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     try {
+      const appMode = settingsManager.getSettings().appearance.themeMode;
+      if (appMode === "light") return false;
+      if (appMode === "system" && typeof window !== "undefined") {
+        return window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ?? true;
+      }
       const saved = localStorage.getItem("whiteboard_dark_mode");
       if (saved !== null) {
         return saved === "true";
@@ -376,17 +593,85 @@ export default function App() {
       try {
         localStorage.setItem("whiteboard_dark_mode", String(next));
       } catch {}
+      settingsManager.updateCategory("appearance", { themeMode: next ? "dark" : "light" });
+      return next;
+    });
+  }, []);
+
+  const handleSetGridEnabled = useCallback((value: React.SetStateAction<boolean>) => {
+    setGridEnabled((prev) => {
+      const next = typeof value === "function" ? value(prev) : value;
+      settingsManager.updateCategory("wallpaper", { gridVisible: next });
       return next;
     });
   }, []);
 
   useEffect(() => {
+    const resolveDark = (mode: "dark" | "light" | "system") => {
+      if (mode === "dark") return true;
+      if (mode === "light") return false;
+      return window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ?? true;
+    };
+
+    const syncFromSettings = (next: ReturnType<typeof settingsManager.getSettings>) => {
+      setAppearancePrefs({
+        themeMode: next.appearance.themeMode,
+        reducedTransparency: Boolean(next.appearance.reducedTransparency),
+        reducedMotion: Boolean(next.appearance.reducedMotion),
+      });
+      setGridEnabled(next.wallpaper?.gridVisible ?? true);
+      const resolvedDark = resolveDark(next.appearance.themeMode);
+      setIsDarkMode(resolvedDark);
+      try {
+        localStorage.setItem("whiteboard_dark_mode", String(resolvedDark));
+      } catch {}
+    };
+
+    const unsub = settingsManager.subscribe(syncFromSettings);
+    const media = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const onMediaChange = () => {
+      const current = settingsManager.getSettings();
+      if (current.appearance.themeMode === "system") {
+        setIsDarkMode(resolveDark("system"));
+      }
+    };
+    media?.addEventListener?.("change", onMediaChange);
+    return () => {
+      unsub();
+      media?.removeEventListener?.("change", onMediaChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
     if (isDarkMode) {
-      document.documentElement.classList.add("dark");
+      root.classList.add("dark");
+      root.classList.remove("su-light");
     } else {
-      document.documentElement.classList.remove("dark");
+      root.classList.remove("dark");
+      root.classList.add("su-light");
     }
-  }, [isDarkMode]);
+    if (appearancePrefs.reducedTransparency) {
+      root.setAttribute("data-sg-reduce-transparency", "true");
+    } else {
+      root.removeAttribute("data-sg-reduce-transparency");
+    }
+    if (appearancePrefs.reducedMotion) {
+      root.setAttribute("data-su-reduce-motion", "true");
+    } else {
+      root.removeAttribute("data-su-reduce-motion");
+    }
+    window.dispatchEvent(
+      new CustomEvent("foundry:theme-change", {
+        detail: {
+          isDarkMode,
+          themeMode: appearancePrefs.themeMode,
+          reducedTransparency: appearancePrefs.reducedTransparency,
+          reducedMotion: appearancePrefs.reducedMotion,
+        },
+      })
+    );
+  }, [isDarkMode, appearancePrefs]);
 
   // Phase 1: purge obsolete 3D tilt preferences and CSS camera variables.
   // Saved boards keep their element data untouched; tilted windows simply render flat.
@@ -1036,11 +1321,12 @@ export default function App() {
   const handleSaveNow = React.useCallback(async () => {
     try {
       await saveNow();
+      void refreshBoards();
       showSlateToast("Save confirmed");
     } catch (error: any) {
       showSlateToast(error?.message || "Save could not be confirmed");
     }
-  }, [saveNow, showSlateToast]);
+  }, [saveNow, refreshBoards, showSlateToast]);
   const handleCreateCheckpoint = React.useCallback(async () => {
     try {
       await createCheckpoint("File menu checkpoint", "manual");
@@ -2049,8 +2335,154 @@ export default function App() {
     }
   }, []);
 
-  // Frame slides for presentation mode
+  // Frame slides for presentation mode (scoped to active page)
   const frames = elements.filter((el) => el.type === "frame");
+
+  // UI-08: Board Pages actions (all persisted via existing board storage)
+  const handleSwitchPage = useCallback((targetPageId: string) => {
+    if (!targetPageId || targetPageId === resolvedActivePageId) return;
+    const outgoingViewport = latestViewportRef.current;
+    pageViewportsRef.current.set(resolvedActivePageId, outgoingViewport);
+
+    const targetMeta = boardPagesRef.current.find((p) => p.id === targetPageId);
+    const nextViewport =
+      pageViewportsRef.current.get(targetPageId) ||
+      targetMeta?.viewport || {
+        x: window.innerWidth / 2,
+        y: window.innerHeight / 2,
+        zoom: 1.0,
+      };
+
+    restoredPageViewportForRef.current = `${boardId}:${targetPageId}`;
+    setSelectedIds([]);
+    setEditingId(null);
+    setCurrentSlideIndex(0);
+    setActivePageId(targetPageId);
+    setHistoryPage(targetPageId);
+    setViewport(nextViewport);
+  }, [boardId, resolvedActivePageId, setHistoryPage]);
+
+  const handleCreatePage = useCallback(() => {
+    const now = Date.now();
+    const currentPages = boardPagesRef.current.map((p) =>
+      p.id === resolvedActivePageId ? { ...p, viewport: latestViewportRef.current } : p
+    );
+    const newPage = {
+      id: createPageId(),
+      name: nextDefaultPageName(currentPages),
+      order: currentPages.length,
+      createdAt: now,
+      updatedAt: now,
+      viewport: { x: window.innerWidth / 2, y: window.innerHeight / 2, zoom: 1.0 },
+    };
+    const nextPages = [...currentPages, newPage];
+    pageViewportsRef.current.set(resolvedActivePageId, latestViewportRef.current);
+    pageViewportsRef.current.set(newPage.id, newPage.viewport);
+    savePageMeta(nextPages);
+    restoredPageViewportForRef.current = `${boardId}:${newPage.id}`;
+    setSelectedIds([]);
+    setEditingId(null);
+    setCurrentSlideIndex(0);
+    setActivePageId(newPage.id);
+    setHistoryPage(newPage.id);
+    setViewport(newPage.viewport);
+    setIsPageStripOpen(true);
+  }, [boardId, resolvedActivePageId, savePageMeta, setHistoryPage]);
+
+  const handleRenamePage = useCallback((targetPageId: string, rawName: string) => {
+    const currentPages = boardPagesRef.current;
+    const existing = currentPages.find((p) => p.id === targetPageId);
+    if (!existing) return;
+    const name = sanitizePageName(rawName, existing.name);
+    if (name === existing.name) return;
+    const nextPages = currentPages.map((p) =>
+      p.id === targetPageId ? { ...p, name, updatedAt: Date.now() } : p
+    );
+    savePageMeta(nextPages);
+  }, [savePageMeta]);
+
+  const handleDuplicatePage = useCallback((sourcePageId: string) => {
+    const currentPages = boardPagesRef.current.map((p) =>
+      p.id === resolvedActivePageId ? { ...p, viewport: latestViewportRef.current } : p
+    );
+    const sourceIndex = currentPages.findIndex((p) => p.id === sourcePageId);
+    if (sourceIndex === -1) return;
+    const sourcePage = currentPages[sourceIndex];
+    const sourceElements = filterElementsForPage(allBoardElements, sourcePageId, legacyPageId);
+    const now = Date.now();
+    const newPageId = createPageId();
+    const clonedElements = duplicatePageElements(sourceElements, newPageId);
+    const copiedViewport = pageViewportsRef.current.get(sourcePageId) || sourcePage.viewport || {
+      x: window.innerWidth / 2,
+      y: window.innerHeight / 2,
+      zoom: 1.0,
+    };
+    const newPage = {
+      id: newPageId,
+      name: sanitizePageName(`${sourcePage.name} Copy`, nextDefaultPageName(currentPages)),
+      order: sourceIndex + 1,
+      createdAt: now,
+      updatedAt: now,
+      viewport: { ...copiedViewport },
+    };
+    const nextPages = [
+      ...currentPages.slice(0, sourceIndex + 1),
+      newPage,
+      ...currentPages.slice(sourceIndex + 1),
+    ].map((p, idx) => ({ ...p, order: idx }));
+
+    pageViewportsRef.current.set(newPageId, newPage.viewport);
+    duplicatePageState(clonedElements, nextPages);
+    restoredPageViewportForRef.current = `${boardId}:${newPageId}`;
+    setSelectedIds([]);
+    setEditingId(null);
+    setCurrentSlideIndex(0);
+    setActivePageId(newPageId);
+    setHistoryPage(newPageId);
+    setViewport(newPage.viewport);
+  }, [boardId, resolvedActivePageId, allBoardElements, legacyPageId, duplicatePageState, setHistoryPage]);
+
+  const handleReorderPages = useCallback((fromIndex: number, toIndex: number) => {
+    const nextPages = reorderPagesList(boardPagesRef.current, fromIndex, toIndex);
+    if (nextPages !== boardPagesRef.current) {
+      savePageMeta(nextPages);
+    }
+  }, [savePageMeta]);
+
+  const handleDeletePage = useCallback((targetPageId: string) => {
+    const currentPages = boardPagesRef.current;
+    if (currentPages.length <= 1) return;
+    const targetIdx = currentPages.findIndex((p) => p.id === targetPageId);
+    if (targetIdx === -1) return;
+    const nextPages = currentPages
+      .filter((p) => p.id !== targetPageId)
+      .map((p, idx) => ({ ...p, order: idx }));
+
+    const nextActivePage =
+      targetPageId === resolvedActivePageId
+        ? nextPages[Math.min(targetIdx, nextPages.length - 1)] || nextPages[0]
+        : nextPages.find((p) => p.id === resolvedActivePageId) || nextPages[0];
+
+    pageViewportsRef.current.delete(targetPageId);
+    deletePageState(targetPageId, nextPages);
+
+    if (nextActivePage && nextActivePage.id !== resolvedActivePageId) {
+      const nextViewport =
+        pageViewportsRef.current.get(nextActivePage.id) ||
+        nextActivePage.viewport || {
+          x: window.innerWidth / 2,
+          y: window.innerHeight / 2,
+          zoom: 1.0,
+        };
+      restoredPageViewportForRef.current = `${boardId}:${nextActivePage.id}`;
+      setSelectedIds([]);
+      setEditingId(null);
+      setCurrentSlideIndex(0);
+      setActivePageId(nextActivePage.id);
+      setHistoryPage(nextActivePage.id);
+      setViewport(nextViewport);
+    }
+  }, [boardId, resolvedActivePageId, deletePageState, setHistoryPage]);
 
   const handleSelectSlide = useCallback(
     (index: number) => {
@@ -2256,22 +2688,21 @@ export default function App() {
     <div
       className="w-screen h-screen overflow-hidden relative transition-colors duration-200"
       style={{
-        backgroundColor: isDarkMode ? THEME.canvas : "#F2EFE7",
-        color: isDarkMode ? THEME.primaryText : "#121A1F",
+        backgroundColor: "var(--su-bg-canvas)",
+        color: "var(--su-text-primary)",
       }}
     >
       {/* Clean Board Mode Floating Indicator */}
       {isCleanBoardMode && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[250] flex items-center gap-2.5 px-4 py-1.5 rounded-full backdrop-blur-md border shadow-xl bg-[#17191C]/95 text-[#F5F5F5] border-[#292C30] text-xs select-none pointer-events-auto animate-in fade-in slide-in-from-top-2">
-          <span className="w-2 h-2 rounded-full bg-[#39E58C]" />
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[250] flex items-center gap-2.5 px-4 py-1.5 rounded-full border foundry-glass-popover text-[var(--su-text-primary)] text-xs select-none pointer-events-auto animate-in fade-in slide-in-from-top-2">
           <span className="font-semibold tracking-wide">Clean Board Mode</span>
           <span className="opacity-40">•</span>
-          <span className="text-[#8B929C]">
-            Press <kbd className="font-mono bg-[#202327] px-1.5 py-0.5 rounded text-[11px] border border-[#292C30] text-[#F5F5F5]">`</kbd> to restore UI
+          <span className="text-[var(--su-text-secondary)]">
+            Press <kbd className="font-mono bg-[var(--su-glass-bg-control)] px-1.5 py-0.5 rounded text-[11px] border border-[var(--su-border)] text-[var(--su-text-primary)]">`</kbd> to restore UI
           </span>
           <button
             onClick={() => setIsCleanBoardMode(false)}
-            className="ml-1 p-1 rounded-full hover:bg-[#202327] text-[#8B929C] hover:text-[#F5F5F5] transition-colors cursor-pointer"
+            className="ml-1 p-1 rounded-full hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] transition-colors cursor-pointer"
             title="Exit Clean Board Mode"
           >
             <X size={13} />
@@ -2286,6 +2717,9 @@ export default function App() {
           boardTitle={boardTitle}
           setBoardTitle={setBoardTitle}
           boardsList={boardsList}
+          isLoadingBoards={isLoadingBoards}
+          onRefreshBoards={refreshBoards}
+          thumbnailVersion={lastSavedAt || boardRevision || 0}
           onSelectBoard={(targetId) => switchBoard(targetId)}
           onNewBoard={() => createBoard()}
           onDeleteBoard={(targetId) => deleteBoard(targetId)}
@@ -2313,6 +2747,8 @@ export default function App() {
           onOpenHistory={() => setShowHistoryDrawer(true)}
           onOpenComments={() => setShowCommentsDrawer((prev) => !prev)}
           unresolvedCommentsCount={unresolvedCommentsCount}
+          onToggleStickyNotes={handleToggleStickyNotes}
+          isStickyNotesOpen={isStickyNotesOpen}
           onOpenAiAssistant={handleOpenPrimaryAI}
           onOpenHtmlUpload={() => setShowHtmlUploadModal(true)}
           onOpenSlateLibrary={() => window.dispatchEvent(new CustomEvent("foundry:open-slate-library"))}
@@ -2349,7 +2785,8 @@ export default function App() {
           onDistribute={handleDistribute}
           onInsertTool={handleInsertTool}
           gridEnabled={gridEnabled}
-          onToggleGrid={() => setGridEnabled((prev) => !prev)}
+          onToggleGrid={() => handleSetGridEnabled((prev) => !prev)}
+          onOpenWallpaperPicker={() => setShowWallpaperModal(true)}
           snapEnabled={snapEnabled}
           onToggleSnap={() => setSnapEnabled((prev) => !prev)}
           guidesEnabled={guidesEnabled}
@@ -2376,16 +2813,16 @@ export default function App() {
       {conflictNotice && (
         <div
           id="undo-conflict-notice"
-          className="fixed top-16 left-1/2 -translate-x-1/2 z-[250] flex items-center gap-3 px-4 py-3 rounded-lg border shadow-xl backdrop-blur-md bg-[#17191C]/95 text-[#F5F5F5] border-amber-500/50 max-w-xl transition-all"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-[250] flex items-center gap-3 px-4 py-3 rounded-[14px] border foundry-glass-popover text-[var(--su-text-primary)] border-amber-500/40 max-w-xl transition-all"
         >
-          <div className="p-1.5 rounded-full bg-amber-500/20 text-amber-400 shrink-0">
+          <div className="p-1.5 rounded-full bg-amber-500/20 text-amber-500 shrink-0">
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-xs font-semibold uppercase tracking-wider text-amber-400">
+            <div className="text-xs font-semibold uppercase tracking-wider text-amber-500">
               Undo Conflict Detected
             </div>
-            <div className="text-sm text-stone-300 truncate mt-0.5">
+            <div className="text-sm text-[var(--su-text-secondary)] truncate mt-0.5">
               {conflictNotice.message}
             </div>
           </div>
@@ -2661,6 +3098,43 @@ export default function App() {
           setViewport={setViewport}
           open={showMinimap}
           isDarkMode={isDarkMode}
+          liftForPageStrip={isPageStripOpen && viewMode !== "presentation"}
+        />
+      )}
+
+      {/* UI-08: Collapsible Horizontal Page Thumbnail Strip */}
+      {!isCleanBoardMode && viewMode !== "presentation" && (
+        <PageThumbnailStrip
+          open={isPageStripOpen}
+          pages={pagesWithElements}
+          activePageId={resolvedActivePageId}
+          theme={isDarkMode ? "dark" : "light"}
+          onClose={() => setIsPageStripOpen(false)}
+          onOpenOverview={() => setIsPageOverviewOpen(true)}
+          onSelectPage={handleSwitchPage}
+          onCreatePage={handleCreatePage}
+          onRenamePage={handleRenamePage}
+          onDuplicatePage={handleDuplicatePage}
+          onReorderPages={handleReorderPages}
+          onDeletePage={handleDeletePage}
+        />
+      )}
+
+      {/* UI-08: Page Overview Grid Modal */}
+      {!isCleanBoardMode && (
+        <PageOverviewModal
+          open={isPageOverviewOpen}
+          boardTitle={boardTitle}
+          pages={pagesWithElements}
+          activePageId={resolvedActivePageId}
+          theme={isDarkMode ? "dark" : "light"}
+          onClose={() => setIsPageOverviewOpen(false)}
+          onSelectPage={handleSwitchPage}
+          onCreatePage={handleCreatePage}
+          onRenamePage={handleRenamePage}
+          onDuplicatePage={handleDuplicatePage}
+          onReorderPages={handleReorderPages}
+          onDeletePage={handleDeletePage}
         />
       )}
 
@@ -2673,7 +3147,7 @@ export default function App() {
           selectedElements={selectedElements}
           activeTool={activeTool}
           gridEnabled={gridEnabled}
-          setGridEnabled={setGridEnabled}
+          setGridEnabled={handleSetGridEnabled}
           snapEnabled={snapEnabled}
           setSnapEnabled={setSnapEnabled}
           guidesEnabled={guidesEnabled}
@@ -2687,10 +3161,16 @@ export default function App() {
           onFitToScreen={handleFitToScreen}
           onResetZoom={handleResetZoom}
           onToggleShortcuts={() => setShowShortcutsModal(true)}
+          onOpenWallpaperPicker={() => setShowWallpaperModal(true)}
           saveStatus={effectiveSaveStatus}
           lastSavedAt={lastSavedAt}
           onOpenSaveRecovery={() => openSaveRecovery("settings")}
           isDarkMode={isDarkMode}
+          pagesCount={boardPages.length}
+          currentPageIndex={currentPageIndex}
+          isPageStripOpen={isPageStripOpen}
+          onTogglePageStrip={() => setIsPageStripOpen((prev) => !prev)}
+          onOpenPageOverview={() => setIsPageOverviewOpen(true)}
         />
       )}
 
@@ -2890,9 +3370,16 @@ export default function App() {
         }}
       />
 
+      {/* Wallpaper & Canvas Atmosphere Modal */}
+      <WallpaperPickerModal
+        open={showWallpaperModal}
+        onClose={() => setShowWallpaperModal(false)}
+        onSyncGridToggle={setGridEnabled}
+      />
+
       {/* Phase 2 — Slate Notes Library transient toast */}
       {slateToast && (
-        <div className="fixed bottom-12 left-1/2 -translate-x-1/2 z-[300] px-3 py-1.5 rounded-lg bg-[#20242a] border border-white/10 text-[11px] text-gray-200 shadow-xl pointer-events-none">
+        <div className="fixed bottom-12 left-1/2 -translate-x-1/2 z-[300] px-3 py-1.5 rounded-[10px] foundry-glass-popover border text-[11px] text-[var(--su-text-primary)] pointer-events-none">
           {slateToast}
         </div>
       )}

@@ -48,9 +48,9 @@ const ASSIST_ACTIONS = [
   { value: 'revise', label: 'Revise' },
 ];
 
-const box = 'rounded border border-slate-700 bg-slate-950/60 text-slate-100 text-[11px] px-2 py-1 w-full';
-const btn = 'px-2 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-100 disabled:opacity-40';
-const btnPrimary = 'px-2 py-1 rounded border border-cyan-500/50 bg-cyan-500/20 hover:bg-cyan-500/30 text-[11px] text-cyan-100 disabled:opacity-40';
+const box = 'foundry-glass-input rounded-lg text-[11px] px-2 py-1 w-full';
+const btn = 'su-btn px-2 py-1 text-[11px] disabled:opacity-40 cursor-pointer';
+const btnPrimary = 'su-btn-primary px-2 py-1 rounded-lg text-[11px] disabled:opacity-40 cursor-pointer';
 
 function emptySection(): StudyGuideSection {
   return { heading: 'New section', keyConcepts: [], explanation: '', practiceQuestions: [], sourceRefs: [] };

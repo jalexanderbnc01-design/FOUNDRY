@@ -86,15 +86,27 @@ const HANDLES: { edge: Edge; style: React.CSSProperties; cursor: string }[] = [
   { edge: "se", style: { bottom: -3, right: -3, width: 20, height: 20 }, cursor: "nwse-resize" },
 ];
 
+export type PanelFrameVariant = "compact" | "standard" | "large";
+
 export interface FloatingPanelFrameProps {
   windowId: string;
   winState: FoundryWindow | null;
   title: string;
   icon?: React.ReactNode;
+  /** Shared panel frame size variant. */
+  variant?: PanelFrameVariant;
   /** Extra node next to the title (badges). */
   titleExtra?: React.ReactNode;
   /** Extra header buttons placed before minimize/expand/close. */
   actions?: React.ReactNode;
+  /** Optional loading state rendered with unified frame state styling. */
+  loading?: boolean;
+  /** Optional loading message. */
+  loadingLabel?: string;
+  /** Optional error message rendered with unified frame state styling. */
+  error?: string | null;
+  /** Optional retry callback for the error state. */
+  onRetry?: () => void;
   minWidth?: number;
   minHeight?: number;
   /** Max width when "expanded". */
@@ -107,27 +119,30 @@ export interface FloatingPanelFrameProps {
   keepMounted?: boolean;
   id?: string;
   className?: string;
-  /** Panel background + border classes (default: workspace graphite). */
+  /** Panel background + border override classes. */
   surfaceClassName?: string;
-  /** Title-bar background class. */
+  /** Title-bar extra classes. */
   headerClassName?: string;
   radius?: "lg" | "xl";
   /** Text colour class for the whole panel + title (default light-on-dark). */
   textClassName?: string;
-  /** Title-bar button classes (default light-on-dark). */
+  /** Title-bar button classes (default unified frame control). */
   buttonClassName?: string;
   /** Body padding/overflow classes. */
   bodyClassName?: string;
   children: React.ReactNode;
 }
 
-const DEFAULT_BTN = "w-8 h-7 rounded flex items-center justify-center text-gray-300 hover:bg-white/10 hover:text-white transition-colors";
+const DEFAULT_BTN = "foundry-frame__control";
 
 export const FloatingPanelFrame: React.FC<FloatingPanelFrameProps> = ({
-  windowId, winState, title, icon, titleExtra, actions,
+  windowId, winState, title, icon, variant = "standard", titleExtra, actions,
+  loading = false, loadingLabel = "Loading…", error = null, onRetry,
   minWidth = 320, minHeight = 300, expandedMaxWidth = 720, maxWidth, onClose, keepMounted = false,
-  id, className = "", surfaceClassName = "bg-[#222427] border-[#35383C]", headerClassName = "bg-[#292C30]", radius = "lg", textClassName = "text-gray-200", buttonClassName, bodyClassName = "flex-1 min-h-0 flex flex-col overflow-hidden", children,
+  id, className = "", surfaceClassName = "", headerClassName = "", radius, textClassName = "text-[var(--su-text-primary)]", buttonClassName, bodyClassName = "flex-1 min-h-0 flex flex-col overflow-hidden", children,
 }) => {
+  const effectiveVariant: PanelFrameVariant =
+    radius === "xl" && variant === "standard" ? "large" : (variant as PanelFrameVariant);
   const BTN = buttonClassName ?? DEFAULT_BTN;
   const [interaction, setInteraction] = useState<null | "drag" | Edge>(null);
   const cancelRef = useRef<(() => void) | null>(null);
@@ -277,17 +292,21 @@ export const FloatingPanelFrame: React.FC<FloatingPanelFrameProps> = ({
         aria-label={title}
         data-foundry-floating-panel="true"
         data-foundry-window-id={windowId}
-        className={`foundry-panel fixed flex flex-col ${surfaceClassName} ${textClassName} border ${radius === "xl" ? "rounded-xl" : "rounded-lg"} shadow-2xl select-none ${className}`}
+        data-panel={title}
+        data-fp-variant={effectiveVariant}
+        data-fp-focused={winState.focused ? "true" : "false"}
+        data-fp-minimized={isMinimized ? "true" : "false"}
+        className={`foundry-frame fixed flex flex-col ${surfaceClassName} ${textClassName} select-none ${className}`}
         style={{
           left: `${left}px`, top: `${top}px`, width: `${width}px`,
-          height: isMinimized ? "44px" : `${height}px`,
+          height: isMinimized ? "var(--fp-header-h, 42px)" : `${height}px`,
           zIndex: winState.zIndex,
           display: visible ? "flex" : "none",
         }}
         onPointerDownCapture={() => { if (!winState.focused) windowManager.focus(windowId); }}
       >
         <div
-          className={`foundry-panel-header h-11 px-3 flex items-center justify-between ${headerClassName} border-b border-white/5 ${radius === "xl" ? "rounded-t-xl" : "rounded-t-lg"} cursor-grab active:cursor-grabbing shrink-0`}
+          className={`foundry-frame__header px-3 flex items-center justify-between ${headerClassName} cursor-grab active:cursor-grabbing shrink-0`}
           style={{ touchAction: "none" }}
           onPointerDown={onTitlePointerDown}
           onDoubleClick={(e) => {
@@ -295,9 +314,9 @@ export const FloatingPanelFrame: React.FC<FloatingPanelFrameProps> = ({
             if (isExpanded) windowManager.restore(windowId); else windowManager.expand?.(windowId);
           }}
         >
-          <div className="flex items-center gap-2.5 min-w-0 pointer-events-none">
+          <div className="flex items-center gap-2 min-w-0 pointer-events-none">
             {icon}
-            <span className="text-xs font-medium tracking-tight truncate">{title}</span>
+            <span className="text-xs font-semibold tracking-tight truncate">{title}</span>
             {titleExtra}
           </div>
           <div className="flex items-center gap-1 shrink-0">
@@ -308,13 +327,31 @@ export const FloatingPanelFrame: React.FC<FloatingPanelFrameProps> = ({
             <button className={BTN} onClick={() => (isExpanded ? windowManager.restore(windowId) : windowManager.expand?.(windowId))} title={isExpanded ? "Restore size" : "Expand"} aria-label={isExpanded ? "Restore panel size" : "Expand panel"}>
               <Maximize2 size={13} />
             </button>
-            <button className={`${BTN} hover:!bg-red-600`} onClick={() => { onClose?.(); windowManager.close(windowId); }} title="Close" aria-label="Close panel">
+            <button className={`${BTN} foundry-frame__control--close`} onClick={() => { onClose?.(); windowManager.close(windowId); }} title="Close" aria-label="Close panel">
               <X size={14} />
             </button>
           </div>
         </div>
 
-        <div className={`${bodyClassName} ${radius === "xl" ? "rounded-b-xl" : "rounded-b-lg"}`} style={isMinimized ? { display: "none" } : undefined}>{children}</div>
+        <div className={`foundry-frame__body ${bodyClassName}`} style={isMinimized ? { display: "none" } : undefined}>
+          {loading ? (
+            <div className="foundry-frame__state" role="status" aria-live="polite">
+              <div className="text-xs text-[var(--su-text-muted)]">{loadingLabel}</div>
+            </div>
+          ) : error ? (
+            <div className="foundry-frame__state" role="alert">
+              <div className="text-sm font-semibold text-[var(--su-warning)]">Unable to load {title}</div>
+              <p className="text-xs text-[var(--su-text-muted)] max-w-xs">{error}</p>
+              {onRetry && (
+                <button type="button" onClick={onRetry} className="su-btn mt-1 px-3 py-1 text-xs font-semibold cursor-pointer">
+                  Retry
+                </button>
+              )}
+            </div>
+          ) : (
+            children
+          )}
+        </div>
 
         {!isMinimized && !isExpanded && HANDLES.map((h) => (
           <div
@@ -324,13 +361,10 @@ export const FloatingPanelFrame: React.FC<FloatingPanelFrameProps> = ({
             tabIndex={h.edge === "se" ? 0 : undefined}
             onKeyDown={h.edge === "se" ? onResizeKey : undefined}
             onPointerDown={onHandlePointerDown(h.edge)}
-            className="absolute z-10"
+            className={`absolute z-10 ${h.edge === "se" ? "foundry-frame__resize-se" : ""}`}
             style={{ ...h.style, cursor: h.cursor, touchAction: "none" }}
           >
-            {h.edge === "se" && (
-              <div className="absolute right-0.5 bottom-0.5 w-3 h-3 opacity-50 hover:opacity-100 pointer-events-none"
-                   style={{ background: "linear-gradient(135deg, transparent 55%, rgba(255,255,255,0.6) 55%, rgba(255,255,255,0.6) 65%, transparent 65%, transparent 78%, rgba(255,255,255,0.6) 78%)" }} />
-            )}
+            {h.edge === "se" && <div className="foundry-frame__grip" />}
           </div>
         ))}
       </div>

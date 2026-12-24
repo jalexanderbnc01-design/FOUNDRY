@@ -407,23 +407,21 @@ export function StickyNotesPanel() {
         windowId={STICKY_WINDOW_ID}
         winState={winState}
         title="Sticky Notes Studio"
-        icon={<div className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]" />}
-        surfaceClassName="bg-[#202020] border-[#363636]"
-        headerClassName="bg-[#202020]"
-        radius="xl"
+        icon={<FileText size={14} className="text-[var(--su-text-link)]" />}
+        variant="standard"
         minWidth={280}
         minHeight={380}
         expandedMaxWidth={820}
       >
         {/* Window Content */}
         {!isMinimized && (
-          <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="flex-1 flex flex-col overflow-hidden text-[var(--su-text-primary)]">
             {selectedNote ? (
               /* Detail View for Single Note */
-              <div className="flex-1 flex flex-col overflow-hidden bg-[#222]">
-                <div className="p-3 flex items-center justify-between border-b border-white/10 shrink-0">
+              <div className="flex-1 flex flex-col overflow-hidden foundry-glass-content">
+                <div className="p-3 flex items-center justify-between border-b border-[var(--su-border)] shrink-0">
                   <button
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-transparent text-gray-200 hover:bg-white/10 text-xs font-medium cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-transparent text-[var(--su-text-secondary)] hover:bg-[var(--su-glass-bg-control-hover)] hover:text-[var(--su-text-primary)] text-xs font-medium cursor-pointer transition-colors"
                     onClick={() => setSelectedNoteId(null)}
                   >
                     <ArrowLeft size={14} /> Back to Notes
@@ -433,8 +431,8 @@ export function StickyNotesPanel() {
                       {COLOR_SWATCHES.map((col) => (
                         <button
                           key={col}
-                          className={`w-3.5 h-3.5 rounded-full border border-black/40 transition-transform ${
-                            selectedNote.color === col ? "scale-125 ring-2 ring-white" : "hover:scale-110"
+                          className={`w-3.5 h-3.5 rounded-full border border-[var(--su-border-strong)] transition-transform cursor-pointer ${
+                            selectedNote.color === col ? "scale-125 ring-2 ring-[var(--su-accent)]" : "hover:scale-110"
                           }`}
                           style={{ backgroundColor: col }}
                           onClick={() => handleUpdateNote(selectedNote.id, { color: col })}
@@ -442,13 +440,13 @@ export function StickyNotesPanel() {
                       ))}
                     </div>
                     <button
-                      className="px-2.5 py-1 rounded bg-[#c58af9] text-[#1c1326] text-xs font-semibold hover:bg-[#d2a1fb] cursor-pointer"
+                      className="su-btn su-btn--primary !min-h-7 !px-2.5 !text-xs"
                       onClick={(e) => handleTearOutNote(selectedNote, e)}
                     >
                       Tear Out
                     </button>
                     <button
-                      className="w-7 h-7 rounded flex items-center justify-center text-red-400 hover:bg-red-500/20 cursor-pointer"
+                      className="sg-icon-button !w-7 !h-7 text-[var(--su-error)] hover:!bg-[var(--su-error-soft)]"
                       onClick={(e) => handleDeleteNote(selectedNote.id, e)}
                       title="Delete note"
                     >
@@ -457,41 +455,41 @@ export function StickyNotesPanel() {
                   </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
+                <div className="flex-1 foundry-scroll-area overflow-y-auto p-4 flex flex-col gap-3">
                   <div className="flex items-center justify-between">
                     <select
-                      className="bg-black/30 border border-white/20 rounded-md px-2.5 py-1 text-xs text-white outline-none cursor-pointer"
+                      className="foundry-glass-input px-2.5 py-1 text-xs cursor-pointer"
                       value={selectedNote.category}
                       onChange={(e) => handleUpdateNote(selectedNote.id, { category: e.target.value })}
                     >
                       {categories.filter((c) => c !== "All Notes").map((cat) => (
-                        <option key={cat} value={cat} className="bg-[#262626]">
+                        <option key={cat} value={cat} className="bg-[var(--su-bg-panel)] text-[var(--su-text-primary)]">
                           {cat}
                         </option>
                       ))}
                     </select>
-                    <span className="text-[11px] text-gray-400">
+                    <span className="text-[11px] text-[var(--su-text-muted)] tabular-nums">
                       Updated {new Date(selectedNote.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                     </span>
                   </div>
 
                   <input
                     type="text"
-                    className="w-full bg-transparent border-none text-base font-bold text-white outline-none placeholder:text-white/40"
+                    className="w-full bg-transparent border-none text-base font-bold text-[var(--su-text-primary)] outline-none placeholder:text-[var(--su-text-muted)]"
                     value={selectedNote.title}
                     onChange={(e) => handleUpdateNote(selectedNote.id, { title: e.target.value })}
                     placeholder="Note title..."
                   />
 
                   <textarea
-                    className="w-full flex-1 min-h-[140px] bg-black/20 border border-white/10 rounded-lg p-3 text-sm text-gray-200 outline-none resize-none focus:border-[#c58af9]"
+                    className="foundry-glass-input w-full flex-1 min-h-[140px] p-3 text-sm outline-none resize-none"
                     value={selectedNote.content}
                     onChange={(e) => handleUpdateNote(selectedNote.id, { content: e.target.value })}
                     placeholder="Write note contents here..."
                   />
 
                   <div className="flex items-center justify-between gap-2 pt-1">
-                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white/10 hover:bg-white/15 text-xs text-gray-200 cursor-pointer transition-colors">
+                    <label className="su-btn !min-h-8 !px-2.5 !text-xs">
                       <ImageIcon size={13} />
                       <span>{selectedNote.imageUrl ? "Replace Screenshot" : "Attach Screenshot"}</span>
                       <input
@@ -504,7 +502,7 @@ export function StickyNotesPanel() {
                     {selectedNote.imageUrl && (
                       <button
                         type="button"
-                        className="px-2 py-1 rounded text-xs text-red-300 hover:bg-red-500/20 cursor-pointer"
+                        className="px-2 py-1 rounded text-xs text-[var(--su-error)] hover:bg-[var(--su-error-soft)] cursor-pointer"
                         onClick={() => handleUpdateNote(selectedNote.id, { imageUrl: undefined })}
                       >
                         Remove Image
@@ -513,7 +511,7 @@ export function StickyNotesPanel() {
                   </div>
 
                   {selectedNote.imageUrl && (
-                    <div className="rounded-lg overflow-hidden border border-white/10 bg-black/30">
+                    <div className="rounded-lg overflow-hidden border border-[var(--su-border)] bg-[var(--su-bg-surface)]">
                       <img
                         src={selectedNote.imageUrl}
                         alt={selectedNote.title || "Note screenshot"}
@@ -529,13 +527,13 @@ export function StickyNotesPanel() {
                 {/* Top Action Toolbar */}
                 <div className="p-3 pb-2 grid grid-cols-2 gap-2 shrink-0">
                   <button
-                    className="h-9 px-3 rounded-lg bg-[#2b2b2b] border border-[#3d3d3d] text-white text-xs font-medium flex items-center justify-center gap-2 hover:bg-[#353535] cursor-pointer transition-colors"
+                    className="su-btn !min-h-9 !text-xs"
                     onClick={handleCreateNote}
                   >
                     <Plus size={15} /> New Note
                   </button>
                   <button
-                    className="h-9 px-3 rounded-lg bg-[#2b2b2b] border border-[#3d3d3d] text-white text-xs font-medium flex items-center justify-center gap-2 hover:bg-[#353535] cursor-pointer transition-colors"
+                    className="su-btn !min-h-9 !text-xs"
                     onClick={() => {
                       if (filteredNotes[0]) {
                         handleTearOutNote(filteredNotes[0]);
@@ -559,17 +557,17 @@ export function StickyNotesPanel() {
                     return (
                       <button
                         key={cat}
-                        className={`shrink-0 h-7 px-3 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                        className={`shrink-0 h-7 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
                           isActive
-                            ? "bg-[#c58af9]/20 border border-[#c58af9] text-[#ead6ff]"
-                            : "bg-[#2b2b2b] border border-[#3a3a3a] text-gray-300 hover:bg-[#343434] hover:text-white"
+                            ? "bg-[var(--su-accent-soft)] border-[var(--su-accent)] text-[var(--su-text-primary)]"
+                            : "bg-[var(--su-glass-bg-control)] border-[var(--su-border)] text-[var(--su-text-secondary)] hover:bg-[var(--su-glass-bg-control-hover)] hover:text-[var(--su-text-primary)]"
                         }`}
                         onClick={() => setActiveCategory(cat)}
                       >
                         {cat}
                         <span
-                          className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                            isActive ? "bg-[#c58af9]/25 text-purple-200" : "bg-white/10 text-gray-400"
+                          className={`text-[10px] tabular-nums px-1.5 rounded ${
+                            isActive ? "bg-[var(--su-accent)] text-[var(--su-text-on-accent)]" : "bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-muted)]"
                           }`}
                         >
                           {count}
@@ -578,7 +576,7 @@ export function StickyNotesPanel() {
                     );
                   })}
                   <button
-                    className="shrink-0 w-7 h-7 rounded-full bg-[#2b2b2b] border border-[#3a3a3a] text-gray-300 hover:bg-[#363636] hover:text-white flex items-center justify-center cursor-pointer"
+                    className="sg-icon-button !w-7 !h-7 border border-[var(--su-border)] bg-[var(--su-glass-bg-control)]"
                     onClick={() => setShowAddCategory(!showAddCategory)}
                     title="Add Category"
                   >
@@ -590,7 +588,7 @@ export function StickyNotesPanel() {
                   <div className="px-3 pb-2 shrink-0 flex items-center gap-2">
                     <input
                       type="text"
-                      className="flex-1 h-8 px-2.5 rounded-md bg-[#2b2b2b] border border-[#454545] text-xs text-white outline-none focus:border-[#c58af9]"
+                      className="foundry-glass-input flex-1 h-8 px-2.5 text-xs outline-none"
                       placeholder="New category name..."
                       value={newCategoryName}
                       onChange={(e) => setNewCategoryName(e.target.value)}
@@ -606,7 +604,7 @@ export function StickyNotesPanel() {
                       }}
                     />
                     <button
-                      className="h-8 px-3 rounded-md bg-[#c58af9] text-[#1c1326] text-xs font-semibold hover:bg-[#d2a1fb] cursor-pointer"
+                      className="su-btn su-btn--primary !min-h-8 !px-3 !text-xs"
                       onClick={() => {
                         if (newCategoryName.trim()) {
                           if (!categories.includes(newCategoryName.trim())) {
@@ -626,17 +624,17 @@ export function StickyNotesPanel() {
                 {/* Search Header */}
                 <div className="px-3 pb-2 shrink-0">
                   <div className="relative">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--su-text-muted)]" />
                     <input
                       type="text"
-                      className="w-full h-8 pl-8 pr-7 rounded-md bg-black/20 border border-white/10 text-xs text-white outline-none focus:border-[#c58af9] placeholder:text-gray-500"
+                      className="foundry-glass-input w-full h-8 pl-8 pr-7 text-xs outline-none placeholder:text-[var(--su-text-muted)]"
                       placeholder="Search notes or tags..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                     />
                     {searchQuery && (
                       <button
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)]"
                         onClick={() => setSearchQuery("")}
                       >
                         <X size={12} />
@@ -647,19 +645,19 @@ export function StickyNotesPanel() {
 
                 {/* Notes Feed List (Stationary header, scrollable cards, responsive to width) */}
                 <div
-                  className={`flex-1 overflow-y-auto px-3 pb-4 ${
+                  className={`flex-1 foundry-scroll-area overflow-y-auto px-3 pb-4 ${
                     renderWidth >= 560 ? "grid grid-cols-2 gap-3 content-start" : "flex flex-col gap-3"
                   }`}
                 >
                   {filteredNotes.length === 0 ? (
-                    <div className="col-span-full py-12 text-center text-gray-400 text-xs">
+                    <div className="col-span-full py-12 text-center text-[var(--su-text-muted)] text-xs">
                       No matching notes found. Click "New Note" to create one.
                     </div>
                   ) : (
                     filteredNotes.map((note) => (
                       <div
                         key={note.id}
-                        className="group relative rounded-lg overflow-hidden cursor-pointer shadow-md transition-all hover:brightness-105"
+                        className="group relative rounded-xl overflow-hidden cursor-pointer shadow-md transition-all hover:brightness-105 border border-black/15"
                         style={{ backgroundColor: note.color, color: "#1c1c1c" }}
                         onClick={() => setSelectedNoteId(note.id)}
                       >
@@ -673,8 +671,8 @@ export function StickyNotesPanel() {
                           </div>
                         )}
                         <div className="p-3">
-                          <div className="flex items-center justify-between text-[11px] font-semibold opacity-75 mb-1.5">
-                            <span className="bg-black/10 px-2 py-0.5 rounded-full">{note.category}</span>
+                          <div className="flex items-center justify-between text-[11px] font-semibold opacity-80 mb-1.5">
+                            <span className="bg-black/10 px-2 py-0.5 rounded-md">{note.category}</span>
                             <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
                               <button
                                 className="p-1 rounded bg-black/20 hover:bg-black/30 text-white"
@@ -698,7 +696,7 @@ export function StickyNotesPanel() {
                           {note.keycaps && note.keycaps.length > 0 && (
                             <div className="mt-2.5 flex items-center gap-1.5 flex-wrap">
                               {note.keycaps.map((kc, i) => (
-                                <span key={i} className="text-[10px] font-bold bg-black/20 px-2 py-0.5 rounded shadow-sm">
+                                <span key={i} className="text-[10px] font-bold bg-black/15 px-2 py-0.5 rounded">
                                   {kc}
                                 </span>
                               ))}
@@ -717,8 +715,8 @@ export function StickyNotesPanel() {
 
         {/* Toast Notification */}
         {toastMessage && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-full bg-[#323232] border border-[#4a4a4a] shadow-xl text-xs text-white flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-[#c58af9]" />
+          <div className="foundry-glass-popover absolute bottom-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-lg border text-xs text-[var(--su-text-primary)] flex items-center gap-2">
+            <Check size={13} className="text-[var(--su-success)]" />
             <span>{toastMessage}</span>
           </div>
         )}

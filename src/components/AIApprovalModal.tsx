@@ -48,40 +48,51 @@ export const AIApprovalModal: React.FC<AIApprovalModalProps> = ({ isDarkMode = f
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="sg-scrim z-[9999] flex items-center justify-center p-4 animate-in fade-in duration-200">
       <div
-        className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden flex flex-col ${
-          isDarkMode
-            ? "bg-slate-900 border-slate-700 text-slate-100"
-            : "bg-white border-slate-200 text-slate-900"
-        }`}
+        className="foundry-glass-modal w-full max-w-lg rounded-2xl border overflow-hidden flex flex-col"
+        style={{ color: "var(--su-text-primary)" }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div
-          className={`px-6 py-4 border-b flex items-center justify-between ${
-            isDarkMode ? "border-slate-800 bg-slate-950/80" : "border-slate-100 bg-amber-50/50"
-          }`}
+          className="foundry-panel-header px-6 py-4 border-b flex items-center justify-between rounded-none"
+          style={{ borderColor: "var(--su-border)" }}
         >
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-500 border border-amber-500/30">
+            <div
+              className="p-2.5 rounded-xl border"
+              style={{
+                background: "var(--su-warning-soft)",
+                color: "var(--su-warning)",
+                borderColor: "var(--su-border)",
+              }}
+            >
               <ShieldAlert size={20} />
             </div>
             <div>
               <h3 className="text-sm font-bold flex items-center gap-2">
                 AI Tool Execution Approval Required
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                <span
+                  className="text-[10px] font-mono px-2 py-0.5 rounded-md border"
+                  style={{
+                    background: "var(--su-warning-soft)",
+                    color: "var(--su-warning)",
+                    borderColor: "var(--su-border)",
+                  }}
+                >
                   {currentApproval.category}
                 </span>
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+              <p className="text-xs font-mono mt-0.5" style={{ color: "var(--su-text-secondary)" }}>
                 Tool: {currentApproval.toolName}
               </p>
             </div>
           </div>
           <button
             onClick={handleReject}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="sg-icon-button"
+            aria-label="Reject AI tool execution"
           >
             <X size={18} />
           </button>
@@ -89,11 +100,17 @@ export const AIApprovalModal: React.FC<AIApprovalModalProps> = ({ isDarkMode = f
 
         {/* Body */}
         <div className="p-6 space-y-4">
-          <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
-            <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+          <div
+            className="p-3.5 rounded-xl border"
+            style={{
+              background: "var(--su-glass-bg-control)",
+              borderColor: "var(--su-border)",
+            }}
+          >
+            <p className="text-xs font-semibold mb-1" style={{ color: "var(--su-text-primary)" }}>
               Proposed Operation Purpose &amp; Required Permission
             </p>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-xs leading-relaxed" style={{ color: "var(--su-text-secondary)" }}>
               {currentApproval.summary || `Execute tool "${currentApproval.toolName}" with verified parameters.`}
             </p>
           </div>
@@ -102,17 +119,24 @@ export const AIApprovalModal: React.FC<AIApprovalModalProps> = ({ isDarkMode = f
           <div>
             <button
               onClick={() => setExpandedId(isExpanded ? null : currentApproval.approvalId)}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-750 transition-colors cursor-pointer"
+              className="su-btn w-full justify-between px-3 py-2 text-xs"
             >
               <span className="flex items-center gap-2">
-                <Terminal size={14} className="text-blue-500" />
+                <Terminal size={14} style={{ color: "var(--su-accent)" }} />
                 <span>Inspect Tool Arguments & Payload</span>
               </span>
               {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
 
             {isExpanded && (
-              <div className="mt-2 p-3 rounded-lg bg-slate-950 text-slate-200 font-mono text-[11px] overflow-x-auto max-h-48 border border-slate-800">
+              <div
+                className="mt-2 p-3 rounded-lg font-mono text-[11px] overflow-x-auto max-h-48 border"
+                style={{
+                  background: "var(--su-bg-canvas)",
+                  color: "var(--su-text-primary)",
+                  borderColor: "var(--su-border)",
+                }}
+              >
                 <pre>{JSON.stringify(currentApproval.validatedArgs, null, 2)}</pre>
               </div>
             )}
@@ -120,40 +144,73 @@ export const AIApprovalModal: React.FC<AIApprovalModalProps> = ({ isDarkMode = f
 
           {/* Permission Preference */}
           <div>
-            <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2">
+            <label
+              className="text-xs font-bold uppercase tracking-wider block mb-2"
+              style={{ color: "var(--su-text-secondary)" }}
+            >
               Approval Permission Rule
             </label>
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => setPreferences({ ...preferences, [currentApproval.approvalId]: "once" })}
-                className={`px-3 py-2 rounded-xl border text-xs font-medium text-center transition-all cursor-pointer ${
+                className="px-3 py-2 rounded-xl border text-xs font-medium text-center transition-all cursor-pointer"
+                style={
                   pref === "once"
-                    ? "border-amber-500 bg-amber-500/10 text-amber-500 font-bold"
-                    : "border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400"
-                }`}
+                    ? {
+                        borderColor: "var(--su-warning)",
+                        background: "var(--su-warning-soft)",
+                        color: "var(--su-warning)",
+                        fontWeight: 700,
+                      }
+                    : {
+                        borderColor: "var(--su-border)",
+                        background: "var(--su-glass-bg-control)",
+                        color: "var(--su-text-secondary)",
+                      }
+                }
               >
                 Approve Once
               </button>
               <button
                 type="button"
                 onClick={() => setPreferences({ ...preferences, [currentApproval.approvalId]: "session" })}
-                className={`px-3 py-2 rounded-xl border text-xs font-medium text-center transition-all cursor-pointer ${
+                className="px-3 py-2 rounded-xl border text-xs font-medium text-center transition-all cursor-pointer"
+                style={
                   pref === "session"
-                    ? "border-blue-500 bg-blue-500/10 text-blue-500 font-bold"
-                    : "border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400"
-                }`}
+                    ? {
+                        borderColor: "var(--su-accent)",
+                        background: "var(--su-accent-soft)",
+                        color: "var(--su-accent)",
+                        fontWeight: 700,
+                      }
+                    : {
+                        borderColor: "var(--su-border)",
+                        background: "var(--su-glass-bg-control)",
+                        color: "var(--su-text-secondary)",
+                      }
+                }
               >
                 Allow for Session
               </button>
               <button
                 type="button"
                 onClick={() => setPreferences({ ...preferences, [currentApproval.approvalId]: "always" })}
-                className={`px-3 py-2 rounded-xl border text-xs font-medium text-center transition-all cursor-pointer ${
+                className="px-3 py-2 rounded-xl border text-xs font-medium text-center transition-all cursor-pointer"
+                style={
                   pref === "always"
-                    ? "border-emerald-500 bg-emerald-500/10 text-emerald-500 font-bold"
-                    : "border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400"
-                }`}
+                    ? {
+                        borderColor: "var(--su-success)",
+                        background: "var(--su-success-soft)",
+                        color: "var(--su-success)",
+                        fontWeight: 700,
+                      }
+                    : {
+                        borderColor: "var(--su-border)",
+                        background: "var(--su-glass-bg-control)",
+                        color: "var(--su-text-secondary)",
+                      }
+                }
               >
                 Always Allow
               </button>
@@ -163,14 +220,13 @@ export const AIApprovalModal: React.FC<AIApprovalModalProps> = ({ isDarkMode = f
 
         {/* Footer */}
         <div
-          className={`px-6 py-4 border-t flex items-center justify-between ${
-            isDarkMode ? "border-slate-800 bg-slate-950/80" : "border-slate-100 bg-slate-50/80"
-          }`}
+          className="px-6 py-4 border-t flex items-center justify-between"
+          style={{ borderColor: "var(--su-border)", background: "var(--su-glass-sheen)" }}
         >
           <button
             type="button"
             onClick={handleReject}
-            className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer flex items-center gap-1.5"
+            className="su-btn text-xs px-4"
           >
             <X size={15} />
             <span>Reject</span>
@@ -179,7 +235,7 @@ export const AIApprovalModal: React.FC<AIApprovalModalProps> = ({ isDarkMode = f
           <button
             type="button"
             onClick={handleApprove}
-            className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold transition-all cursor-pointer shadow-md flex items-center gap-1.5"
+            className="su-btn su-btn--primary text-xs px-5"
           >
             <Check size={16} />
             <span>Approve & Execute</span>

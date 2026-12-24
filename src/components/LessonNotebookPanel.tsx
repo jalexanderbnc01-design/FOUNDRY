@@ -225,15 +225,16 @@ export const LessonNotebookPanel: React.FC = () => {
       windowId={LESSON_NOTEBOOK_WINDOW_ID}
       winState={winState}
       title="Lesson Notebook"
-      icon={<BookOpen size={15} className="text-[#9ecbff]" />}
+      icon={<BookOpen size={15} className="text-[var(--su-text-link)]" />}
+      variant="standard"
       minWidth={360}
       minHeight={360}
       expandedMaxWidth={900}
       keepMounted
-      bodyClassName="relative flex-1 min-h-0 bg-[#0B0D0F] rounded-b-lg overflow-hidden"
+      bodyClassName="relative flex-1 min-h-0 overflow-hidden"
       actions={
         <button
-          className="w-8 h-7 rounded flex items-center justify-center text-gray-300 hover:bg-white/10 hover:text-white transition-colors"
+          className="sg-icon-button"
           onClick={openInSlateWindow}
           title="Open in a Slate window instead"
           aria-label="Open in a Slate window instead"
@@ -254,12 +255,12 @@ export const LessonNotebookPanel: React.FC = () => {
         />
       )}
       {(load === "starting" || load === "loading") && (
-        <div className="absolute inset-0 flex items-center justify-center p-4 bg-[#0B0D0F]/80 pointer-events-none">
+        <div className="absolute inset-0 flex items-center justify-center p-4 bg-[var(--su-bg-overlay)] pointer-events-none">
           <StateMessage kind="loading" title={load === "starting" ? "Starting Notebook…" : "Loading Notebook…"} />
         </div>
       )}
       {load === "error" && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center bg-[#0B0D0F]">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center bg-[var(--su-bg-panel)]">
           <StateMessage
             kind="error"
             title="Notebook isn't available right now"

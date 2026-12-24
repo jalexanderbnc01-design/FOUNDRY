@@ -4,7 +4,6 @@ import {
   applicationRegistry,
   ApplicationManifest,
 } from "../../services/ApplicationRegistry";
-import { THEME } from "../../theme";
 import { renderBadge, useActionFeedback } from "./settingsUi";
 
 // Embedded "Applications" panel — same content as the system Settings modal
@@ -52,40 +51,40 @@ export const ApplicationsSettingsPanel: React.FC = () => {
     <div className="space-y-4">
       {actionFeedback && (
         <div
-          className={`text-[11px] px-2.5 py-1.5 rounded border inline-block ${
+          className={`text-[11px] px-2.5 py-1.5 rounded-lg border inline-block ${
             actionFeedback.isError
-              ? "text-rose-300 bg-rose-500/10 border-rose-500/30"
-              : "text-[#BCE5F8] bg-[#BCE5F8]/10 border-[#BCE5F8]/30"
+              ? "text-[var(--su-error)] bg-[var(--su-error-soft)] border-[var(--su-error)]/30"
+              : "text-[var(--su-accent)] bg-[var(--su-accent-soft)] border-[var(--su-accent)]/30"
           }`}
         >
           {actionFeedback.text}
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3" style={{ borderColor: THEME.borders }}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--su-border)] pb-3">
         <div>
-          <h3 className="text-sm font-semibold text-[#E8EAED]">
+          <h3 className="text-sm font-semibold text-[var(--su-text-primary)]">
             Application Registry ({apps.length} manifests)
           </h3>
-          <p className="text-xs text-[#9CA3AF] mt-0.5">
+          <p className="text-xs text-[var(--su-text-muted)] mt-0.5">
             Installed apps, Stage 1 unconfigured apps, operational capabilities, and AI status.
           </p>
         </div>
         <div className="relative w-64">
-          <Search size={13} className="absolute left-2.5 top-2.5 text-[#9CA3AF]" />
+          <Search size={13} className="absolute left-2.5 top-2.5 text-[var(--su-text-muted)]" />
           <input
             type="text"
             placeholder="Filter applications..."
             value={appSearch}
             onChange={(e) => setAppSearch(e.target.value)}
-            className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#E8EAED] outline-none focus:border-[#BCE5F8]"
+            className="foundry-control foundry-glass-input w-full pl-8 pr-3 py-1.5 text-xs"
           />
         </div>
       </div>
 
-      <div className="foundry-scroll-area overflow-x-auto border border-[#35383C] rounded-lg bg-[#17191C]">
+      <div className="foundry-scroll-area foundry-glass-raised overflow-x-auto border border-[var(--su-border)] rounded-xl">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="border-b border-[#35383C] text-[11px] text-[#9CA3AF]">
+            <tr className="border-b border-[var(--su-border)] text-[11px] text-[var(--su-text-muted)]">
               <th className="py-2 px-3 font-medium">Application</th>
               <th className="py-2 px-3 font-medium">Category</th>
               <th className="py-2 px-3 font-medium">Install</th>
@@ -94,7 +93,7 @@ export const ApplicationsSettingsPanel: React.FC = () => {
               <th className="py-2 px-3 font-medium text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#35383C]">
+          <tbody className="divide-y divide-[var(--su-border)]">
             {filteredApps.map((app) => {
               const installed = applicationRegistry.isInstalled(app.id);
               const isInspected = inspectedAppId === app.id;
@@ -103,17 +102,17 @@ export const ApplicationsSettingsPanel: React.FC = () => {
 
               return (
                 <React.Fragment key={app.id}>
-                  <tr className="hover:bg-[#222427]">
+                  <tr className="hover:bg-[var(--su-glass-bg-control)] transition-colors">
                     <td className="py-2.5 px-3">
-                      <div className="font-medium text-[#E8EAED]">
+                      <div className="font-medium text-[var(--su-text-primary)]">
                         {app.name}{" "}
-                        <span className="text-[10px] font-mono text-[#9CA3AF] tabular-nums">
+                        <span className="text-[10px] font-mono text-[var(--su-text-muted)] tabular-nums">
                           v{app.version}
                         </span>
                       </div>
-                      <div className="text-[11px] text-[#9CA3AF] font-mono">{app.id}</div>
+                      <div className="text-[11px] text-[var(--su-text-muted)] font-mono">{app.id}</div>
                     </td>
-                    <td className="py-2.5 px-3 text-[11px] text-[#9CA3AF] capitalize">
+                    <td className="py-2.5 px-3 text-[11px] text-[var(--su-text-muted)] capitalize">
                       {app.category}
                     </td>
                     <td className="py-2.5 px-3">
@@ -122,7 +121,7 @@ export const ApplicationsSettingsPanel: React.FC = () => {
                         : renderBadge("not_installed", "Not Installed")}
                     </td>
                     <td className="py-2.5 px-3">{renderBadge(app.status)}</td>
-                    <td className="py-2.5 px-3 text-[11px] text-[#9CA3AF] whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-[11px] text-[var(--su-text-muted)] whitespace-nowrap">
                       {app.ai.connected ? "Connected" : "Not Connected"}
                     </td>
                     <td className="py-2.5 px-3 text-right">
@@ -131,7 +130,7 @@ export const ApplicationsSettingsPanel: React.FC = () => {
                           <>
                             <button
                               onClick={() => handleAppLaunch(app)}
-                              className="px-2 py-1 rounded bg-[#292C30] hover:bg-[#35383C] text-[11px] text-[#BCE5F8] cursor-pointer"
+                              className="px-2 py-1 rounded-md bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] border border-[var(--su-border)] text-[11px] text-[var(--su-accent)] cursor-pointer transition-colors"
                             >
                               Open
                             </button>
@@ -139,13 +138,13 @@ export const ApplicationsSettingsPanel: React.FC = () => {
                               <>
                                 <button
                                   onClick={() => handleAppFocus(app)}
-                                  className="px-2 py-1 rounded bg-[#292C30] hover:bg-[#35383C] text-[11px] text-[#E8EAED] cursor-pointer"
+                                  className="px-2 py-1 rounded-md bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] border border-[var(--su-border)] text-[11px] text-[var(--su-text-primary)] cursor-pointer transition-colors"
                                 >
                                   Focus
                                 </button>
                                 <button
                                   onClick={() => handleAppClose(app)}
-                                  className="px-2 py-1 rounded bg-[#292C30] hover:bg-[#35383C] text-[11px] text-[#9CA3AF] hover:text-[#E8EAED] cursor-pointer"
+                                  className="px-2 py-1 rounded-md bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] border border-[var(--su-border)] text-[11px] text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] cursor-pointer transition-colors"
                                 >
                                   Hide
                                 </button>
@@ -156,7 +155,7 @@ export const ApplicationsSettingsPanel: React.FC = () => {
                         {!installed && (
                           <button
                             onClick={() => handleAppLaunch(app)}
-                            className="px-2 py-1 rounded bg-[#292C30] hover:bg-[#35383C] text-[11px] text-[#9CA3AF] cursor-pointer"
+                            className="px-2 py-1 rounded-md bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] border border-[var(--su-border)] text-[11px] text-[var(--su-text-secondary)] cursor-pointer transition-colors"
                           >
                             Test Launch
                           </button>
@@ -165,7 +164,7 @@ export const ApplicationsSettingsPanel: React.FC = () => {
                           onClick={() =>
                             setInspectedAppId(isInspected ? null : app.id)
                           }
-                          className="px-2 py-1 rounded bg-[#292C30] hover:bg-[#35383C] text-[11px] text-[#9CA3AF] hover:text-[#E8EAED] cursor-pointer"
+                          className="px-2 py-1 rounded-md bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] border border-[var(--su-border)] text-[11px] text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] cursor-pointer transition-colors"
                         >
                           {isInspected ? "Close" : "Inspect"}
                         </button>
@@ -173,38 +172,38 @@ export const ApplicationsSettingsPanel: React.FC = () => {
                     </td>
                   </tr>
                   {isInspected && (
-                    <tr className="bg-[#222427]">
-                      <td colSpan={6} className="p-3 text-[11px] space-y-2 border-t border-[#35383C]">
-                        <div className="text-[#E8EAED]">{app.description}</div>
+                    <tr className="bg-[var(--su-glass-bg-control)]">
+                      <td colSpan={6} className="p-3 text-[11px] space-y-2 border-t border-[var(--su-border)]">
+                        <div className="text-[var(--su-text-primary)]">{app.description}</div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                           <div>
-                            <span className="text-[#9CA3AF] block mb-0.5">
+                            <span className="text-[var(--su-text-muted)] block mb-0.5">
                               Display Modes & Host
                             </span>
-                            <span className="font-mono text-[#E8EAED]">
+                            <span className="font-mono text-[var(--su-text-primary)]">
                               host={app.host} · modes=
                               {app.displayModes.length ? app.displayModes.join(", ") : "none"}
                             </span>
                           </div>
                           <div>
-                            <span className="text-[#9CA3AF] block mb-0.5">Dependencies</span>
-                            <span className="font-mono text-[#E8EAED]">
+                            <span className="text-[var(--su-text-muted)] block mb-0.5">Dependencies</span>
+                            <span className="font-mono text-[var(--su-text-primary)]">
                               {app.dependencies.length ? app.dependencies.join(", ") : "None"}
                             </span>
                           </div>
                           <div>
-                            <span className="text-[#9CA3AF] block mb-0.5">
+                            <span className="text-[var(--su-text-muted)] block mb-0.5">
                               Operational Capabilities (Stage 1)
                             </span>
-                            <span className="font-mono text-[#39E58C]">
+                            <span className="font-mono text-[var(--su-success)]">
                               {app.capabilities.length ? app.capabilities.join(", ") : "None"}
                             </span>
                           </div>
                           <div>
-                            <span className="text-[#9CA3AF] block mb-0.5">
+                            <span className="text-[var(--su-text-muted)] block mb-0.5">
                               Planned Capabilities (Stage 2)
                             </span>
-                            <span className="font-mono text-[#9CA3AF]">
+                            <span className="font-mono text-[var(--su-text-muted)]">
                               {app.plannedCapabilities.length
                                 ? app.plannedCapabilities.join(", ")
                                 : "None"}
@@ -212,7 +211,7 @@ export const ApplicationsSettingsPanel: React.FC = () => {
                           </div>
                         </div>
                         {app.recentErrors && app.recentErrors.length > 0 && (
-                          <div className="pt-1 text-rose-300 font-mono">
+                          <div className="pt-1 text-[var(--su-error)] font-mono">
                             Recent errors: {app.recentErrors.join(" | ")}
                           </div>
                         )}

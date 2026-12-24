@@ -57,11 +57,25 @@ const StatusBadge: React.FC<{ state: StatusState; label?: string; className?: st
   );
 };
 
-// The FOUNDRY Class app runs as its own dev server. Probe it first so a stopped
+// External FOUNDRY apps run as their own dev servers. Probe them first so a stopped
 // server shows an explanation instead of a blank white frame.
-const FoundryClassFrame: React.FC<{ url: string }> = ({ url }) => {
+const FoundryExternalAppFrame: React.FC<{
+  url: string;
+  appName: string;
+  folderName: string;
+  startCommand?: string;
+  refreshTick?: number;
+}> = ({ url, appName, folderName, startCommand = "npm run dev", refreshTick = 0 }) => {
   const [status, setStatus] = useState<"checking" | "up" | "down">("checking");
   const [attempt, setAttempt] = useState(0);
+  const prevRefreshRef = useRef(refreshTick);
+
+  useEffect(() => {
+    if (refreshTick !== prevRefreshRef.current) {
+      prevRefreshRef.current = refreshTick;
+      setStatus("checking");
+    }
+  }, [refreshTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,7 +86,7 @@ const FoundryClassFrame: React.FC<{ url: string }> = ({ url }) => {
       .catch(() => { if (!cancelled) setStatus("down"); })
       .finally(() => window.clearTimeout(timer));
     return () => { cancelled = true; ctrl.abort(); window.clearTimeout(timer); };
-  }, [url, attempt]);
+  }, [url, attempt, refreshTick]);
 
   // While the server is down, keep checking so the card recovers on its own.
   useEffect(() => {
@@ -84,27 +98,27 @@ const FoundryClassFrame: React.FC<{ url: string }> = ({ url }) => {
   if (status === "up") {
     return (
       <div className="flex-1 flex flex-col min-h-0">
-        <iframe title="FOUNDRY Class" src={url} className="flex-1 w-full min-h-0 rounded-b-lg border-0 bg-white" />
+        <iframe key={refreshTick} title={appName} src={url} className="flex-1 w-full min-h-0 rounded-b-lg border-0 bg-white" />
       </div>
     );
   }
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-2 p-6 text-center bg-[#14181e] text-slate-300 min-h-0">
+    <div className="foundry-frame__state" role={status === "checking" ? "status" : "alert"}>
       {status === "checking" ? (
-        <div className="text-xs text-slate-400">Connecting to FOUNDRY Class…</div>
+        <div className="text-xs text-[var(--su-text-muted)]">Connecting to {appName}…</div>
       ) : (
         <>
-          <div className="text-sm font-semibold text-amber-300">FOUNDRY Class is not running</div>
-          <p className="text-xs text-slate-400 max-w-xs">
-            Nothing is answering at <span className="font-mono text-slate-300">{url}</span>. Start it with
-            {" "}<span className="font-mono text-slate-300">npm run dev</span> in the FOUNDRY-CLASS folder.
+          <div className="text-sm font-semibold text-[var(--su-warning)]">{appName} is not running</div>
+          <p className="text-xs text-[var(--su-text-muted)] max-w-xs">
+            Nothing is answering at <span className="font-mono text-[var(--su-text-primary)]">{url}</span>. Start it with
+            {" "}<span className="font-mono text-[var(--su-text-primary)]">{startCommand}</span> in the {folderName} folder.
             This card checks again every few seconds.
           </p>
           <button
             type="button"
             onClick={() => { setStatus("checking"); setAttempt((n) => n + 1); }}
-            className="mt-1 px-3 py-1 rounded-md text-xs font-semibold bg-slate-700 hover:bg-slate-600 text-white"
+            className="su-btn mt-1 px-3 py-1 text-xs font-semibold cursor-pointer"
           >
             Retry now
           </button>
@@ -414,11 +428,11 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
   const renderInteractiveBody = () => {
     if (suspended) {
       return (
-        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center gap-2">
-          <div className="text-xs text-slate-300 font-medium">
+        <div className="foundry-frame__state" role="status">
+          <div className="text-xs text-[var(--su-text-primary)] font-medium">
             Instance suspended to preserve memory
           </div>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[11px] text-[var(--su-text-muted)]">
             Artifact data and timer timestamps are preserved cleanly.
           </p>
           <button
@@ -427,7 +441,7 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
               applicationObjectManager.markExpandedActive(element.id);
               setSuspended(false);
             }}
-            className="px-3 py-1.5 rounded-md text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-500/40 hover:bg-sky-500/30 cursor-pointer"
+            className="px-3 py-1.5 rounded-md text-xs font-medium bg-[var(--su-accent-soft)] text-[var(--su-accent)] border border-[var(--su-accent)]/40 hover:opacity-90 cursor-pointer"
           >
             Resume Live App
           </button>
@@ -1013,7 +1027,28 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
       case "foundry-class": {
         const foundryClassUrl =
           (import.meta as any).env?.VITE_FOUNDRY_CLASS_URL || "http://127.0.0.1:8080/";
-        return <FoundryClassFrame url={foundryClassUrl} />;
+        return (
+          <FoundryExternalAppFrame
+            url={foundryClassUrl}
+            appName="FOUNDRY Class"
+            folderName="FOUNDRY-CLASS"
+            refreshTick={refreshTick}
+          />
+        );
+      }
+
+      case "foundry-notebook": {
+        const foundryNotebookUrl =
+          (import.meta as any).env?.VITE_FOUNDRY_NOTEBOOK_URL || "http://127.0.0.1:3003/";
+        return (
+          <FoundryExternalAppFrame
+            url={foundryNotebookUrl}
+            appName="FOUNDRY Notebook"
+            folderName="FOUNDRY-NOTEBOOK"
+            startCommand="npm run dev -- --port 3003"
+            refreshTick={refreshTick}
+          />
+        );
       }
 
       case "udl-lesson-planner": {
@@ -1330,25 +1365,102 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
     );
   }
 
+  // Countdown renders intentionally frameless: clean floating clock with hover-reveal utility actions.
+  if (appId === "countdown") {
+    return (
+      <div
+        data-fp-variant="frameless"
+        data-fp-focused={isSelected ? "true" : "false"}
+        className="foundry-frame group relative w-full h-full flex flex-col overflow-hidden select-none"
+        onMouseDown={stopIfAppMode}
+        onPointerDown={stopIfAppMode}
+        onWheel={stopIfAppMode}
+      >
+        <div className="absolute top-1.5 right-1.5 z-10 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+          <button
+            onClick={toggleExpand}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="foundry-frame__control bg-[var(--su-bg-nav)]/80 backdrop-blur-md border border-[var(--su-border)]"
+            title={isExpanded ? "Minimize to Compact View" : "Expand Interactive Countdown"}
+            aria-label={isExpanded ? "Minimize countdown" : "Expand countdown"}
+          >
+            {isExpanded ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
+          </button>
+          <button
+            onClick={openFloating}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="foundry-frame__control bg-[var(--su-bg-nav)]/80 backdrop-blur-md border border-[var(--su-border)]"
+            title="Open in Floating Window"
+            aria-label="Open countdown in floating window"
+          >
+            <ExternalLink size={11} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="w-full h-full flex flex-col justify-between p-3 gap-2 rounded-xl bg-[var(--su-bg-panel)]/92 text-[var(--su-text-primary)]">
+          <div className="text-[11px] text-amber-300 font-medium flex items-center gap-1.5 pr-16 truncate">
+            <Clock size={12} className="shrink-0" /> {element.title || `${courseId} Countdown`}
+          </div>
+          <div className="grid grid-cols-4 gap-1.5 text-center">
+            {[
+              { label: "DAYS", val: cDays },
+              { label: "HRS", val: cHours },
+              { label: "MIN", val: cMins },
+              { label: "SEC", val: cSecs },
+            ].map((cell) => (
+              <div key={cell.label} className="rounded-lg bg-[var(--su-bg-surface)] border border-[var(--su-border)] py-2">
+                <div className="text-lg font-bold font-mono text-[var(--su-text-primary)] tabular-nums">
+                  {String(cell.val).padStart(2, "0")}
+                </div>
+                <div className="text-[9px] text-[var(--su-text-muted)] tracking-wider">{cell.label}</div>
+              </div>
+            ))}
+          </div>
+          {isExpanded && (
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <button
+                onClick={() =>
+                  onUpdate({
+                    appState: { ...(element.appState || {}), targetTimestamp: Date.now() + 24 * 3600 * 1000 },
+                  })
+                }
+                className="px-2 py-1 rounded bg-[var(--su-bg-surface)] hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)] border border-[var(--su-border)] cursor-pointer"
+              >
+                +24h Preset
+              </button>
+              <button
+                onClick={() =>
+                  onUpdate({
+                    appState: { ...(element.appState || {}), targetTimestamp: Date.now() + 7 * 24 * 3600 * 1000 },
+                  })
+                }
+                className="px-2 py-1 rounded bg-[var(--su-bg-surface)] hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)] border border-[var(--su-border)] cursor-pointer"
+              >
+                7 Days
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`w-full h-full rounded-xl border flex flex-col overflow-hidden select-none shadow-xl ${
-        isDarkMode ? "bg-[#12161c] text-slate-100 border-slate-700/80" : "bg-white text-slate-900 border-slate-300"
-      }`}
+      data-fp-variant={isExpanded ? "standard" : "compact"}
+      data-fp-focused={isSelected ? "true" : "false"}
+      className="foundry-frame w-full h-full flex flex-col overflow-hidden select-none"
       style={{
-        borderTopWidth: "3px",
-        borderTopColor: accent,
+        borderTopWidth: "2px",
+        borderTopColor: isSelected ? "var(--fp-border-focus)" : accent,
       }}
       onMouseDown={stopIfAppMode}
       onPointerDown={stopIfAppMode}
       onWheel={stopIfAppMode}
     >
-      {/* Card Header (Always keeps quick Canvas/App toggle, Refresh, Expand, Pop-out) */}
+      {/* Unified Card Header (Glass title bar; keeps Canvas/App toggle, Refresh, Expand, Pop-out) */}
       <div
         data-card-drag-handle
-        className={`h-9 px-2.5 border-b flex items-center justify-between gap-1.5 shrink-0 cursor-grab ${
-          isDarkMode ? "bg-[#171c24] border-slate-800" : "bg-slate-100 border-slate-200"
-        }`}
+        className="foundry-frame__header px-2.5 flex items-center justify-between gap-1.5 shrink-0 cursor-grab active:cursor-grabbing"
       >
         <div className="flex items-center gap-1.5 min-w-0">
           <Layers size={13} style={{ color: accent }} className="shrink-0" aria-hidden="true" />
@@ -1360,21 +1472,25 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
           </span>
           {element.courseId && (
             <span
-              className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-slate-800 text-sky-300 border border-slate-700 shrink-0"
+              className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-[var(--su-accent-soft)] text-[var(--su-accent)] border border-[var(--su-accent)]/30 shrink-0"
               title={`Course: ${element.courseId}`}
             >
               {element.courseId}
             </span>
           )}
-          {element.locked && <Lock size={11} className="text-amber-400 shrink-0" title="Locked — read only" />}
+          {element.locked && (
+            <span title="Locked — read only" className="inline-flex items-center">
+              <Lock size={11} className="text-[var(--su-warning)] shrink-0" />
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0">
           {isExpanded && (
             <button
               onClick={toggleInteractionMode}
               onMouseDown={(e) => e.stopPropagation()}
-              className="cursor-pointer"
+              className="cursor-pointer mr-0.5"
               title={isAppMode ? "App Mode active — interactions stay inside app. Click to switch to Canvas mode." : "Canvas Mode — drag/select card. Click to switch to App Mode."}
               aria-label={isAppMode ? "Switch to Canvas mode" : "Switch to App mode"}
             >
@@ -1387,23 +1503,25 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
               setRefreshTick((t) => t + 1);
             }}
             onMouseDown={(e) => e.stopPropagation()}
-            className="p-1 rounded hover:bg-slate-700/60 text-slate-400 hover:text-slate-100 cursor-pointer"
+            className="foundry-frame__control"
             title="Refresh live data"
+            aria-label="Refresh live data"
           >
             <RefreshCw size={11} className={loading ? "animate-spin" : ""} />
           </button>
           <button
             onClick={toggleExpand}
             onMouseDown={(e) => e.stopPropagation()}
-            className="p-1 rounded hover:bg-slate-700/60 text-slate-400 hover:text-slate-100 cursor-pointer"
+            className="foundry-frame__control"
             title={isExpanded ? "Minimize to Reference Card" : "Expand Interactive App"}
+            aria-label={isExpanded ? "Minimize to Reference Card" : "Expand Interactive App"}
           >
             {isExpanded ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
           </button>
           <button
             onClick={openFloating}
             onMouseDown={(e) => e.stopPropagation()}
-            className="p-1 rounded hover:bg-slate-700/60 text-slate-400 hover:text-slate-100 cursor-pointer transition-colors"
+            className="foundry-frame__control"
             title="Open in Floating Window"
             aria-label={`Open ${element.title || desc?.name || appId} in floating window`}
           >
@@ -1413,27 +1531,29 @@ export const ApplicationCardView: React.FC<ApplicationCardViewProps> = ({
       </div>
 
       {/* Body: Lightweight Reference Card OR Live Expanded Interactive App */}
-      {!isExpanded ? (
-        <div className="flex-1 p-2.5 flex flex-col justify-between gap-1.5">
-          <div className="text-[11px] text-slate-400 line-clamp-2">
-            {element.content || desc?.summary}
+      <div className="foundry-frame__body flex-1 min-h-0 flex flex-col overflow-hidden">
+        {!isExpanded ? (
+          <div className="flex-1 p-2.5 flex flex-col justify-between gap-1.5">
+            <div className="text-[11px] text-[var(--su-text-muted)] line-clamp-2">
+              {element.content || desc?.summary}
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--su-border)]">
+              <StatusBadge state="ready" label={referenceMeta} />
+              <button
+                onClick={toggleExpand}
+                onMouseDown={(e) => e.stopPropagation()}
+                className="su-btn px-2 py-0.5 bg-[var(--su-accent-soft)] border-[var(--su-accent)]/35 text-[11px] font-medium text-[var(--su-accent)] cursor-pointer shrink-0 flex items-center gap-1 transition-colors"
+                title="Expand to full interactive app"
+                aria-label={`Open ${element.title || desc?.name || appId} as live interactive app`}
+              >
+                <Sparkles size={10} /> Open Live
+              </button>
+            </div>
           </div>
-          <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
-            <StatusBadge state="ready" label={referenceMeta} />
-            <button
-              onClick={toggleExpand}
-              onMouseDown={(e) => e.stopPropagation()}
-              className="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-[11px] font-medium text-sky-200 cursor-pointer shrink-0 flex items-center gap-1 transition-colors"
-              title="Expand to full interactive app"
-              aria-label={`Open ${element.title || desc?.name || appId} as live interactive app`}
-            >
-              <Sparkles size={10} /> Open Live
-            </button>
-          </div>
-        </div>
-      ) : (
-        renderInteractiveBody()
-      )}
+        ) : (
+          renderInteractiveBody()
+        )}
+      </div>
 
     </div>
   );

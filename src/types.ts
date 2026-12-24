@@ -14,7 +14,8 @@ export type ElementType =
   | "comment"
   | "application-card"
   | "document-card"
-  | "table";
+  | "table"
+  | "page-meta";
 
 export type ToolType =
   | "select"
@@ -134,6 +135,21 @@ export interface SlateDocumentReference {
  */
 export type DocumentDisplayMode = "compact" | "preview" | "expanded" | "workflow";
 
+export interface BoardPageViewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface BoardPage {
+  id: string;
+  name: string;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+  viewport?: BoardPageViewport;
+}
+
 export interface BoardElement {
   id: string;
   type: ElementType;
@@ -185,6 +201,8 @@ export interface BoardElement {
   lockDimensions?: boolean;
   lockAspectRatio?: boolean;
   frameId?: string;
+  pageId?: string;
+  pages?: BoardPage[];
   createdBy?: string;
   depth?: number; // 0 = board surface, 1 = notes, 2 = media/HTML, 3 = active elevated
   metadata?: Record<string, any>;
@@ -605,7 +623,13 @@ export interface BoardMetadata {
   title: string;
   createdAt: number;
   updatedAt: number;
+  created_at?: number;
+  updated_at?: number;
   elementCount?: number;
+  revision?: number;
+  shared?: boolean;
+  isShared?: boolean;
+  sharedWith?: string[];
 }
 
 export interface LaserPoint {

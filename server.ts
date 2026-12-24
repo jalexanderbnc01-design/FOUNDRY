@@ -21,6 +21,13 @@ import { sharedDatabase } from "./src/server/database/SharedDatabase";
 import { youtubeService, extractYouTubeVideoId } from "./src/server/youtube/YouTubeService";
 import { teacherSessionController } from "./src/services/TeacherSessionController";
 import { classifyPresentationCaller, requirePresentationPermission, requireWriteAuthentication } from "./src/server/security/presentationAuthorization";
+import { BoardAccessRepository } from "./src/server/security/boardAccessRepository";
+import { mountViewInspectorMcp } from "./src/server/inspector/mcp/mcpHttp";
+import { createBrowserCapture } from "./src/server/inspector/mcp/browserCapture";
+import { authorizeSocketBoard, claimBoardForRequester, enforceBoardAccess, enforceBoardRead, filterReadableBoards, gateConfigFromEnv, requireSignedIn, type BoardAccessLevel, type BoardReadGateConfig } from "./src/server/security/boardReadGate";
+import type { IncomingMessage } from "http";
+import { registerStudentAuthRoutes } from "./src/server/security/studentAuthRoutes";
+import { registerBoardShareRoutes } from "./src/server/security/boardShareRoutes";
 import { academicPackageService, PackageServiceError, type PackageActor } from "./src/server/academicPackage/AcademicPackageService";
 import { delegationService } from "./src/server/delegation/DelegationService";
 import { studentPackageService, type StudentActor } from "./src/server/academicPackage/StudentPackageService";
@@ -761,6 +768,52 @@ const boardStore: BoardStore = new SqliteBoardStore();
 // Slate Edition: typed handle for the Wave 1 backup/restore/health surface
 // (methods live on SqliteBoardStore, ported from MORPH).
 const sqliteBoardStore = boardStore as SqliteBoardStore;
+// View Inspector board-read gate. Off unless FOUNDRY_VIEW_INSPECTOR_ENFORCE=1. When off, nothing is opened or created
+// and every route behaves as before. The owner and grant tables live in the same SQLite file as the board store.
+// Built once, on first use, so the repository holds a single connection instead of one per request.
+let boardReadGateCache: BoardReadGateConfig | null | undefined;
+function boardReadGate(): BoardReadGateConfig | null {
+  if (boardReadGateCache !== undefined) return boardReadGateCache;
+  boardReadGateCache =
+    process.env.FOUNDRY_VIEW_INSPECTOR_ENFORCE !== "1"
+      ? null
+      : gateConfigFromEnv(new BoardAccessRepository(path.join(process.cwd(), "data", "whiteboard", "whiteboard.sqlite")));
+  if (boardReadGateCache && !boardReadGateCache.secret) {
+    console.warn("[view-inspector] FOUNDRY_VIEW_INSPECTOR_ENFORCE=1 but FOUNDRY_STUDENT_TOKEN_SECRET is empty: all board reads will be denied.");
+  }
+  return boardReadGateCache;
+}
+registerStudentAuthRoutes(app, boardReadGate);
+registerBoardShareRoutes(app, boardReadGate);
+// View Inspector MCP (Phase 9D). Off unless FOUNDRY_VIEW_INSPECTOR_MCP=1 AND the board gate is enforced.
+// The endpoint answers loopback connections only (src/server/inspector/mcp/mcpHttp.ts). Keep it off until
+// network security is resolved; it is not an external integration.
+{
+  const mcpGate = boardReadGate();
+  if (mcpGate && process.env.FOUNDRY_VIEW_INSPECTOR_MCP === "1") {
+    mountViewInspectorMcp(app, {
+      deps: {
+        repo: mcpGate.repo,
+        boards: sqliteBoardStore,
+        relationships: sharedDatabase,
+        records: sharedDatabase,
+        auditPath: mcpGate.auditPath,
+        // capture_view (Phase 9E): structure snapshot of one authorized board. Off unless
+        // FOUNDRY_VIEW_INSPECTOR_CAPTURE=1; it starts a headless browser only when a capture is requested.
+        capture: process.env.FOUNDRY_VIEW_INSPECTOR_CAPTURE === "1"
+          ? createBrowserCapture({
+              baseUrl: `http://127.0.0.1:${PORT}`,
+              auditPath: mcpGate.auditPath,
+              banner: process.env.FOUNDRY_VIEW_INSPECTOR_CAPTURE_BANNER || "Board view captured for the requesting student. Text is hidden in this image.",
+            })
+          : null,
+        now: () => Date.now(),
+      },
+      secret: mcpGate.secret,
+    });
+    console.log("[view-inspector] MCP endpoint mounted at /mcp (loopback only).");
+  }
+}
 const DEFAULT_BOARD_ID = "default";
 const boardsCache: Map<string, Map<string, BoardElement>> = new Map();
 const revisionsCache: Map<string, Map<string, number>> = new Map();
@@ -1439,9 +1492,118 @@ app.get("/api/education/foundry-knowledge/boards", (req, res) => foundryKnowledg
 app.get("/api/education/foundry-knowledge/neighbors", (req, res) => foundryKnowledgeProxy(req, res, "/api/foundry-knowledge/neighbors"));
 app.get("/api/education/foundry-knowledge/graph", (req, res) => foundryKnowledgeProxy(req, res, "/api/foundry-knowledge/graph"));
 
+// ---------------------------------------------------------------------
+// Board access for HTTP. One place decides every board route, so no route can be missed.
+// Off unless FOUNDRY_VIEW_INSPECTOR_ENFORCE=1. Routes not listed here are unchanged.
+// Reads need an owner or grant; writes need ownership (grants never allow writes).
+// ---------------------------------------------------------------------
+type HttpBoardNeed =
+  | { kind: "board"; level: BoardAccessLevel; boardIds: string[] }
+  | { kind: "signed-in" }
+  | { kind: "create" }
+  | { kind: "instance-admin" }
+  | { kind: "missing-board-id" };
+
+function requestBoardId(req: express.Request): string {
+  return typeof req.query.boardId === "string" && req.query.boardId ? req.query.boardId : DEFAULT_BOARD_ID;
+}
+
+function bodyBoardId(req: express.Request): string {
+  const value = req.body?.boardId;
+  return typeof value === "string" && value ? value : DEFAULT_BOARD_ID;
+}
+
+function relationshipBoardId(id: string): string | null {
+  const found = sharedDatabase.getCanvasRelationships().find((r: any) => r.id === id);
+  return found ? String((found as any).boardId || DEFAULT_BOARD_ID) : null;
+}
+
+function aiOperationBoardId(id: string): string | null {
+  const found = sharedDatabase.getCanvasAIOperations(undefined, 1000).find((op: any) => op.id === id);
+  return found ? String((found as any).boardId || DEFAULT_BOARD_ID) : null;
+}
+
+function httpBoardNeed(req: express.Request): HttpBoardNeed | null {
+  const p = req.path;
+  const m = req.method;
+  const isRead = m === "GET" || m === "HEAD";
+
+  // Instance-wide storage routes: no board owner exists for them, so they are not open to students.
+  if (m === "POST" && p === "/api/boards") return { kind: "create" };
+  if (m === "POST" && p === "/api/boards/import") return { kind: "create" };
+  if (isRead && (p === "/api/boards/health" || p === "/api/boards/backup-status" || p === "/api/boards/backups")) {
+    return { kind: "signed-in" };
+  }
+  if (m === "POST" && (p === "/api/boards/backup" || p === "/api/boards/update-preparation" || /^\/api\/boards\/backups\/[^/]+\/restore$/.test(p))) {
+    return { kind: "instance-admin" };
+  }
+
+  // Single-board routes, the active-board routes and the canvas routes that carry a boardId.
+  if (isRead && (p === "/api/board" || p === "/api/board/history")) {
+    return { kind: "board", level: "read", boardIds: [requestBoardId(req)] };
+  }
+  if (m === "POST" && p === "/api/board/reset") {
+    return { kind: "board", level: "write", boardIds: [requestBoardId(req)] };
+  }
+  if (isRead && (p === "/api/canvas/relationships" || p === "/api/canvas/ai-operations" || p === "/api/canvas/diagnostics")) {
+    if (typeof req.query.boardId !== "string" || !req.query.boardId) return { kind: "missing-board-id" };
+    return { kind: "board", level: "read", boardIds: [req.query.boardId] };
+  }
+  if (m === "POST" && p === "/api/canvas/relationships") {
+    const ids = [bodyBoardId(req)];
+    const existing = typeof req.body?.id === "string" ? relationshipBoardId(req.body.id) : null;
+    if (existing) ids.push(existing);
+    return { kind: "board", level: "write", boardIds: ids };
+  }
+  const rel = /^\/api\/canvas\/relationships\/([^/]+)$/.exec(p);
+  if (rel && (m === "PATCH" || m === "DELETE")) {
+    const ids: string[] = [];
+    const existing = relationshipBoardId(decodeURIComponent(rel[1]));
+    if (existing) ids.push(existing);
+    if (m === "PATCH" && typeof req.body?.boardId === "string" && req.body.boardId) ids.push(req.body.boardId);
+    if (ids.length === 0) return null; // nothing to protect; the route reports not found
+    return { kind: "board", level: "write", boardIds: ids };
+  }
+  if (m === "POST" && p === "/api/canvas/ai-operations") {
+    const ids = [bodyBoardId(req)];
+    const existing = typeof req.body?.id === "string" ? aiOperationBoardId(req.body.id) : null;
+    if (existing) ids.push(existing);
+    return { kind: "board", level: "write", boardIds: ids };
+  }
+
+  // Routes under /api/boards/:id (reads and writes of one board's data).
+  const single = /^\/api\/boards\/([^/]+)(\/|$)/.exec(p);
+  if (single) {
+    return { kind: "board", level: isRead ? "read" : "write", boardIds: [decodeURIComponent(single[1])] };
+  }
+  return null;
+}
+
+app.use((req, res, next) => {
+  const gate = boardReadGate();
+  if (!gate) return next();
+  const need = httpBoardNeed(req);
+  if (!need) return next();
+  if (need.kind === "missing-board-id") {
+    return res.status(400).json({ ok: false, code: "BOARD_ID_REQUIRED", error: "boardId is required." });
+  }
+  if (need.kind === "instance-admin") {
+    return res.status(403).json({ ok: false, code: "INSTANCE_ADMIN_ONLY", error: "This storage operation is not available to students." });
+  }
+  if (need.kind === "signed-in" || need.kind === "create") {
+    return requireSignedIn(gate, req, res) ? next() : undefined;
+  }
+  for (const boardId of need.boardIds) {
+    if (!enforceBoardAccess(gate, req, res, boardId, need.level)) return;
+  }
+  return next();
+});
+
 app.get("/api/boards", async (req, res) => {
   try {
-    const allBoards = await boardStore.getAllBoards();
+    const gate = boardReadGate();
+    const storedBoards = await boardStore.getAllBoards();
+    const allBoards = gate ? filterReadableBoards(gate, req, storedBoards) : storedBoards;
     const boardsWithCounts = await Promise.all(
       allBoards.map(async (b) => {
         const els = await boardStore.getElements(b.id);
@@ -1469,6 +1631,8 @@ app.post("/api/boards", async (req, res) => {
       schema_version: 1,
     };
     await boardStore.createBoard(newBoard);
+    const gate = boardReadGate();
+    if (gate) claimBoardForRequester(gate, req, newId);
     const starterElements = template === "blank" ? [] : (getInitialElements() as any);
     if (starterElements.length > 0) {
       await boardStore.replaceBoardElements(newId, starterElements);
@@ -1556,6 +1720,8 @@ app.post("/api/boards/:id/duplicate", async (req, res) => {
       };
     });
     await boardStore.createBoard(copy);
+    const gate = boardReadGate();
+    if (gate) claimBoardForRequester(gate, req, copy.id);
     if (elements.length) await boardStore.replaceBoardElements(copy.id, elements);
     boardsCache.set(copy.id, new Map(elements.map((element: any) => [element.id, element])));
     revisionsCache.set(copy.id, new Map(elements.map((element: any) => [element.id, element.revision || 1])));
@@ -1651,6 +1817,8 @@ function checkpointResponse(checkpoint: any) {
 
 app.get("/api/boards/:id/save-state", async (req, res) => {
   try {
+    const gate = boardReadGate();
+    if (gate && !enforceBoardRead(gate, req, res, req.params.id)) return;
     const boardId = req.params.id;
     const board = await boardStore.getBoard(boardId);
     if (!board) return res.status(404).json({ error: "BOARD_NOT_FOUND" });
@@ -1729,6 +1897,8 @@ app.post("/api/boards/:id/save", async (req, res) => {
 
 app.get("/api/boards/:id/checkpoints", async (req, res) => {
   try {
+    const gate = boardReadGate();
+    if (gate && !enforceBoardRead(gate, req, res, req.params.id)) return;
     const checkpoints = await sqliteBoardStore.listCheckpoints(req.params.id, 100);
     res.json({ checkpoints: checkpoints.map(checkpointResponse) });
   } catch (err: any) {
@@ -1809,6 +1979,8 @@ app.post("/api/boards/:id/checkpoints/:checkpointId/save-as", async (req, res) =
       created_at: now, updated_at: now, schema_version: source?.schema_version || 3,
     };
     await boardStore.createBoard(board);
+    const gate = boardReadGate();
+    if (gate) claimBoardForRequester(gate, req, board.id);
     try {
       await boardStore.replaceBoardElements(board.id, elements);
     } catch (err) {
@@ -1929,6 +2101,8 @@ app.delete("/api/boards/:id/recovery-drafts/:draftId", async (req, res) => {
 
 app.get("/api/boards/:id/export", async (req, res) => {
   try {
+    const gate = boardReadGate();
+    if (gate && !enforceBoardRead(gate, req, res, req.params.id)) return;
     const portable = await exportPortableBoard(sqliteBoardStore, req.params.id);
     const safeTitle = portable.board.title.replace(/[^a-z0-9_-]+/gi, "-").slice(0, 60) || "board";
     res.setHeader("Content-Type", "application/json");
@@ -1946,6 +2120,8 @@ app.get("/api/boards/:id/export", async (req, res) => {
 app.post("/api/boards/import", async (req, res) => {
   try {
     const result = await importPortableBoard(sqliteBoardStore, req.body);
+    const gate = boardReadGate();
+    if (gate) claimBoardForRequester(gate, req, result.board.id);
     res.json({ success: true, ...result });
   } catch (err: any) {
     const code = err?.code || null;
@@ -6159,11 +6335,52 @@ app.post("/api/youtube/ai/follow-up-playlist", async (req, res) => {
 // WebSocket Server initialization
 const wss = new WebSocketServer({ server, path: "/ws" });
 
+// Board read gate for the WebSocket channel (same rules as the HTTP board routes). Off unless enforced.
+// Each socket is checked against the session cookie from its own upgrade request. Decisions are cached per
+// socket for a few seconds, so logout or a revoked grant takes effect within SOCKET_DECISION_TTL_MS.
+const socketHandshakes = new WeakMap<WebSocket, IncomingMessage>();
+const socketDecisionCache = new WeakMap<WebSocket, Map<string, { allowed: boolean; checkedAt: number }>>();
+const SOCKET_DECISION_TTL_MS = 5000;
+
+// Message types that never change board data. Every other type needs write access (owner) on each board it names.
+const SOCKET_READ_ONLY_TYPES = new Set(["user:init", "board:switch", "cursor:move", "laser:point", "reaction:burst"]);
+
+function socketMayUseBoard(ws: WebSocket, boardId: string, auditDenial: boolean, level: BoardAccessLevel = "read"): boolean {
+  const gate = boardReadGate();
+  if (!gate) return true;
+  const handshake = socketHandshakes.get(ws);
+  if (!handshake) return false;
+  let cache = socketDecisionCache.get(ws);
+  if (!cache) {
+    cache = new Map();
+    socketDecisionCache.set(ws, cache);
+  }
+  const key = `${level}:${boardId}`;
+  const now = Date.now();
+  const hit = cache.get(key);
+  if (hit && now - hit.checkedAt < SOCKET_DECISION_TTL_MS) return hit.allowed;
+  try {
+    const allowed = authorizeSocketBoard(gate, handshake, boardId, auditDenial, level).allowed;
+    cache.set(key, { allowed, checkedAt: now });
+    return allowed;
+  } catch {
+    // Fail closed: a database error means the board is not accessible for this socket.
+    return false;
+  }
+}
+
 function broadcast(msg: any, senderWs?: WebSocket, targetBoardId?: string) {
   const payload = JSON.stringify(msg);
+  const gated = boardReadGate() !== null;
   for (const client of wss.clients) {
     if (client.readyState === WebSocket.OPEN && client !== senderWs) {
-      if (!targetBoardId || (clientBoardMap.get(client) || DEFAULT_BOARD_ID) === targetBoardId) {
+      if (!targetBoardId) {
+        client.send(payload);
+        continue;
+      }
+      // With the gate on, a socket that never joined a board is not treated as being on the default board.
+      const clientBoard = clientBoardMap.get(client) || (gated ? undefined : DEFAULT_BOARD_ID);
+      if (clientBoard === targetBoardId && (!gated || socketMayUseBoard(client, targetBoardId, false))) {
         client.send(payload);
       }
     }
@@ -6325,12 +6542,30 @@ async function preflightCommittedSave(ws: WebSocket, data: any): Promise<boolean
   return true;
 }
 
-wss.on("connection", (ws: WebSocket) => {
+wss.on("connection", (ws: WebSocket, handshake: IncomingMessage) => {
   let currentUserId: string | null = null;
+  socketHandshakes.set(ws, handshake);
 
   ws.on("message", async (raw) => {
     try {
       const data = JSON.parse(raw.toString());
+
+      // Every board this message could touch must be readable by this socket before anything else runs.
+      // Writes are included: a socket that cannot read a board cannot change it either.
+      if (boardReadGate()) {
+        const candidates = new Set<string>();
+        for (const id of [data.boardId, data.op?.boardId, data.user?.boardId, clientBoardMap.get(ws)]) {
+          if (typeof id === "string" && id) candidates.add(id);
+        }
+        if (candidates.size === 0) candidates.add(DEFAULT_BOARD_ID);
+        const readOnly = SOCKET_READ_ONLY_TYPES.has(String(data.type));
+        for (const id of candidates) {
+          if (!socketMayUseBoard(ws, id, true) || (!readOnly && !socketMayUseBoard(ws, id, true, "write"))) {
+            ws.send(JSON.stringify({ type: "board:denied", boardId: id, code: "NOT_PERMITTED" }));
+            return;
+          }
+        }
+      }
 
       if (!await preflightCommittedSave(ws, data)) return;
 

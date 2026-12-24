@@ -102,17 +102,17 @@ export const BoardSearchModal: React.FC<BoardSearchModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-start justify-center pt-24 bg-black/40 backdrop-blur-xs p-4 animate-in fade-in">
+    <div className="sg-scrim flex items-start justify-center pt-24 p-4 animate-in fade-in">
       <div
-        className={`w-full max-w-xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col transition-all ${
-          isDarkMode
-            ? "bg-slate-900 border-slate-700 text-slate-100 shadow-[0_16px_48px_rgba(0,0,0,0.6)]"
-            : "bg-white border-slate-200 text-slate-900 shadow-2xl"
-        }`}
+        className="foundry-glass-modal w-full max-w-xl rounded-2xl border overflow-hidden flex flex-col transition-all"
+        style={{ color: "var(--su-text-primary)" }}
       >
         {/* Search Input Bar */}
-        <div className="flex items-center px-4 py-3 border-b border-slate-200 dark:border-slate-800 gap-3">
-          <Search size={18} className="text-slate-400 shrink-0" />
+        <div
+          className="flex items-center px-4 py-3 border-b gap-3"
+          style={{ borderColor: "var(--su-border)" }}
+        >
+          <Search size={18} className="shrink-0" style={{ color: "var(--su-text-muted)" }} />
           <input
             ref={inputRef}
             type="text"
@@ -124,22 +124,34 @@ export const BoardSearchModal: React.FC<BoardSearchModalProps> = ({
             }}
             placeholder="Search notes, frames, HTML cards, text, drawings..."
             className="w-full bg-transparent text-sm font-medium outline-hidden"
+            style={{ color: "var(--su-text-primary)" }}
           />
-          <kbd className="hidden sm:inline px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-slate-100 dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700">
+          <kbd
+            className="hidden sm:inline px-1.5 py-0.5 text-[10px] font-mono rounded border"
+            style={{
+              background: "var(--su-glass-bg-control)",
+              borderColor: "var(--su-border)",
+              color: "var(--su-text-secondary)",
+            }}
+          >
             ESC
           </kbd>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+            className="sg-icon-button"
+            aria-label="Close board search"
           >
             <X size={16} />
           </button>
         </div>
 
         {/* Results List */}
-        <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 p-1">
+        <div
+          className="max-h-80 foundry-scroll-area overflow-y-auto divide-y p-1"
+          style={{ borderColor: "var(--su-border)" }}
+        >
           {results.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">
+            <div className="py-8 text-center text-xs" style={{ color: "var(--su-text-muted)" }}>
               No matching whiteboard elements found.
             </div>
           ) : (
@@ -147,23 +159,32 @@ export const BoardSearchModal: React.FC<BoardSearchModalProps> = ({
               <div
                 key={el.id}
                 onClick={() => handleSelect(el)}
-                className="p-3 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer flex items-center justify-between group transition-colors"
+                className="p-3 rounded-xl hover:bg-[var(--su-glass-bg-control-hover)] cursor-pointer flex items-center justify-between group transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 shrink-0">
+                  <div
+                    className="p-2 rounded-lg border shrink-0"
+                    style={{
+                      background: "var(--su-glass-bg-control)",
+                      borderColor: "var(--su-border)",
+                    }}
+                  >
                     {getItemIcon(el)}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h4 className="text-xs font-bold truncate group-hover:text-blue-500 transition-colors">
+                    <h4 className="text-xs font-bold truncate transition-colors group-hover:text-[var(--su-accent)]">
                       {el.title || el.content || `${el.type.toUpperCase()} object`}
                     </h4>
-                    <p className="text-[10px] text-slate-400 truncate mt-0.5">
-                      Type: <span className="font-semibold capitalize">{el.type}</span> • Position: ({Math.round(el.x)}, {Math.round(el.y)})
+                    <p className="text-[10px] truncate mt-0.5 tabular-nums" style={{ color: "var(--su-text-muted)" }}>
+                      Type: <span className="font-semibold capitalize">{el.type}</span> · Position: ({Math.round(el.x)}, {Math.round(el.y)})
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity text-blue-500 text-xs font-semibold">
+                <div
+                  className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity text-xs font-semibold"
+                  style={{ color: "var(--su-accent)" }}
+                >
                   <span>Jump</span>
                   <ArrowRight size={14} />
                 </div>

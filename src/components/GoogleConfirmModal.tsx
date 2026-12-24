@@ -16,48 +16,70 @@ export const GoogleConfirmModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 flex items-center justify-center bg-black/65 backdrop-blur-xs p-4"
+      className="sg-scrim flex items-center justify-center p-4"
       style={{ zIndex: FOUNDRY_Z_LAYERS.dialog + 40 }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="google-confirm-title"
     >
-      <div className="w-full max-w-md rounded-2xl border border-[#292C30] bg-[#131518] text-[#F5F5F5] shadow-2xl overflow-hidden">
-        <div className="flex items-center gap-2.5 px-5 py-4 border-b border-[#292C30] bg-[#17191C]">
-          <ShieldAlert size={18} className="text-[#BCE5F8] shrink-0" />
+      <div
+        className="foundry-glass-modal w-full max-w-md rounded-2xl border overflow-hidden"
+        style={{ color: "var(--su-text-primary)" }}
+      >
+        <div
+          className="foundry-panel-header flex items-center gap-2.5 px-5 py-3.5 border-b rounded-none"
+          style={{ borderColor: "var(--su-border)" }}
+        >
+          <ShieldAlert size={18} className="shrink-0" style={{ color: "var(--su-accent)" }} />
           <div className="min-w-0">
             <h3 id="google-confirm-title" className="text-sm font-semibold truncate">
               Confirm Google Workspace Action
             </h3>
-            <p className="text-[11px] text-[#8B929C] truncate">{req.service}</p>
+            <p className="text-[11px] truncate" style={{ color: "var(--su-text-muted)" }}>
+              {req.service}
+            </p>
           </div>
         </div>
 
         <div className="p-5 space-y-3 text-xs">
-          <p className="text-[#E2E8F0] leading-relaxed">
-            <span className="font-semibold text-[#BCE5F8]">{req.actionLabel}:</span>{" "}
-            <span className="font-medium text-white">{req.targetTitle}</span>
+          <p className="leading-relaxed" style={{ color: "var(--su-text-secondary)" }}>
+            <span className="font-semibold" style={{ color: "var(--su-accent)" }}>
+              {req.actionLabel}:
+            </span>{" "}
+            <span className="font-medium" style={{ color: "var(--su-text-primary)" }}>
+              {req.targetTitle}
+            </span>
             {typeof req.affectedCount === "number" ? ` (${req.affectedCount} items)` : ""}
           </p>
 
           {req.details.length > 0 && (
-            <ul className="rounded-xl bg-[#0D0F12] border border-[#292C30] p-3 space-y-1.5 text-[11px] text-[#A0AAB4] list-disc pl-6">
+            <ul
+              className="rounded-xl border p-3 space-y-1.5 text-[11px] list-disc pl-6"
+              style={{
+                background: "var(--su-glass-bg-control)",
+                borderColor: "var(--su-border)",
+                color: "var(--su-text-secondary)",
+              }}
+            >
               {req.details.map((d, i) => (
                 <li key={i}>{d}</li>
               ))}
             </ul>
           )}
 
-          <p className="text-[11px] text-[#8B929C]">
+          <p className="text-[11px]" style={{ color: "var(--su-text-muted)" }}>
             This will write to your connected Google account. Synthetic Fall 2026 demo records are excluded unless manually selected.
           </p>
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-[#292C30] bg-[#101214]">
+        <div
+          className="flex items-center justify-end gap-2 px-5 py-3.5 border-t"
+          style={{ borderColor: "var(--su-border)", background: "var(--su-glass-sheen)" }}
+        >
           <button
             type="button"
             onClick={() => googleConfirmManager.respond(req.id, false)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-[#1E2228] hover:bg-[#292C30] text-[#D1D5DB] border border-[#292C30] cursor-pointer"
+            className="su-btn text-xs px-3.5"
           >
             <X size={13} />
             Cancel
@@ -65,7 +87,7 @@ export const GoogleConfirmModal: React.FC = () => {
           <button
             type="button"
             onClick={() => googleConfirmManager.respond(req.id, true)}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#BCE5F8] text-[#0B0D0F] hover:opacity-90 cursor-pointer"
+            className="su-btn su-btn--primary text-xs px-4"
           >
             <Check size={13} />
             Confirm

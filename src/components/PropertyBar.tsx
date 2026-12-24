@@ -244,23 +244,20 @@ export const PropertyBar: React.FC<PropertyBarProps> = ({
     onBatchUpdate(updated);
   };
 
-  const btnHoverClass = "text-[#909891] hover:text-[#E7E1D6] hover:bg-[#222C29]";
-  const dividerClass = "border-[#37423E]";
+  const btnHoverClass = "text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] hover:bg-[var(--su-glass-bg-control-hover)]";
+  const dividerClass = "border-[var(--su-border)]";
 
   return (
     <div
       id="canvas-property-bar"
       ref={barRef}
-      className="fixed flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 backdrop-blur-md rounded-xl border shadow-2xl animate-in fade-in zoom-in-95 duration-100 select-none text-xs foundry-scroll-area overflow-y-auto"
+      className="foundry-glass-popover fixed flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-[14px] border text-[var(--su-text-primary)] animate-in fade-in zoom-in-95 duration-100 select-none text-xs foundry-scroll-area overflow-y-auto"
       style={{
         left: `${barX}px`,
         top: `${barY}px`,
         maxWidth: `${Math.max(240, workspace.width - 16)}px`,
         maxHeight: `${Math.max(120, workspace.height - 16)}px`,
         zIndex: FOUNDRY_Z_LAYERS.contextualTools,
-        backgroundColor: THEME.menuPanel,
-        borderColor: THEME.borderMain,
-        color: THEME.mainText,
       }}
     >
       {/* ================= SPECIAL MODE 1: HTML CARD SELECTED ================= */}
@@ -275,13 +272,13 @@ export const PropertyBar: React.FC<PropertyBarProps> = ({
           <div className={`h-4 border-r ${dividerClass} mx-0.5`} />
 
           {/* Render Mode: LIVE / SNAPSHOT / IMAGE */}
-          <div className="flex items-center bg-[#0D1418] rounded-lg p-0.5 border border-[#37423E]">
+          <div className="flex items-center bg-[var(--su-glass-bg-control)] rounded-[8px] p-0.5 border border-[var(--su-border)]">
             <button
               onClick={() => handleHtmlStateChange("live")}
-              className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+              className={`px-2 py-0.5 rounded-[6px] text-[10px] font-bold transition-colors cursor-pointer ${
                 primary.htmlCardState === "live" || !primary.htmlCardState
                   ? "bg-[#667B63] text-white"
-                  : "text-[#909891] hover:text-[#E7E1D6]"
+                  : "text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
               }`}
               title="Interactive Live DOM Mode"
             >
@@ -289,10 +286,10 @@ export const PropertyBar: React.FC<PropertyBarProps> = ({
             </button>
             <button
               onClick={() => handleHtmlStateChange("snapshot")}
-              className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+              className={`px-2 py-0.5 rounded-[6px] text-[10px] font-bold transition-colors cursor-pointer ${
                 primary.htmlCardState === "snapshot"
                   ? "bg-[#667B63] text-white"
-                  : "text-[#909891] hover:text-[#E7E1D6]"
+                  : "text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
               }`}
               title="Static Snapshot Mode"
             >
@@ -300,10 +297,10 @@ export const PropertyBar: React.FC<PropertyBarProps> = ({
             </button>
             <button
               onClick={() => handleHtmlStateChange("image")}
-              className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+              className={`px-2 py-0.5 rounded-[6px] text-[10px] font-bold transition-colors cursor-pointer ${
                 primary.htmlCardState === "image"
                   ? "bg-[#667B63] text-white"
-                  : "text-[#909891] hover:text-[#E7E1D6]"
+                  : "text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
               }`}
               title="Static Rendered Image Mode"
             >
@@ -317,7 +314,7 @@ export const PropertyBar: React.FC<PropertyBarProps> = ({
           {onRasterize && (
             <button
               onClick={() => onRasterize(selectedElements)}
-              className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#222C29] hover:bg-[#37423E] text-[#E7E1D6] text-[11px] font-semibold transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 rounded-[8px] bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)] text-[11px] font-semibold transition-colors cursor-pointer"
               title="Rasterize / Flatten HTML card into a lightweight image"
             >
               <ImageIcon size={12} style={{ color: THEME.warmHighlight }} />
@@ -329,10 +326,10 @@ export const PropertyBar: React.FC<PropertyBarProps> = ({
           {onEditHtml && (
             <button
               onClick={() => onEditHtml(primary.id)}
-              className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#222C29] hover:bg-[#37423E] text-[#E7E1D6] text-[11px] font-semibold transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 rounded-[8px] bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)] text-[11px] font-semibold transition-colors cursor-pointer"
               title="Open code editor to edit HTML markup"
             >
-              <Code2 size={12} style={{ color: THEME.selected }} />
+              <Code2 size={12} className="text-[var(--su-accent)]" />
               <span>EDIT HTML</span>
             </button>
           )}
@@ -341,7 +338,7 @@ export const PropertyBar: React.FC<PropertyBarProps> = ({
           {onTogglePropertiesPanel && (
             <button
               onClick={onTogglePropertiesPanel}
-              className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#222C29] hover:bg-[#37423E] text-[#E7E1D6] text-[11px] font-semibold transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 rounded-[8px] bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)] text-[11px] font-semibold transition-colors cursor-pointer"
               title="Show properties inspector"
             >
               <Sliders size={12} />
@@ -409,20 +406,20 @@ export const PropertyBar: React.FC<PropertyBarProps> = ({
           <div className={`h-4 border-r ${dividerClass} mx-0.5`} />
 
           {/* 2px: Stroke Width */}
-          <div className="flex items-center gap-1 bg-[#0D1418] px-1.5 py-0.5 rounded border border-[#37423E]">
+          <div className="flex items-center gap-1 bg-[var(--su-glass-bg-control)] px-1.5 py-0.5 rounded-[6px] border border-[var(--su-border)]">
             <button
               onClick={() => handleStrokeWidthChange(-1)}
-              className="text-[#909891] hover:text-[#E7E1D6] p-0.5 cursor-pointer"
+              className="text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] p-0.5 cursor-pointer"
               title="Decrease stroke width"
             >
               <Minus size={11} />
             </button>
-            <span className="text-[11px] font-mono font-bold text-[#E7E1D6] min-w-4 text-center">
+            <span className="text-[11px] font-mono font-bold text-[var(--su-text-primary)] min-w-4 text-center tabular-nums">
               {primary.strokeWidth || 2}px
             </span>
             <button
               onClick={() => handleStrokeWidthChange(1)}
-              className="text-[#909891] hover:text-[#E7E1D6] p-0.5 cursor-pointer"
+              className="text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] p-0.5 cursor-pointer"
               title="Increase stroke width"
             >
               <Plus size={11} />
@@ -432,12 +429,11 @@ export const PropertyBar: React.FC<PropertyBarProps> = ({
           {/* BOOLEAN: Union / Subtract operations */}
           <button
             onClick={() => {
-              // Quick boolean merge/flatten feedback
               if (onRasterize && selectedElements.length > 1) {
                 onRasterize(selectedElements);
               }
             }}
-            className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#222C29] hover:bg-[#37423E] text-[#E7E1D6] text-[10px] font-bold tracking-wide transition-colors cursor-pointer"
+            className="flex items-center gap-1 px-2 py-1 rounded-[8px] bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)] text-[10px] font-bold tracking-wide transition-colors cursor-pointer"
             title="Boolean shape operation"
           >
             <Combine size={12} style={{ color: THEME.warmHighlight }} />
@@ -509,7 +505,7 @@ export const PropertyBar: React.FC<PropertyBarProps> = ({
               >
                 <Minus size={12} />
               </button>
-              <span className="font-semibold min-w-4 text-center text-[#E7E1D6]">
+              <span className="font-semibold min-w-4 text-center text-[var(--su-text-primary)] tabular-nums">
                 {primary.fontSize || (isSticky ? 14 : 16)}
               </span>
               <button

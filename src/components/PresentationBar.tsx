@@ -129,11 +129,11 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
 
   if (frames.length === 0) {
     return (
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[176] flex items-center gap-3 px-4 py-2.5 rounded-full shadow-2xl border bg-slate-900/90 text-white border-slate-700 backdrop-blur-md">
+      <div className="sg-surface sg-layer-floating fixed bottom-4 left-1/2 -translate-x-1/2 z-[176] flex items-center gap-3 px-4 py-2.5 rounded-full text-[var(--su-text-primary)]">
         <span className="text-xs">No frames found on the board. Create frames to present as slides.</span>
         <button
           onClick={onExitPresentation}
-          className="p-1 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+          className="sg-icon-button p-1 rounded-full text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] cursor-pointer"
         >
           <X size={16} />
         </button>
@@ -145,21 +145,21 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
     <>
       {/* Slide Thumbnails Tray Modal */}
       {showThumbnails && (
-        <div className="fixed bottom-[84px] left-1/2 -translate-x-1/2 z-[200] w-[92vw] max-w-2xl bg-slate-950/95 backdrop-blur-md border border-slate-700/90 rounded-2xl p-4 shadow-2xl animate-in fade-in slide-in-from-bottom-3 duration-150">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div className="foundry-glass-popover fixed bottom-[84px] left-1/2 -translate-x-1/2 z-[200] w-[92vw] max-w-2xl rounded-[18px] p-4 animate-in fade-in slide-in-from-bottom-3 duration-150 text-[var(--su-text-primary)]">
+          <div className="flex items-center justify-between pb-3 border-b border-[var(--su-glass-border)]">
             <div className="flex items-center gap-2">
-              <Layers size={16} className="text-amber-400" />
-              <span className="text-xs font-bold text-white uppercase tracking-wider">Slide Deck Overview</span>
-              <span className="text-[10px] text-slate-400 font-medium">({frames.length} slides)</span>
+              <Layers size={16} className="text-[var(--su-warning)]" />
+              <span className="text-xs font-bold uppercase tracking-wider">Slide Deck Overview</span>
+              <span className="text-[10px] text-[var(--su-text-secondary)] font-medium tabular-nums">({frames.length} slides)</span>
             </div>
             <button
               onClick={() => setShowThumbnails(false)}
-              className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+              className="sg-icon-button p-1 rounded-lg text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] cursor-pointer"
             >
               <X size={14} />
             </button>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3 max-h-60 overflow-y-auto pr-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3 max-h-60 overflow-y-auto pr-1 foundry-scroll-area">
             {frames.map((frame, idx) => {
               const isCurrent = idx === currentSlideIndex;
               return (
@@ -169,19 +169,27 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
                     handleSlideChange(idx);
                     setShowThumbnails(false);
                   }}
-                  className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between h-20 ${
+                  className={`text-left p-2.5 rounded-[12px] border transition-all cursor-pointer flex flex-col justify-between h-20 ${
                     isCurrent
-                      ? "bg-amber-500/20 border-amber-400/80 shadow-md ring-1 ring-amber-400/40"
-                      : "bg-slate-900/80 border-slate-800 hover:border-slate-600 hover:bg-slate-800/60"
+                      ? "bg-[var(--su-accent)]/18 border-[var(--su-accent)] shadow-sm"
+                      : "bg-[var(--su-bg-control)] border-[var(--su-glass-border)] hover:bg-[var(--su-bg-control-hover)]"
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${isCurrent ? "bg-amber-400 text-slate-950" : "bg-slate-800 text-slate-300"}`}>
+                    <span
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded tabular-nums ${
+                        isCurrent
+                          ? "bg-[var(--su-accent)] text-[var(--su-text-on-accent)]"
+                          : "bg-[var(--su-bg-panel)] text-[var(--su-text-secondary)]"
+                      }`}
+                    >
                       #{idx + 1}
                     </span>
-                    <span className="text-[9px] text-slate-500">{Math.round(frame.width)}x{Math.round(frame.height)}</span>
+                    <span className="text-[9px] text-[var(--su-text-secondary)] tabular-nums">
+                      {Math.round(frame.width)}×{Math.round(frame.height)}
+                    </span>
                   </div>
-                  <div className="text-xs font-semibold text-slate-200 truncate mt-1">
+                  <div className="text-xs font-semibold text-[var(--su-text-primary)] truncate mt-1">
                     {frame.title || `Slide ${idx + 1}`}
                   </div>
                 </button>
@@ -193,36 +201,38 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
 
       {/* Slide Presenter Notes Drawer */}
       {showNotes && (
-        <div className="fixed bottom-[84px] right-8 z-[200] w-80 bg-slate-950/95 backdrop-blur-md border border-slate-700/90 rounded-2xl p-4 shadow-2xl animate-in fade-in duration-150">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+        <div className="foundry-glass-popover fixed bottom-[84px] right-8 z-[200] w-80 rounded-[18px] p-4 animate-in fade-in duration-150 text-[var(--su-text-primary)]">
+          <div className="flex items-center justify-between pb-2 border-b border-[var(--su-glass-border)]">
             <div className="flex items-center gap-2">
-              <FileText size={15} className="text-blue-400" />
-              <span className="text-xs font-bold text-white">Presenter Notes</span>
+              <FileText size={15} className="text-[var(--su-accent)]" />
+              <span className="text-xs font-bold">Presenter Notes</span>
             </div>
             <button
               onClick={() => setShowNotes(false)}
-              className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+              className="sg-icon-button p-1 rounded-lg text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] cursor-pointer"
             >
               <X size={14} />
             </button>
           </div>
-          <div className="mt-3 text-xs text-slate-300 leading-relaxed max-h-48 overflow-y-auto">
+          <div className="mt-3 text-xs text-[var(--su-text-primary)] leading-relaxed max-h-48 overflow-y-auto foundry-scroll-area">
             {currentFrame?.content || (
-              <span className="text-slate-500 italic">No notes attached to {currentFrame?.title || "this frame"}. Double-click the frame on canvas to add speaker notes.</span>
+              <span className="text-[var(--su-text-secondary)] italic">
+                No notes attached to {currentFrame?.title || "this frame"}. Double-click the frame on canvas to add speaker notes.
+              </span>
             )}
           </div>
         </div>
       )}
 
       {/* Main Floating Presentation Controller Bar */}
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[176] flex items-center gap-2 sm:gap-3 px-3 sm:px-5 py-2.5 rounded-full shadow-2xl border bg-slate-950/95 text-slate-100 border-slate-700/80 backdrop-blur-md animate-in slide-in-from-bottom duration-200">
-        {/* Slide Info & Live Indicator */}
-        <div className="flex items-center gap-2 pr-2 sm:pr-3 border-r border-slate-700 select-none">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span className="text-xs font-bold text-white tracking-wide whitespace-nowrap">
+      <div className="sg-surface sg-layer-floating fixed bottom-4 left-1/2 -translate-x-1/2 z-[176] flex items-center gap-2 sm:gap-3 px-3 sm:px-5 py-2 rounded-full text-[var(--su-text-primary)] animate-in slide-in-from-bottom duration-200">
+        {/* Slide Info */}
+        <div className="flex items-center gap-2 pr-2 sm:pr-3 border-r border-[var(--su-glass-border)] select-none">
+          <span className="w-2 h-2 rounded-full bg-[var(--su-success)]" />
+          <span className="text-xs font-bold tracking-wide whitespace-nowrap tabular-nums">
             {currentSlideIndex + 1} / {frames.length}
           </span>
-          <span className="hidden md:inline text-xs text-slate-300 font-medium truncate max-w-[130px]">
+          <span className="hidden md:inline text-xs text-[var(--su-text-secondary)] font-medium truncate max-w-[130px]">
             {currentFrame?.title || `Slide ${currentSlideIndex + 1}`}
           </span>
         </div>
@@ -231,7 +241,9 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
         <button
           onClick={() => setShowThumbnails((prev) => !prev)}
           className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-            showThumbnails ? "bg-amber-500/30 text-amber-300" : "hover:bg-slate-800 text-slate-300"
+            showThumbnails
+              ? "bg-[var(--su-accent)] text-[var(--su-text-on-accent)]"
+              : "hover:bg-[var(--su-bg-control-hover)] text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
           }`}
           title="Slide Deck Overview"
         >
@@ -243,7 +255,7 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
           <button
             onClick={() => handleSlideChange(Math.max(0, currentSlideIndex - 1))}
             disabled={currentSlideIndex === 0}
-            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-[var(--su-bg-control-hover)] text-[var(--su-text-primary)] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
             title="Previous slide (Left Arrow)"
           >
             <ChevronLeft size={18} />
@@ -251,7 +263,7 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
           <button
             onClick={() => handleSlideChange(Math.min(frames.length - 1, currentSlideIndex + 1))}
             disabled={currentSlideIndex >= frames.length - 1}
-            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-[var(--su-bg-control-hover)] text-[var(--su-text-primary)] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
             title="Next slide (Right Arrow / Space)"
           >
             <ChevronRight size={18} />
@@ -259,11 +271,13 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
         </div>
 
         {/* Auto-Play Slideshow Controls */}
-        <div className="flex items-center gap-1 pl-1 border-l border-slate-800">
+        <div className="flex items-center gap-1 pl-1 border-l border-[var(--su-glass-border)]">
           <button
             onClick={() => setIsPlaying((p) => !p)}
             className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-              isPlaying ? "bg-emerald-500 text-slate-950 font-bold" : "hover:bg-slate-800 text-slate-300"
+              isPlaying
+                ? "bg-[var(--su-success)] text-[var(--su-text-on-accent)] font-bold"
+                : "hover:bg-[var(--su-bg-control-hover)] text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
             }`}
             title={isPlaying ? "Pause auto-advance" : `Auto-play (${playIntervalSec}s)`}
           >
@@ -273,7 +287,7 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
             <select
               value={playIntervalSec}
               onChange={(e) => setPlayIntervalSec(Number(e.target.value))}
-              className="bg-slate-900 border border-slate-700 text-slate-300 text-[10px] rounded px-1.5 py-0.5 outline-hidden cursor-pointer"
+              className="foundry-glass-input text-[10px] rounded px-1.5 py-0.5 outline-hidden cursor-pointer text-[var(--su-text-primary)]"
             >
               <option value={3}>3s</option>
               <option value={5}>5s</option>
@@ -289,8 +303,8 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
             onClick={() => onSelectTool(activeTool === "laser" ? "select" : "laser")}
             className={`p-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1 ${
               activeTool === "laser"
-                ? "bg-red-500/30 text-red-400 ring-1 ring-red-400"
-                : "hover:bg-slate-800 text-slate-400 hover:text-red-400"
+                ? "bg-[var(--su-danger)]/20 text-[var(--su-danger)] ring-1 ring-[var(--su-danger)]"
+                : "hover:bg-[var(--su-bg-control-hover)] text-[var(--su-text-secondary)] hover:text-[var(--su-danger)]"
             }`}
             title="Presenter Laser Pointer (K) - Draw live fading trails"
           >
@@ -304,11 +318,13 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
           <button
             onClick={() => setIsBroadcasting((b) => !b)}
             className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-              isBroadcasting ? "text-emerald-400 hover:bg-emerald-500/20" : "text-slate-500 hover:bg-slate-800"
+              isBroadcasting
+                ? "text-[var(--su-success)] hover:bg-[var(--su-success)]/15"
+                : "text-[var(--su-text-secondary)] hover:bg-[var(--su-bg-control-hover)]"
             }`}
             title={isBroadcasting ? "Broadcasting slide position to audience" : "Sync disabled (presenting privately)"}
           >
-            <Radio size={15} className={isBroadcasting ? "animate-pulse" : ""} />
+            <Radio size={15} />
           </button>
         )}
 
@@ -316,7 +332,9 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
         <button
           onClick={() => setShowNotes((prev) => !prev)}
           className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-            showNotes ? "bg-blue-500/30 text-blue-300" : "hover:bg-slate-800 text-slate-400 hover:text-white"
+            showNotes
+              ? "bg-[var(--su-accent)] text-[var(--su-text-on-accent)]"
+              : "hover:bg-[var(--su-bg-control-hover)] text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
           }`}
           title="Slide Notes"
         >
@@ -326,7 +344,7 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
         {/* Fullscreen Mode Toggle */}
         <button
           onClick={toggleFullscreen}
-          className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
+          className="p-1.5 rounded-lg hover:bg-[var(--su-bg-control-hover)] text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] transition-colors cursor-pointer"
           title="Toggle Fullscreen (F)"
         >
           {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
@@ -335,7 +353,7 @@ export const PresentationBar: React.FC<PresentationBarProps> = ({
         {/* Exit Presentation Button */}
         <button
           onClick={onExitPresentation}
-          className="ml-1 pl-2.5 border-l border-slate-700 p-1.5 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors flex items-center gap-1 text-xs cursor-pointer"
+          className="ml-1 pl-2.5 border-l border-[var(--su-glass-border)] p-1.5 rounded-lg hover:bg-[var(--su-danger)]/15 text-[var(--su-text-secondary)] hover:text-[var(--su-danger)] transition-colors flex items-center gap-1 text-xs cursor-pointer"
           title="Exit Presentation Mode (Esc)"
         >
           <X size={15} />

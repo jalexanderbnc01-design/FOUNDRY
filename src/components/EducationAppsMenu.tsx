@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { sharedContextManager } from "../services/SharedContextManager";
 import { getFoundryEducationBridge } from "../lib/foundryEducationRuntime";
-import { THEME } from "../theme";
 import { openLessonNotebookPanel } from "./LessonNotebookPanel";
 
 type EduBridgeLike = {
@@ -257,24 +256,14 @@ export function EducationAppsMenu() {
     },
   ];
 
-  const itemStyle: CSSProperties = { color: THEME.mainText };
-
   return (
     <div className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer"
-        style={{
-          color: THEME.mainText,
-          backgroundColor: open ? THEME.menuHover : "transparent",
-        }}
-        onMouseEnter={(e) => {
-          if (!open) e.currentTarget.style.backgroundColor = THEME.menuHover;
-        }}
-        onMouseLeave={(e) => {
-          if (!open) e.currentTarget.style.backgroundColor = "transparent";
-        }}
+        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-[var(--su-text-primary)] ${
+          open ? "bg-[var(--su-bg-control-hover)]" : "hover:bg-[var(--su-bg-control-hover)]"
+        }`}
         aria-haspopup="menu"
         aria-expanded={open}
         data-edu-apps-menu
@@ -289,11 +278,7 @@ export function EducationAppsMenu() {
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div
-            className="absolute right-0 z-50 mt-1 w-60 overflow-hidden rounded-lg border shadow-lg"
-            style={{
-              backgroundColor: THEME.raisedPanels,
-              borderColor: THEME.borderMain,
-            }}
+            className="foundry-menu absolute right-0 z-50 mt-1.5 w-60 overflow-hidden rounded-[14px] p-1"
             role="menu"
           >
             {items.map((item) => (
@@ -303,23 +288,15 @@ export function EducationAppsMenu() {
                 role="menuitem"
                 disabled={item.disabled}
                 onClick={item.onClick}
-                className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-                style={itemStyle}
+                className="foundry-menu-item flex w-full items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-medium text-[var(--su-text-primary)] transition-colors disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
               >
-                <item.icon
-                  className="h-4 w-4 shrink-0"
-                  style={{ color: THEME.secondaryText }}
-                />
+                <item.icon className="h-4 w-4 shrink-0 text-[var(--su-text-secondary)]" />
                 {item.label}
               </button>
             ))}
             {shareStatus && (
               <p
-                className="border-t px-3 py-2 text-xs"
-                style={{
-                  borderColor: THEME.borderMain,
-                  color: THEME.secondaryText,
-                }}
+                className="border-t border-[var(--su-glass-border)] px-3 py-2 text-xs text-[var(--su-text-secondary)]"
                 role="status"
               >
                 {shareStatus}

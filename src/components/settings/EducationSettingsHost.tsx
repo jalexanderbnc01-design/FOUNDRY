@@ -155,6 +155,7 @@ export const EducationSettingsHost: React.FC<{
   return (
     <div
       data-foundry-education-settings-embed={page}
+      className="foundry-scroll-area foundry-glass-content"
       style={{
         position: "fixed",
         left: rect.left,
@@ -163,7 +164,8 @@ export const EducationSettingsHost: React.FC<{
         height: rect.height,
         zIndex: rect.zIndex,
         overflow: "auto",
-        background: "#202124",
+        background: "var(--su-bg-panel)",
+        color: "var(--su-text-primary)",
         borderRadius: "0 0 12px 12px",
       }}
     >

@@ -9,7 +9,6 @@ import {
   persistenceManager,
   STORAGE_KEYS,
 } from "../../services/PersistenceManager";
-import { THEME } from "../../theme";
 import { FoundrySettings } from "../../services/SettingsManager";
 import { renderBadge, useActionFeedback, useFoundrySettings } from "./settingsUi";
 import type { SaveStatus } from "../../services/SaveStateManager";
@@ -49,21 +48,21 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
     <div className="space-y-5">
       {actionFeedback && (
         <div
-          className={`text-[11px] px-2.5 py-1.5 rounded border inline-block ${
+          className={`text-[11px] px-2.5 py-1.5 rounded-lg border inline-block ${
             actionFeedback.isError
-              ? "text-rose-300 bg-rose-500/10 border-rose-500/30"
-              : "text-[#BCE5F8] bg-[#BCE5F8]/10 border-[#BCE5F8]/30"
+              ? "text-[var(--su-error)] bg-[var(--su-error-soft)] border-[var(--su-error)]/30"
+              : "text-[var(--su-accent)] bg-[var(--su-accent-soft)] border-[var(--su-accent)]/30"
           }`}
         >
           {actionFeedback.text}
         </div>
       )}
-      <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: THEME.borders }}>
+      <div className="flex items-center justify-between border-b border-[var(--su-border)] pb-3">
         <div>
-          <h3 className="text-sm font-semibold text-[#E8EAED]">
+          <h3 className="text-sm font-semibold text-[var(--su-text-primary)]">
             Window Management ({windows.length} registered)
           </h3>
-          <p className="text-xs text-[#9CA3AF] mt-0.5">
+          <p className="text-xs text-[var(--su-text-muted)] mt-0.5">
             Coordinate floating windows, companion gap spacing, and saved coordinates.
           </p>
         </div>
@@ -72,9 +71,9 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
             windowManager.resetLayout();
             showFeedback("Window positions reset to defaults");
           }}
-          className="foundry-control flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#292C30] hover:bg-[#35383C] text-[#E8EAED] border border-[#35383C] cursor-pointer whitespace-nowrap"
+          className="su-btn text-xs whitespace-nowrap"
         >
-          <RotateCcw size={13} className="text-[#BCE5F8]" />
+          <RotateCcw size={13} className="text-[var(--su-accent)]" />
           Reset Window Positions
         </button>
       </div>
@@ -82,24 +81,23 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
       {/* UI-STD-001 Phase 7 — Layout Management dashboard. All values
           come from actual tracked state; reset only touches interface
           positions, never canvas elements. */}
-      <div className="rounded-lg border border-[#35383C] bg-[#17191C] p-4 space-y-3">
+      <div className="foundry-glass-raised rounded-xl border border-[var(--su-border)] p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <h4 className="text-xs font-semibold text-[#E8EAED] uppercase tracking-wide">
+          <h4 className="text-xs font-semibold text-[var(--su-text-primary)] uppercase tracking-wide">
             Layout Management
           </h4>
           {saveStatus && (
             <span
-              className="text-[10px] font-mono px-2 py-0.5 rounded-full border"
+              className="text-[10px] font-mono px-2 py-0.5 rounded-full border border-[var(--su-border)]"
               style={{
                 color:
                   saveStatus === "saved"
-                    ? "#39E58C"
+                    ? "var(--su-success)"
                     : saveStatus === "failed"
-                      ? "#F87171"
+                      ? "var(--su-error)"
                       : saveStatus === "offline"
-                        ? "#9CA3AF"
-                        : "#FBBF24",
-                borderColor: "#35383C",
+                        ? "var(--su-text-muted)"
+                        : "var(--su-warning)",
               }}
             >
               {saveStatus === "saved"
@@ -117,24 +115,24 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
           <div>
-            <div className="text-lg font-mono text-[#E8EAED]">{elementsCount ?? "—"}</div>
-            <div className="text-[10px] text-[#9CA3AF] uppercase">Tracked elements</div>
+            <div className="text-lg font-mono text-[var(--su-text-primary)] tabular-nums">{elementsCount ?? "—"}</div>
+            <div className="text-[10px] text-[var(--su-text-muted)] uppercase">Tracked elements</div>
           </div>
           <div>
-            <div className="text-lg font-mono text-[#E8EAED]">{windows.length}</div>
-            <div className="text-[10px] text-[#9CA3AF] uppercase">Tracked panels</div>
+            <div className="text-lg font-mono text-[var(--su-text-primary)] tabular-nums">{windows.length}</div>
+            <div className="text-[10px] text-[var(--su-text-muted)] uppercase">Tracked panels</div>
           </div>
           <div>
-            <div className="text-lg font-mono text-[#E8EAED]">{pendingSaveCount ?? 0}</div>
-            <div className="text-[10px] text-[#9CA3AF] uppercase">Pending changes</div>
+            <div className="text-lg font-mono text-[var(--su-text-primary)] tabular-nums">{pendingSaveCount ?? 0}</div>
+            <div className="text-[10px] text-[var(--su-text-muted)] uppercase">Pending changes</div>
           </div>
           <div>
-            <div className="text-lg font-mono text-[#E8EAED]">{saveErrors ?? 0}</div>
-            <div className="text-[10px] text-[#9CA3AF] uppercase">Save errors</div>
+            <div className="text-lg font-mono text-[var(--su-text-primary)] tabular-nums">{saveErrors ?? 0}</div>
+            <div className="text-[10px] text-[var(--su-text-muted)] uppercase">Save errors</div>
           </div>
         </div>
 
-        <div className="text-[11px] text-[#9CA3AF]">
+        <div className="text-[11px] text-[var(--su-text-muted)]">
           Last saved: {lastSavedAt ? new Date(lastSavedAt).toLocaleTimeString() : "No confirmed save this session"}
         </div>
 
@@ -146,7 +144,7 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
               ["rememberDisplaySizes", "Remember display sizes"],
             ] as const
           ).map(([key, label]) => (
-            <label key={key} className="flex items-center gap-1.5 text-[11px] text-[#E8EAED] cursor-pointer">
+            <label key={key} className="flex items-center gap-1.5 text-[11px] text-[var(--su-text-primary)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={settings.windowManagement[key] !== false}
@@ -155,7 +153,7 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
                     [key]: e.target.checked,
                   } as Partial<FoundrySettings["windowManagement"]>)
                 }
-                className="accent-[#BCE5F8]"
+                className="accent-[var(--su-accent)]"
               />
               {label}
             </label>
@@ -168,18 +166,16 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
               windowManager.persistLayout();
               showFeedback("Interface layout saved to local storage");
             }}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#BCE5F8] text-[#0B0D0F] hover:bg-[#a5d4ec] cursor-pointer"
+            className="su-btn su-btn--primary text-xs"
           >
             Save Layout
           </button>
           <button
             onClick={() => {
-              // Saved layout is applied by WindowManager registration at
-              // startup, so restoring means reloading from storage.
               window.location.reload();
             }}
             title="Reloads Foundry; the last saved interface layout is restored at startup"
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#292C30] hover:bg-[#35383C] text-[#E8EAED] border border-[#35383C] cursor-pointer"
+            className="su-btn text-xs"
           >
             Restore Last Saved Layout
           </button>
@@ -188,24 +184,22 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
               windowManager.resetLayout();
               showFeedback("Interface positions reset — canvas elements unchanged");
             }}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#292C30] hover:bg-[#35383C] text-[#E8EAED] border border-[#35383C] cursor-pointer"
+            className="su-btn text-xs"
           >
             Reset Interface Positions
           </button>
         </div>
 
-        {/* Workspace layout presets: capture the current interface
-            arrangement; applying writes the snapshot to the existing
-            window-layout store and reloads to restore it. */}
-        <div className="border-t border-[#35383C] pt-3 space-y-2">
-          <div className="text-[11px] font-medium text-[#9CA3AF] uppercase">Workspace Presets</div>
+        {/* Workspace layout presets */}
+        <div className="border-t border-[var(--su-border)] pt-3 space-y-2">
+          <div className="text-[11px] font-medium text-[var(--su-text-muted)] uppercase">Workspace Presets</div>
           <div className="flex gap-2">
             <input
               type="text"
               value={presetName}
               onChange={(e) => setPresetName(e.target.value)}
               placeholder="Preset name (e.g. Document Review)"
-              className="foundry-control flex-1 bg-[#17191C] border border-[#35383C] rounded-lg px-3 py-1.5 text-xs text-[#E8EAED] outline-none focus:border-[#BCE5F8]"
+              className="foundry-control foundry-glass-input flex-1 px-3 py-1.5 text-xs"
             />
             <button
               onClick={() => {
@@ -223,13 +217,13 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
                 setPresetName("");
                 showFeedback(`Preset "${name}" saved`);
               }}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#292C30] hover:bg-[#35383C] text-[#E8EAED] border border-[#35383C] cursor-pointer whitespace-nowrap"
+              className="su-btn text-xs whitespace-nowrap"
             >
               Save Preset
             </button>
           </div>
           {Object.keys(presets).length === 0 ? (
-            <div className="text-[11px] text-[#9CA3AF]">
+            <div className="text-[11px] text-[var(--su-text-muted)]">
               No custom presets yet. Built-in one-click arrangements (Drawing / Workflow / Document Review)
               can be captured as custom presets.
             </div>
@@ -239,9 +233,9 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
                 const preset = presets[name];
                 return (
                 <div key={name} className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[#E8EAED] truncate">
+                  <span className="text-[var(--su-text-primary)] truncate">
                     {name}
-                    <span className="text-[#9CA3AF] text-[10px] ml-2">
+                    <span className="text-[var(--su-text-muted)] text-[10px] ml-2">
                       {new Date(preset.savedAt).toLocaleString()}
                     </span>
                   </span>
@@ -254,7 +248,7 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
                           showFeedback("Could not apply preset", true);
                         }
                       }}
-                      className="px-2 py-1 rounded text-[11px] bg-[#292C30] hover:bg-[#35383C] text-[#BCE5F8] border border-[#35383C] cursor-pointer"
+                      className="px-2 py-1 rounded-md text-[11px] bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-accent)] border border-[var(--su-border)] cursor-pointer transition-colors"
                     >
                       Apply
                     </button>
@@ -265,7 +259,7 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
                         persistenceManager.setJson(STORAGE_KEYS.LAYOUT_PRESETS, next);
                         setPresets(next);
                       }}
-                      className="px-2 py-1 rounded text-[11px] bg-[#292C30] hover:bg-[#35383C] text-[#F87171] border border-[#35383C] cursor-pointer"
+                      className="px-2 py-1 rounded-md text-[11px] bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-error-soft)] text-[var(--su-error)] border border-[var(--su-border)] cursor-pointer transition-colors"
                     >
                       Delete
                     </button>
@@ -280,7 +274,7 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div>
-          <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5 tabular-nums">
+          <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5 tabular-nums">
             Companion Gap ({settings.windowManagement.companionGap}px)
           </label>
           <input
@@ -294,11 +288,11 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
                 companionGap: parseInt(e.target.value, 10),
               })
             }
-            className="w-full accent-[#BCE5F8]"
+            className="w-full accent-[var(--su-accent)]"
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">
+          <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5">
             Default Width (px)
           </label>
           <input
@@ -311,11 +305,11 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
                 defaultControllerWidth: Math.max(360, parseInt(e.target.value || "600", 10)),
               })
             }
-            className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-3 py-1.5 text-xs text-[#E8EAED] tabular-nums outline-none focus:border-[#BCE5F8]"
+            className="foundry-control foundry-glass-input w-full px-3 py-1.5 text-xs tabular-nums"
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">
+          <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5">
             Default Height (px)
           </label>
           <input
@@ -328,15 +322,15 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
                 defaultControllerHeight: Math.max(240, parseInt(e.target.value || "330", 10)),
               })
             }
-            className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-3 py-1.5 text-xs text-[#E8EAED] tabular-nums outline-none focus:border-[#BCE5F8]"
+            className="foundry-control foundry-glass-input w-full px-3 py-1.5 text-xs tabular-nums"
           />
         </div>
       </div>
 
-      <label className="flex items-center justify-between py-2.5 border-t border-b border-[#35383C] cursor-pointer">
+      <label className="flex items-center justify-between py-2.5 border-t border-b border-[var(--su-border)] cursor-pointer">
         <div>
-          <div className="text-xs font-medium text-[#E8EAED]">Remember Window Positions</div>
-          <div className="text-[11px] text-[#9CA3AF]">
+          <div className="text-xs font-medium text-[var(--su-text-primary)]">Remember Window Positions</div>
+          <div className="text-[11px] text-[var(--su-text-muted)]">
             Persist window coordinates, size, and state in localStorage
           </div>
         </div>
@@ -346,14 +340,14 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
           onChange={(e) =>
             handleUpdate("windowManagement", { rememberPositions: e.target.checked })
           }
-          className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+          className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
         />
       </label>
 
-      <div className="foundry-scroll-area overflow-x-auto border border-[#35383C] rounded-lg bg-[#17191C]">
+      <div className="foundry-scroll-area foundry-glass-raised overflow-x-auto border border-[var(--su-border)] rounded-xl">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="border-b border-[#35383C] text-[11px] text-[#9CA3AF]">
+            <tr className="border-b border-[var(--su-border)] text-[11px] text-[var(--su-text-muted)]">
               <th className="py-2 px-3 font-medium">Window</th>
               <th className="py-2 px-3 font-medium">Mode</th>
               <th className="py-2 px-3 font-medium">Bounds</th>
@@ -361,25 +355,25 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
               <th className="py-2 px-3 font-medium text-right">Controls</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#35383C]">
+          <tbody className="divide-y divide-[var(--su-border)]">
             {windows.map((w) => (
-              <tr key={w.windowId} className="hover:bg-[#222427]">
+              <tr key={w.windowId} className="hover:bg-[var(--su-glass-bg-control)] transition-colors">
                 <td className="py-2 px-3">
-                  <div className="font-medium text-[#E8EAED]">{w.title}</div>
-                  <div className="text-[10px] font-mono text-[#9CA3AF]">
+                  <div className="font-medium text-[var(--su-text-primary)]">{w.title}</div>
+                  <div className="text-[10px] font-mono text-[var(--su-text-muted)]">
                     {w.windowId}
                     {w.parentWindowId ? ` → ${w.parentWindowId}` : ""}
                   </div>
                 </td>
-                <td className="py-2 px-3 text-[11px] text-[#9CA3AF]">{w.displayMode}</td>
-                <td className="py-2 px-3 text-[11px] font-mono text-[#9CA3AF] tabular-nums whitespace-nowrap">
+                <td className="py-2 px-3 text-[11px] text-[var(--su-text-muted)]">{w.displayMode}</td>
+                <td className="py-2 px-3 text-[11px] font-mono text-[var(--su-text-muted)] tabular-nums whitespace-nowrap">
                   {w.position.x},{w.position.y} · {w.size.width}×{w.size.height}
                 </td>
                 <td className="py-2 px-3">
                   <div className="flex items-center gap-1.5">
                     {renderBadge(w.state)}
                     {w.focused && (
-                      <span className="text-[10px] text-[#BCE5F8] font-medium">Focused</span>
+                      <span className="text-[10px] text-[var(--su-accent)] font-medium">Focused</span>
                     )}
                   </div>
                 </td>
@@ -388,7 +382,7 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
                     {!w.visible ? (
                       <button
                         onClick={() => windowManager.open(w.windowId)}
-                        className="px-2 py-1 rounded bg-[#292C30] hover:bg-[#35383C] text-[11px] text-[#E8EAED] cursor-pointer"
+                        className="px-2 py-1 rounded-md bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] border border-[var(--su-border)] text-[11px] text-[var(--su-text-primary)] cursor-pointer transition-colors"
                       >
                         Show
                       </button>
@@ -396,7 +390,7 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
                       <>
                         <button
                           onClick={() => windowManager.focus(w.windowId)}
-                          className="px-2 py-1 rounded bg-[#292C30] hover:bg-[#35383C] text-[11px] text-[#BCE5F8] cursor-pointer"
+                          className="px-2 py-1 rounded-md bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] border border-[var(--su-border)] text-[11px] text-[var(--su-accent)] cursor-pointer transition-colors"
                         >
                           Focus
                         </button>
@@ -404,21 +398,21 @@ export const WindowSettingsPanel: React.FC<{ panelProps?: WindowSettingsPanelPro
                           (w.state === "minimized" ? (
                             <button
                               onClick={() => windowManager.restore(w.windowId)}
-                              className="px-2 py-1 rounded bg-[#292C30] hover:bg-[#35383C] text-[11px] text-[#39E58C] cursor-pointer"
+                              className="px-2 py-1 rounded-md bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] border border-[var(--su-border)] text-[11px] text-[var(--su-success)] cursor-pointer transition-colors"
                             >
                               Restore
                             </button>
                           ) : (
                             <button
                               onClick={() => windowManager.minimize(w.windowId)}
-                              className="px-2 py-1 rounded bg-[#292C30] hover:bg-[#35383C] text-[11px] text-[#9CA3AF] hover:text-[#E8EAED] cursor-pointer"
+                              className="px-2 py-1 rounded-md bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] border border-[var(--su-border)] text-[11px] text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] cursor-pointer transition-colors"
                             >
                               Minimize
                             </button>
                           ))}
                         <button
                           onClick={() => windowManager.close(w.windowId)}
-                          className="px-2 py-1 rounded bg-[#292C30] hover:bg-[#35383C] text-[11px] text-[#9CA3AF] hover:text-[#E8EAED] cursor-pointer"
+                          className="px-2 py-1 rounded-md bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] border border-[var(--su-border)] text-[11px] text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] cursor-pointer transition-colors"
                         >
                           Hide
                         </button>

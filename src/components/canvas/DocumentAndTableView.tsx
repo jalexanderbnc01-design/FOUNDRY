@@ -46,6 +46,7 @@ import {
   DocumentSyncStatus,
 } from "../../services/slateLibrary/DocumentSyncService";
 import { DocumentBlocksView, DocumentHtmlView } from "./DocumentContentRenderer";
+import { FOUNDRY_Z_LAYERS } from "../../theme";
 
 const PROVIDER_STATUS_COLOR: Record<string, string> = {
   connected: "#4ade80",
@@ -108,9 +109,7 @@ function StatusBanner({ status, isDarkMode, onRefresh }: { status: "stale" | "of
   const c = copy[status];
   return (
     <div
-      className={`flex items-center justify-between gap-2 text-[9px] px-2 py-1 border-b shrink-0 ${
-        isDarkMode ? "bg-amber-500/10 text-amber-300 border-amber-500/20" : "bg-amber-50 text-amber-700 border-amber-200"
-      }`}
+      className="flex items-center justify-between gap-2 text-[9px] px-2 py-1 border-b shrink-0 bg-[var(--su-warning-soft)] text-[var(--su-warning)] border-[var(--su-warning)]/25"
     >
       <span className="flex items-center gap-1 truncate">{c.icon} {c.text}</span>
       {status !== "unauthorized" && (
@@ -287,7 +286,7 @@ export const DocumentCardView: React.FC<{
     const meta = syncState ? SYNC_STATUS_META[syncState.status] : null;
     const dotColor = meta ? meta.color : statusColor(providerStatus);
     return (
-      <div className="pt-1 border-t border-[#35383C]/80 shrink-0">
+      <div className="pt-1 border-t border-[var(--su-border)] shrink-0">
         <div className="flex items-center justify-between text-[10px]">
           <span className="flex items-center gap-2" style={{ color: dotColor }} title={syncState?.error || providerStatus || ""}>
             <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: dotColor }} />
@@ -298,23 +297,23 @@ export const DocumentCardView: React.FC<{
               <button
                 onClick={refresh}
                 onMouseDown={(e) => e.stopPropagation()}
-                className="flex items-center gap-1 text-sky-400 hover:text-sky-300 cursor-pointer"
+                className="flex items-center gap-1 text-[var(--su-accent)] hover:underline cursor-pointer"
                 title="Refresh document"
               >
                 <RefreshCw size={10} className={syncState?.status === "syncing" ? "animate-spin" : ""} />
                 Refresh
               </button>
             )}
-            <button onClick={openSource} onMouseDown={(e) => e.stopPropagation()} className="text-sky-400 hover:text-sky-300 hover:underline cursor-pointer">
+            <button onClick={openSource} onMouseDown={(e) => e.stopPropagation()} className="text-[var(--su-accent)] hover:underline cursor-pointer">
               {openLabel}
             </button>
           </span>
         </div>
         {meta && syncState && (
-          <div className="text-[9px] text-slate-500 mt-0.5 truncate">
+          <div className="text-[9px] text-[var(--su-text-muted)] mt-0.5 truncate">
             Last checked: {timeAgo(syncState.lastCheckedAt, nowTick)}
             {syncState.changeSummary.length > 0 && (
-              <span className="text-amber-400"> · {syncState.changeSummary[0]}</span>
+              <span className="text-[var(--su-warning)]"> · {syncState.changeSummary[0]}</span>
             )}
           </div>
         )}
@@ -334,7 +333,7 @@ export const DocumentCardView: React.FC<{
         <button
           onClick={openSource}
           disabled={openState === "opening"}
-          className="p-1 rounded hover:bg-[#35383C]/60 text-sky-400 hover:text-sky-300 cursor-pointer shrink-0 disabled:opacity-50"
+          className="p-1 rounded hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-accent)] cursor-pointer shrink-0 disabled:opacity-50 transition-colors"
           title={openState === "failed" ? "Open original source" : "Open Document in Slate Notes"}
         >
           <ExternalLink size={16} />
@@ -342,54 +341,53 @@ export const DocumentCardView: React.FC<{
         <div className="relative">
           <button
             onClick={() => setMenuOpen((v) => !v)}
-            className="p-1 rounded hover:bg-[#35383C]/60 text-slate-400 hover:text-[#E8EAED] cursor-pointer shrink-0"
+            className="p-1 rounded hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] cursor-pointer shrink-0 transition-colors"
             title="Document options"
           >
             <MoreHorizontal size={16} />
           </button>
           {menuOpen && (
             <>
-              <div className="fixed inset-0 z-[998]" onClick={() => setMenuOpen(false)} />
+              <div className="fixed inset-0" style={{ zIndex: FOUNDRY_Z_LAYERS.dialog }} onClick={() => setMenuOpen(false)} />
               <div
-                className={`foundry-menu absolute right-0 top-6 z-[999] w-44 rounded-lg border shadow-xl py-1 text-[11px] ${
-                  isDarkMode ? "bg-[#292C30] border-[#35383C] text-[#E8EAED]" : "bg-white border-slate-200 text-slate-800"
-                }`}
+                className="foundry-menu sg-surface sg-layer-popover absolute right-0 top-6 w-44 rounded-lg border border-[var(--su-border)] text-[var(--su-text-primary)] py-1 text-[11px]"
+                style={{ zIndex: FOUNDRY_Z_LAYERS.dialog + 1 }}
               >
-                <div className="px-3 py-1 text-[9px] font-bold uppercase tracking-wider text-slate-500">Display Mode</div>
+                <div className="px-3 py-1 text-[9px] font-bold uppercase tracking-wider text-[var(--su-text-muted)]">Display Mode</div>
                 {DISPLAY_MODES.map((m) => (
                   <button
                     key={m.id}
                     onClick={() => setMode(m.id)}
-                    className="foundry-menu-item w-full flex items-center justify-between gap-2 px-3 py-1 hover:bg-white/10 text-left"
+                    className="foundry-menu-item w-full flex items-center justify-between gap-2 px-3 py-1 hover:bg-[var(--su-glass-bg-control-hover)] text-left"
                   >
                     <span className="flex items-center gap-2"><m.icon size={16} /> {m.label}</span>
-                    {mode === m.id && <Check size={16} className="text-emerald-400" />}
+                    {mode === m.id && <Check size={16} className="text-[var(--su-success)]" />}
                   </button>
                 ))}
-                <div className="my-1 border-t border-white/10" />
-                <button onClick={openSource} className="foundry-menu-item w-full flex items-center gap-2 px-3 py-1 hover:bg-white/10 text-left">
+                <div className="my-1 border-t border-[var(--su-border)]" />
+                <button onClick={openSource} className="foundry-menu-item w-full flex items-center gap-2 px-3 py-1 hover:bg-[var(--su-glass-bg-control-hover)] text-left">
                   <ExternalLink size={16} /> Open in Slate Notes
                 </button>
                 {ref.sourceUrl && (
-                  <button onClick={openOriginalSource} className="foundry-menu-item w-full flex items-center gap-2 px-3 py-1 hover:bg-white/10 text-left">
+                  <button onClick={openOriginalSource} className="foundry-menu-item w-full flex items-center gap-2 px-3 py-1 hover:bg-[var(--su-glass-bg-control-hover)] text-left">
                     <BookOpen size={16} /> Open Original Source
                   </button>
                 )}
                 {contentCapable && (
-                  <button onClick={() => { refresh(); setMenuOpen(false); }} className="foundry-menu-item w-full flex items-center gap-2 px-3 py-1 hover:bg-white/10 text-left">
+                  <button onClick={() => { refresh(); setMenuOpen(false); }} className="foundry-menu-item w-full flex items-center gap-2 px-3 py-1 hover:bg-[var(--su-glass-bg-control-hover)] text-left">
                     <RefreshCw size={16} /> Refresh Document
                   </button>
                 )}
                 <button
                   onClick={() => { onDuplicateElement?.(element.id); setMenuOpen(false); }}
-                  className="foundry-menu-item w-full flex items-center gap-2 px-3 py-1 hover:bg-white/10 text-left"
+                  className="foundry-menu-item w-full flex items-center gap-2 px-3 py-1 hover:bg-[var(--su-glass-bg-control-hover)] text-left"
                 >
                   <Copy size={16} /> Duplicate Card
                 </button>
-                <div className="my-1 border-t border-white/10" />
+                <div className="my-1 border-t border-[var(--su-border)]" />
                 <button
                   onClick={() => { onDeleteElement?.(element.id); setMenuOpen(false); }}
-                  className="foundry-menu-item w-full flex items-center gap-2 px-3 py-1 hover:bg-red-500/10 text-red-400 text-left"
+                  className="foundry-menu-item w-full flex items-center gap-2 px-3 py-1 hover:bg-[var(--su-error-soft)] text-[var(--su-error)] text-left"
                 >
                   <Trash2 size={16} /> Remove from Board
                 </button>
@@ -402,9 +400,7 @@ export const DocumentCardView: React.FC<{
 
     return (
       <div
-        className={`foundry-document-card w-full h-full rounded-lg border flex flex-col overflow-hidden shadow-lg select-none relative ${
-          isDarkMode ? "bg-[#222427] border-[#35383C]/80 text-[#E8EAED]" : "bg-white border-slate-300 text-slate-900"
-        }`}
+        className="foundry-document-card foundry-glass-content w-full h-full rounded-lg border border-[var(--su-border)] text-[var(--su-text-primary)] flex flex-col overflow-hidden shadow-lg select-none relative"
         style={{ borderLeftWidth: "4px", borderLeftColor: accent }}
       >
         {/* Workflow mode: draggable connection handles at edge midpoints.
@@ -421,7 +417,7 @@ export const DocumentCardView: React.FC<{
               <span
                 key={anchor}
                 className="absolute w-3 h-3 rounded-full border-2 cursor-crosshair hover:scale-125 transition-transform"
-                style={{ ...style, borderColor: accent, backgroundColor: isDarkMode ? "#222427" : "#fff", zIndex: 5 }}
+                style={{ ...style, borderColor: accent, backgroundColor: "var(--su-bg-panel)", zIndex: 5 }}
                 title="Drag to connect"
                 onMouseDown={(e) => {
                   e.stopPropagation();
@@ -433,11 +429,7 @@ export const DocumentCardView: React.FC<{
         )}
 
         {/* Header: provider badge */}
-        <div
-          className={`foundry-card-header h-8 px-3 border-b flex items-center justify-between gap-2 shrink-0 ${
-            isDarkMode ? "bg-[#292C30] border-[#35383C]" : "bg-slate-100 border-slate-200"
-          }`}
-        >
+        <div className="foundry-card-header h-8 px-3 border-b border-[var(--su-border)] bg-[var(--su-bg-surface)] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <BookOpen size={16} style={{ color: accent }} className="shrink-0" />
             <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: accent }}>
@@ -528,25 +520,19 @@ export const DocumentCardView: React.FC<{
   // ---- Legacy document card (no Slate reference) ----
   return (
     <div
-      className={`foundry-document-card w-full h-full rounded-lg border flex flex-col overflow-hidden shadow-lg select-none ${
-        isDarkMode ? "bg-[#222427] border-[#35383C]/80 text-[#E8EAED]" : "bg-white border-slate-300 text-slate-900"
-      }`}
-      style={{ borderLeftWidth: "4px", borderLeftColor: element.strokeColor || "#60a5fa" }}
+      className="foundry-document-card foundry-glass-content w-full h-full rounded-lg border border-[var(--su-border)] text-[var(--su-text-primary)] flex flex-col overflow-hidden shadow-lg select-none"
+      style={{ borderLeftWidth: "4px", borderLeftColor: element.strokeColor || "var(--su-accent)" }}
     >
-      <div
-        className={`foundry-card-header h-8 px-3 border-b flex items-center justify-between gap-2 shrink-0 ${
-          isDarkMode ? "bg-[#292C30] border-[#35383C]" : "bg-slate-100 border-slate-200"
-        }`}
-      >
+      <div className="foundry-card-header h-8 px-3 border-b border-[var(--su-border)] bg-[var(--su-bg-surface)] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <FileText size={16} className="text-sky-400 shrink-0" />
+          <FileText size={16} className="text-[var(--su-accent)] shrink-0" />
           <span className="text-xs font-semibold truncate">{element.title || "Source Document"}</span>
         </div>
         {(element.documentId || element.sourceDocumentIds?.length) && (
           <button
             onClick={openSource}
             onMouseDown={(e) => e.stopPropagation()}
-            className="p-1 rounded hover:bg-[#35383C]/60 text-sky-400 hover:text-sky-300 cursor-pointer shrink-0"
+            className="p-1 rounded hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-accent)] cursor-pointer shrink-0 transition-colors"
             title="Open Source Document"
           >
             <ExternalLink size={16} />
@@ -554,10 +540,10 @@ export const DocumentCardView: React.FC<{
         )}
       </div>
       <div className="flex-1 p-3 flex flex-col justify-between gap-2 overflow-hidden">
-        <p className="text-[11px] text-slate-400 line-clamp-4 leading-relaxed">
+        <p className="text-[11px] text-[var(--su-text-secondary)] line-clamp-4 leading-relaxed">
           {element.content || "Linked academic or workspace reference document."}
         </p>
-        <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-[#35383C]/80">
+        <div className="flex items-center justify-between text-[10px] text-[var(--su-text-muted)] pt-1 border-t border-[var(--su-border)]">
           <span>{element.courseId || "Workspace Source"}</span>
           <span className="font-mono truncate max-w-[120px]">
             {element.documentId || "reference"}
@@ -571,22 +557,14 @@ export const DocumentCardView: React.FC<{
 export const TableElementView: React.FC<{
   element: BoardElement;
   isDarkMode?: boolean;
-}> = ({ element, isDarkMode = true }) => {
+}> = ({ element }) => {
   const headers = element.tableData?.headers || ["Column 1", "Column 2"];
   const rows = element.tableData?.rows || [];
 
   return (
-    <div
-      className={`foundry-table-card w-full h-full rounded-lg border flex flex-col overflow-hidden shadow-lg select-none ${
-        isDarkMode ? "bg-[#17191C] border-[#35383C]/80 text-[#E8EAED]" : "bg-white border-slate-300 text-slate-900"
-      }`}
-    >
-      <div
-        className={`foundry-card-header h-8 px-3 border-b flex items-center gap-2 shrink-0 ${
-          isDarkMode ? "bg-[#292C30] border-[#35383C]" : "bg-slate-100 border-slate-200"
-        }`}
-      >
-        <TableIcon size={16} className="text-emerald-400 shrink-0" />
+    <div className="foundry-table-card foundry-glass-content w-full h-full rounded-lg border border-[var(--su-border)] text-[var(--su-text-primary)] flex flex-col overflow-hidden shadow-lg select-none">
+      <div className="foundry-card-header h-8 px-3 border-b border-[var(--su-border)] bg-[var(--su-bg-surface)] flex items-center gap-2 shrink-0">
+        <TableIcon size={16} className="text-[var(--su-success)] shrink-0" />
         <span className="text-xs font-semibold truncate">{element.title || "Structured Table"}</span>
       </div>
       <div className="foundry-scroll-area flex-1 overflow-auto p-1.5">
@@ -596,7 +574,7 @@ export const TableElementView: React.FC<{
               {headers.map((h, i) => (
                 <th
                   key={i}
-                  className="px-2 py-1.5 font-semibold border-b border-[#35383C] text-sky-300 bg-[#17191C]/60"
+                  className="px-2 py-1.5 font-semibold border-b border-[var(--su-border)] text-[var(--su-accent)] bg-[var(--su-bg-surface)]"
                 >
                   {h}
                 </th>
@@ -606,15 +584,15 @@ export const TableElementView: React.FC<{
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={headers.length} className="px-2 py-3 text-center text-slate-500">
+                <td colSpan={headers.length} className="px-2 py-3 text-center text-[var(--su-text-muted)]">
                   No rows
                 </td>
               </tr>
             ) : (
               rows.map((row, rIdx) => (
-                <tr key={rIdx} className="border-b border-[#35383C]/70 hover:bg-[#292C30]/30">
+                <tr key={rIdx} className="border-b border-[var(--su-border)] hover:bg-[var(--su-glass-bg-control)]">
                   {headers.map((_, cIdx) => (
-                    <td key={cIdx} className="px-2 py-1 text-[#E8EAED]">
+                    <td key={cIdx} className="px-2 py-1 text-[var(--su-text-primary)]">
                       {row[cIdx] ?? ""}
                     </td>
                   ))}

@@ -19,6 +19,7 @@ import { layoutEngine, SUPPORTED_LAYOUT_TYPES } from "../../services/canvas/Layo
 import { relationshipEngine } from "../../services/canvas/RelationshipEngine";
 import { canvasIntelligenceService } from "../../services/canvas/CanvasIntelligenceService";
 import { BUILTIN_WORKSPACE_TEMPLATES, workspaceBuilderService } from "../../services/workspaces/WorkspaceBuilderService";
+import { FOUNDRY_Z_LAYERS } from "../../theme";
 
 interface AISelectionToolbarProps {
   boardId: string;
@@ -131,8 +132,9 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
     <div
       id="ai-selection-toolbar"
       ref={toolbarRef}
-      className="fixed z-[70] select-none foundry-scroll-area overflow-y-auto flex flex-wrap"
+      className="fixed select-none foundry-scroll-area overflow-y-auto flex flex-wrap"
       style={{
+        zIndex: FOUNDRY_Z_LAYERS.contextualTools,
         left: screenPos.placement.x,
         top: screenPos.placement.y,
         maxWidth: `${Math.max(240, screenPos.workspace.width - 16)}px`,
@@ -140,18 +142,18 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
       }}
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <div className="flex flex-wrap max-w-full items-center gap-1 px-1.5 py-1 rounded-xl border border-slate-700/80 bg-[#12161e]/95 backdrop-blur-md shadow-2xl text-slate-100 text-xs">
+      <div className="foundry-panel sg-surface sg-layer-floating flex flex-wrap max-w-full items-center gap-1 px-1.5 py-1 rounded-xl border border-[var(--su-border)] text-[var(--su-text-primary)] text-xs">
         <button
           onClick={() => askAI("Explain and analyze the selected canvas objects.")}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/35 font-medium cursor-pointer whitespace-nowrap"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--su-accent-soft)] hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-accent)] border border-[var(--su-accent)]/35 font-medium cursor-pointer whitespace-nowrap transition-colors"
         >
           <Sparkles size={12} /> Ask AI
         </button>
 
         <button
           onClick={() => setOpenMenu((m) => (m === "organize" ? null : "organize"))}
-          className={`flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-800 cursor-pointer whitespace-nowrap ${
-            openMenu === "organize" ? "bg-slate-800 text-sky-300" : "text-slate-200"
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[var(--su-glass-bg-control-hover)] cursor-pointer whitespace-nowrap transition-colors ${
+            openMenu === "organize" ? "bg-[var(--su-glass-bg-control)] text-[var(--su-accent)]" : "text-[var(--su-text-primary)]"
           }`}
         >
           <LayoutGrid size={12} /> Organize
@@ -163,15 +165,15 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
             onOpenRelationships();
             onNotify?.("Opened Relationship Inspector. Suggestions are not saved until you add them.");
           }}
-          className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-800 text-slate-200 cursor-pointer whitespace-nowrap"
+          className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)] cursor-pointer whitespace-nowrap transition-colors"
         >
           <GitBranch size={12} /> Connect
         </button>
 
         <button
           onClick={() => setOpenMenu((m) => (m === "generate" ? null : "generate"))}
-          className={`flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-800 cursor-pointer whitespace-nowrap ${
-            openMenu === "generate" ? "bg-slate-800 text-sky-300" : "text-slate-200"
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[var(--su-glass-bg-control-hover)] cursor-pointer whitespace-nowrap transition-colors ${
+            openMenu === "generate" ? "bg-[var(--su-glass-bg-control)] text-[var(--su-accent)]" : "text-[var(--su-text-primary)]"
           }`}
         >
           <Wand2 size={12} /> Generate
@@ -179,8 +181,8 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
 
         <button
           onClick={() => setOpenMenu((m) => (m === "more" ? null : "more"))}
-          className={`p-1.5 rounded-lg hover:bg-slate-800 cursor-pointer ${
-            openMenu === "more" ? "bg-slate-800 text-sky-300" : "text-slate-300"
+          className={`p-1.5 rounded-lg hover:bg-[var(--su-glass-bg-control-hover)] cursor-pointer transition-colors ${
+            openMenu === "more" ? "bg-[var(--su-glass-bg-control)] text-[var(--su-accent)]" : "text-[var(--su-text-secondary)]"
           }`}
           title="Apps & Workspace Templates"
         >
@@ -190,11 +192,11 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
 
       {/* Organize Popover (12 Layouts with Preview) */}
       {openMenu === "organize" && (
-        <div className="mt-1.5 w-72 rounded-xl border border-slate-700 bg-[#141923] shadow-2xl p-2 text-xs text-slate-100">
-          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+        <div className="foundry-menu sg-surface sg-layer-popover mt-1.5 w-72 rounded-xl border border-[var(--su-border)] p-2 text-xs text-[var(--su-text-primary)]">
+          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--su-text-muted)]">
             Preview Intelligent Layout ({selectedIds.length} selected)
           </div>
-          <div className="grid grid-cols-2 gap-1 max-h-60 overflow-y-auto mt-1">
+          <div className="foundry-scroll-area grid grid-cols-2 gap-1 max-h-60 overflow-y-auto mt-1">
             {SUPPORTED_LAYOUT_TYPES.map((lt) => (
               <button
                 key={lt.type}
@@ -207,10 +209,10 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
                   );
                   onNotify?.(plan.summary);
                 }}
-                className="px-2 py-1.5 rounded-lg bg-slate-900/80 hover:bg-sky-500/20 border border-slate-800 hover:border-sky-500/40 text-left cursor-pointer"
+                className="px-2 py-1.5 rounded-lg bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-accent-soft)] border border-[var(--su-border)] hover:border-[var(--su-accent)]/40 text-left cursor-pointer transition-colors"
               >
-                <div className="font-medium text-slate-100 text-[11px]">{lt.label}</div>
-                <div className="text-[9px] text-slate-400 truncate">{lt.description}</div>
+                <div className="font-medium text-[var(--su-text-primary)] text-[11px]">{lt.label}</div>
+                <div className="text-[9px] text-[var(--su-text-muted)] truncate">{lt.description}</div>
               </button>
             ))}
           </div>
@@ -219,12 +221,12 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
 
       {/* Generate Popover */}
       {openMenu === "generate" && (
-        <div className="mt-1.5 w-64 rounded-xl border border-slate-700 bg-[#141923] shadow-2xl p-1.5 text-xs text-slate-100 space-y-1">
+        <div className="foundry-menu sg-surface sg-layer-popover mt-1.5 w-64 rounded-xl border border-[var(--su-border)] p-1.5 text-xs text-[var(--su-text-primary)] space-y-1">
           <button
             onClick={() =>
               askAI("Summarize the selected canvas objects into a structured summary sticky note on the canvas.")
             }
-            className="w-full px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-left cursor-pointer"
+            className="foundry-menu-item w-full px-2.5 py-1.5 rounded-lg hover:bg-[var(--su-glass-bg-control-hover)] text-left cursor-pointer"
           >
             Summarize Selected Objects
           </button>
@@ -232,7 +234,7 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
             onClick={() =>
               askAI("Generate flashcards or key exam review questions from the selected canvas objects.")
             }
-            className="w-full px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-left cursor-pointer"
+            className="foundry-menu-item w-full px-2.5 py-1.5 rounded-lg hover:bg-[var(--su-glass-bg-control-hover)] text-left cursor-pointer"
           >
             Generate Flashcards
           </button>
@@ -240,7 +242,7 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
             onClick={() =>
               askAI("Generate a structured study guide note based on the selected objects and active course.")
             }
-            className="w-full px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-left cursor-pointer"
+            className="foundry-menu-item w-full px-2.5 py-1.5 rounded-lg hover:bg-[var(--su-glass-bg-control-hover)] text-left cursor-pointer"
           >
             Generate Study Guide
           </button>
@@ -248,7 +250,7 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
             onClick={() =>
               askAI("Create a structured presentation outline or slide cards from the selected objects.")
             }
-            className="w-full px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-left cursor-pointer"
+            className="foundry-menu-item w-full px-2.5 py-1.5 rounded-lg hover:bg-[var(--su-glass-bg-control-hover)] text-left cursor-pointer"
           >
             Create Presentation Outline
           </button>
@@ -261,7 +263,7 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
               });
               onNotify?.(`Saved template "${tpl.name}".`);
             }}
-            className="w-full px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-left text-emerald-300 cursor-pointer"
+            className="foundry-menu-item w-full px-2.5 py-1.5 rounded-lg hover:bg-[var(--su-glass-bg-control-hover)] text-left text-[var(--su-success)] cursor-pointer"
           >
             Save Selection as Template
           </button>
@@ -270,9 +272,9 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
 
       {/* More Popover: Embed App Card or Build Workspace Template */}
       {openMenu === "more" && (
-        <div className="mt-1.5 w-72 rounded-xl border border-slate-700 bg-[#141923] shadow-2xl p-2 text-xs text-slate-100 space-y-2 max-h-72 overflow-y-auto">
+        <div className="foundry-menu sg-surface sg-layer-popover foundry-scroll-area mt-1.5 w-72 rounded-xl border border-[var(--su-border)] p-2 text-xs text-[var(--su-text-primary)] space-y-2 max-h-72 overflow-y-auto">
           <div>
-            <div className="px-1.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="px-1.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--su-text-muted)]">
               Preview Workspace Template
             </div>
             <div className="space-y-1">
@@ -285,10 +287,10 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
                     workspaceBuilderService.previewPlan(plan.id);
                     onNotify?.(`Previewing "${plan.title}" — click Apply to build.`);
                   }}
-                  className="w-full px-2 py-1 rounded bg-slate-900 hover:bg-sky-500/15 border border-slate-800 text-left text-[11px] flex items-center justify-between cursor-pointer"
+                  className="w-full px-2 py-1 rounded bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-accent-soft)] border border-[var(--su-border)] text-left text-[11px] flex items-center justify-between cursor-pointer transition-colors"
                 >
                   <span className="truncate">{tpl.name}</span>
-                  <span className="text-[9px] text-slate-400 uppercase ml-1">{tpl.category}</span>
+                  <span className="text-[9px] text-[var(--su-text-muted)] uppercase ml-1">{tpl.category}</span>
                 </button>
               ))}
             </div>

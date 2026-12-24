@@ -7,7 +7,7 @@
  * Phase 5 — Document Sync information for the selected document card
  * (provider, status, revisions, board references) reusing DocumentSyncService.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowLeftRight, Check, GitBranch, Pencil, Plus, ShieldAlert, Trash2, X, AlertTriangle, RefreshCw } from "lucide-react";
 import { BoardElement, CanvasRelationship, RelationshipType } from "../../types";
 import {
@@ -30,16 +30,19 @@ import {
   FoundryBoardReference,
 } from "../../services/knowledge/FoundryKnowledgeBridge";
 import { WorkflowIntelligencePanel } from "./WorkflowIntelligencePanel";
+import { windowManager } from "../../services/WindowManager";
+import { getFloatingPanelObstacles } from "../../utils/layout";
+import { FOUNDRY_Z_LAYERS } from "../../theme";
 
 const SYNC_STATUS_COLOR: Record<string, string> = {
-  synced: "text-emerald-400",
-  updated: "text-amber-400",
-  syncing: "text-sky-300",
-  stale: "text-amber-400",
-  offline: "text-red-400",
-  restricted: "text-red-400",
-  missing: "text-red-400",
-  error: "text-red-400",
+  synced: "text-[var(--su-success)]",
+  updated: "text-[var(--su-warning)]",
+  syncing: "text-[var(--su-accent)]",
+  stale: "text-[var(--su-warning)]",
+  offline: "text-[var(--su-error)]",
+  restricted: "text-[var(--su-error)]",
+  missing: "text-[var(--su-error)]",
+  error: "text-[var(--su-error)]",
 };
 
 interface RelationshipInspectorProps {
@@ -86,6 +89,70 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
     refresh();
     return relationshipEngine.subscribe(refresh);
   }, [isOpen, boardId]);
+
+  // Placement. Other floating panels (for example Properties) are manual or auto-placed and must not be
+  // moved by this panel. So this panel picks the first candidate corner that does not cover an open
+  // floating panel, and it re-checks when the window manager reports a change.
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const [placement, setPlacement] = useState<{ left: number; top: number } | null>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const computePlacement = () => {
+      const el = frameRef.current;
+      if (!el) return;
+      const width = el.offsetWidth || 320;
+      const height = el.offsetHeight || 400;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const gap = 16;
+      const top = 80;
+      const clampLeft = (x: number) => Math.max(gap, Math.min(x, vw - gap - width));
+      const clampTop = (y: number) => Math.max(gap, Math.min(y, vh - height - gap));
+      const candidates = [
+        { left: clampLeft(vw - gap - width), top: clampTop(top) }, // default: right edge
+        { left: clampLeft(vw - gap - width - gap - width), top: clampTop(top) }, // beside the right column
+        { left: clampLeft(120), top: clampTop(top) }, // beside the left rail
+      ];
+      const obstacles = getFloatingPanelObstacles(["relationship-inspector-panel"]);
+      const overlapArea = (c: { left: number; top: number }) =>
+        obstacles.reduce((total, o) => {
+          const w = Math.max(0, Math.min(c.left + width, o.x + o.width) - Math.max(c.left, o.x));
+          const h = Math.max(0, Math.min(c.top + height, o.y + o.height) - Math.max(c.top, o.y));
+          return total + w * h;
+        }, 0);
+      let best = candidates[0];
+      let bestScore = overlapArea(best);
+      for (const c of candidates.slice(1)) {
+        if (bestScore === 0) break;
+        const score = overlapArea(c);
+        if (score < bestScore) {
+          best = c;
+          bestScore = score;
+        }
+      }
+      setPlacement((prev) => (prev && prev.left === best.left && prev.top === best.top ? prev : best));
+    };
+    // Other panels paint after the window manager notifies, so re-check again shortly after each change.
+    const timers: number[] = [];
+    const scheduleCheck = () => {
+      computePlacement();
+      timers.push(window.setTimeout(computePlacement, 60), window.setTimeout(computePlacement, 250));
+    };
+    scheduleCheck();
+    const unsubscribe = windowManager.subscribe(scheduleCheck);
+    window.addEventListener("resize", scheduleCheck);
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      unsubscribe();
+      window.removeEventListener("resize", scheduleCheck);
+    };
+  }, [isOpen]);
+
+  // Opening the panel moves focus into it (dialog semantics), so keyboard users land in the panel.
+  useEffect(() => {
+    if (!isOpen) return;
+    frameRef.current?.focus({ preventScroll: true });
+  }, [isOpen]);
 
   // Closing the panel discards unsaved previews.
   useEffect(() => {
@@ -139,6 +206,9 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, primaryRef?.provider, primaryRef?.documentId]);
 
+  // Changes only when the set of links changes, not on every engine notification.
+  const relationshipKey = relationships.map((r) => `${r.id}:${r.status}`).join("|");
+
   // Phase 6 — load the derived document context from the Slate knowledge
   // index whenever the selected document or the relationship set changes.
   useEffect(() => {
@@ -153,7 +223,7 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
     });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, primaryRef?.provider, primaryRef?.documentId, relationships]);
+  }, [isOpen, primaryRef?.provider, primaryRef?.documentId, relationshipKey]);
 
   if (!isOpen) return null;
 
@@ -176,33 +246,47 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
   return (
     <div
       id="relationship-inspector-panel"
-      className="foundry-panel fixed right-4 top-20 z-[72] w-80 max-h-[70vh] rounded-lg border border-[#35383C]/80 bg-[#17191C]/95 backdrop-blur-md shadow-2xl text-[#E8EAED] flex flex-col overflow-hidden"
+      ref={frameRef}
+      role="dialog"
+      tabIndex={-1}
+      aria-label={primaryEl ? `Links for ${primaryEl.title || primaryEl.type}` : "Canvas relationships"}
+      onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}
+      style={placement ? { left: placement.left, top: placement.top, right: "auto", zIndex: FOUNDRY_Z_LAYERS.contextualTools + 1 } : { zIndex: FOUNDRY_Z_LAYERS.contextualTools + 1 }}
+      data-fp-variant="standard"
+      className="foundry-frame fixed right-4 top-20 w-80 max-h-[70vh] text-[var(--su-text-primary)] flex flex-col overflow-hidden"
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <div className="foundry-panel-header h-8 px-3 border-b border-[#35383C] flex items-center justify-between shrink-0 bg-[#292C30]">
+      <div className="foundry-frame__header px-3 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <GitBranch size={14} className="text-sky-400 shrink-0" />
+          <GitBranch size={14} className="text-[var(--su-accent)] shrink-0" />
           <span className="text-xs font-semibold truncate">
             {primaryEl ? `Links: ${primaryEl.title || primaryEl.type}` : "Canvas Relationships"}
           </span>
         </div>
         <button
           onClick={onClose}
-          className="foundry-icon-button rounded-md hover:bg-[#292C30] text-slate-400 hover:text-[#E8EAED] cursor-pointer"
+          aria-label="Close relationship inspector"
+          title="Close"
+          className="foundry-frame__control foundry-frame__control--close"
         >
           <X size={14} />
         </button>
       </div>
 
-      <div className="p-3 foundry-scroll-area overflow-y-auto space-y-3 text-xs">
+      <div className="foundry-frame__body p-3 foundry-scroll-area overflow-y-auto space-y-3 text-xs">
+        {selectedIds.length > 1 && (
+          <div className="text-[10px] text-[var(--su-text-muted)] leading-snug">
+            Showing links for the first of {selectedIds.length} selected objects. Document sync and context use that object only.
+          </div>
+        )}
         {/* Phase 5 — Document Sync info for the selected document card. */}
         {primaryEl?.slateDocument && (
-          <div className="p-2.5 rounded-lg bg-[#17191C]/90 border border-[#35383C] space-y-1">
+          <div className="foundry-glass-raised p-2.5 rounded-lg border border-[var(--su-border)] space-y-1">
             <div className="flex items-center justify-between pb-1">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Document Sync</div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-text-muted)]">Document Sync</div>
               <button
                 onClick={() => void documentSyncService.refreshDocument(primaryEl.slateDocument!)}
-                className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#222427] hover:bg-[#35383C] text-[#E8EAED] text-[10px] cursor-pointer"
+                className="su-btn flex items-center gap-1 px-1.5 py-0.5 text-[10px] cursor-pointer"
                 title="Refresh this document"
               >
                 <RefreshCw size={10} className={syncState?.status === "syncing" ? "animate-spin" : ""} /> Refresh
@@ -214,7 +298,7 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
               {
                 label: "Status",
                 value: syncState ? syncState.status : "Not checked yet",
-                valueClass: syncState ? SYNC_STATUS_COLOR[syncState.status] || "text-[#E8EAED]" : "text-slate-500",
+                valueClass: syncState ? SYNC_STATUS_COLOR[syncState.status] || "text-[var(--su-text-primary)]" : "text-[var(--su-text-muted)]",
               },
               {
                 label: "Last modified",
@@ -243,19 +327,19 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
               },
             ].map((row: { label: string; value: string; valueClass?: string; title?: string }) => (
               <div key={row.label} className="flex items-center justify-between gap-2" title={row.title}>
-                <span className="text-slate-500">{row.label}</span>
-                <span className={`font-mono text-[10px] truncate ${row.valueClass || "text-[#E8EAED]"}`}>{row.value}</span>
+                <span className="text-[var(--su-text-muted)]">{row.label}</span>
+                <span className={`font-mono text-[10px] truncate ${row.valueClass || "text-[var(--su-text-primary)]"}`}>{row.value}</span>
               </div>
             ))}
             {syncState && syncState.changeSummary.length > 0 && (
-              <div className="pt-1 border-t border-[#35383C] space-y-0.5">
+              <div className="pt-1 border-t border-[var(--su-border)] space-y-0.5">
                 {syncState.changeSummary.map((c, i) => (
-                  <div key={i} className="text-[10px] text-amber-300 leading-snug">• {c}</div>
+                  <div key={i} className="text-[10px] text-[var(--su-warning)] leading-snug">• {c}</div>
                 ))}
               </div>
             )}
             {syncState?.error && (
-              <div className="text-[10px] text-red-400 leading-snug pt-0.5">{syncState.error}</div>
+              <div className="text-[10px] text-[var(--su-error)] leading-snug pt-0.5">{syncState.error}</div>
             )}
           </div>
         )}
@@ -264,15 +348,15 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
             knowledge index (derived from FOUNDRY boards; provenance preserved).
             Only rows backed by actual indexed data are displayed. */}
         {primaryEl?.slateDocument && (
-          <div className="p-2.5 rounded-lg bg-[#17191C]/90 border border-[#35383C] space-y-1">
+          <div className="foundry-glass-raised p-2.5 rounded-lg border border-[var(--su-border)] space-y-1">
             <div className="flex items-center justify-between pb-1">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Document Context</div>
-              {contextLoading && <RefreshCw size={10} className="animate-spin text-slate-500" />}
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-text-muted)]">Document Context</div>
+              {contextLoading && <RefreshCw size={10} className="animate-spin text-[var(--su-text-muted)]" />}
             </div>
-            <div className="text-[11px] text-[#E8EAED] truncate">
+            <div className="text-[11px] text-[var(--su-text-primary)] truncate">
               {docContext?.document.title || primaryEl.slateDocument.title || "Untitled"}
             </div>
-            <div className="text-[10px] text-slate-500">Source: {slateProviderLabel(primaryEl.slateDocument.provider)}</div>
+            <div className="text-[10px] text-[var(--su-text-muted)]">Source: {slateProviderLabel(primaryEl.slateDocument.provider)}</div>
             {docContext ? (
               <>
                 {[
@@ -286,20 +370,20 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                   { label: "Approvals", value: String(docContext.approvals.length) },
                 ].map((row: { label: string; value: string }) => (
                   <div key={row.label} className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500">{row.label}</span>
-                    <span className="font-mono text-[10px] text-[#E8EAED]">{row.value}</span>
+                    <span className="text-[var(--su-text-muted)]">{row.label}</span>
+                    <span className="font-mono text-[10px] text-[var(--su-text-primary)] tabular-nums">{row.value}</span>
                   </div>
                 ))}
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   <button
                     onClick={() => setShowRelated((v) => !v)}
-                    className="px-1.5 py-0.5 rounded bg-[#222427] hover:bg-[#35383C] text-[#E8EAED] text-[10px] cursor-pointer"
+                    className="su-btn px-1.5 py-0.5 text-[10px] cursor-pointer"
                   >
                     {showRelated ? "Hide Related" : "View Related Documents"}
                   </button>
                   <button
                     onClick={() => void openDocumentInSlateNotes(primaryEl.slateDocument!)}
-                    className="px-1.5 py-0.5 rounded bg-[#222427] hover:bg-[#35383C] text-[#E8EAED] text-[10px] cursor-pointer"
+                    className="su-btn px-1.5 py-0.5 text-[10px] cursor-pointer"
                   >
                     Open in Slate Notes
                   </button>
@@ -312,15 +396,15 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                       }
                       setShowBoardRefs((v) => !v);
                     }}
-                    className="px-1.5 py-0.5 rounded bg-[#222427] hover:bg-[#35383C] text-[#E8EAED] text-[10px] cursor-pointer"
+                    className="su-btn px-1.5 py-0.5 text-[10px] cursor-pointer"
                   >
                     {showBoardRefs ? "Hide Boards" : "Locate on Other Boards"}
                   </button>
                 </div>
                 {showRelated && (
-                  <div className="pt-1 border-t border-[#35383C] space-y-0.5 max-h-32 foundry-scroll-area overflow-y-auto">
+                  <div className="pt-1 border-t border-[var(--su-border)] space-y-0.5 max-h-32 foundry-scroll-area overflow-y-auto">
                     {docContext.relatedDocuments.length === 0 ? (
-                      <div className="text-[10px] text-slate-500">No related documents indexed yet.</div>
+                      <div className="text-[10px] text-[var(--su-text-muted)]">No related documents indexed yet.</div>
                     ) : (
                       docContext.relatedDocuments.map((rel) => (
                         <button
@@ -332,12 +416,12 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                               title: rel.title || "Untitled",
                             })
                           }
-                          className="w-full text-left px-1 py-0.5 rounded hover:bg-[#292C30] cursor-pointer"
+                          className="w-full text-left px-1 py-0.5 rounded hover:bg-[var(--su-glass-bg-control-hover)] cursor-pointer"
                         >
-                          <div className="text-[10px] text-[#E8EAED] truncate">
+                          <div className="text-[10px] text-[var(--su-text-primary)] truncate">
                             {rel.title || `${rel.provider}:${rel.documentId}`}
                           </div>
-                          <div className="text-[9px] text-slate-500 truncate">
+                          <div className="text-[9px] text-[var(--su-text-muted)] truncate">
                             {rel.relationTypes.join(", ")}
                             {rel.boards.length > 0 ? ` · ${rel.boards.length} board(s)` : ""}
                           </div>
@@ -347,9 +431,9 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                   </div>
                 )}
                 {showBoardRefs && (
-                  <div className="pt-1 border-t border-[#35383C] space-y-0.5 max-h-32 foundry-scroll-area overflow-y-auto">
+                  <div className="pt-1 border-t border-[var(--su-border)] space-y-0.5 max-h-32 foundry-scroll-area overflow-y-auto">
                     {boardRefs.length === 0 ? (
-                      <div className="text-[10px] text-slate-500">No FOUNDRY boards reference this document yet.</div>
+                      <div className="text-[10px] text-[var(--su-text-muted)]">No FOUNDRY boards reference this document yet.</div>
                     ) : (
                       boardRefs.map((b) => (
                         <button
@@ -361,9 +445,9 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                               })
                             );
                           }}
-                          className="w-full text-left px-1 py-0.5 rounded hover:bg-[#292C30] cursor-pointer"
+                          className="w-full text-left px-1 py-0.5 rounded hover:bg-[var(--su-glass-bg-control-hover)] cursor-pointer"
                         >
-                          <div className="text-[10px] text-[#E8EAED] truncate">
+                          <div className="text-[10px] text-[var(--su-text-primary)] truncate">
                             {b.title} {b.cardCount > 1 ? `(${b.cardCount} cards)` : ""}
                           </div>
                         </button>
@@ -371,10 +455,10 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                     )}
                   </div>
                 )}
-                {docContext.note && <div className="text-[10px] text-amber-400/80 pt-0.5">{docContext.note}</div>}
+                {docContext.note && <div className="text-[10px] text-[var(--su-warning)] pt-0.5">{docContext.note}</div>}
               </>
             ) : (
-              <div className="text-[10px] text-slate-500">
+              <div className="text-[10px] text-[var(--su-text-muted)]">
                 {contextLoading ? "Loading context…" : "Context index unavailable — the knowledge bridge has not pushed a snapshot yet."}
               </div>
             )}
@@ -392,7 +476,7 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                   : "No new deterministic connections detected."
               );
             }}
-            className="flex-1 px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 font-medium cursor-pointer"
+            className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--su-accent-soft)] hover:bg-[var(--su-glass-bg-control-hover)] border border-[var(--su-accent)]/35 text-[var(--su-accent)] font-medium cursor-pointer transition-colors"
           >
             Suggest Connections
           </button>
@@ -407,29 +491,29 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
               );
             }}
             title="Validate Workflow"
-            className="px-2.5 py-1.5 rounded-lg bg-[#292C30]/80 hover:bg-[#292C30] border border-[#35383C] text-[#E8EAED] font-medium cursor-pointer flex items-center gap-1"
+            className="su-btn px-2.5 py-1.5 font-medium cursor-pointer flex items-center gap-1"
           >
             <ShieldAlert size={12} /> Validate
           </button>
         </div>
 
         {validationIssues !== null && (
-          <div className="p-2 rounded-lg bg-[#17191C]/90 border border-[#35383C] space-y-1.5">
+          <div className="foundry-glass-raised p-2 rounded-lg border border-[var(--su-border)] space-y-1.5">
             <div className="flex items-center justify-between">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-text-muted)]">
                 Workflow Validation ({validationIssues.length})
               </div>
-              <button onClick={() => setValidationIssues(null)} className="text-slate-500 hover:text-[#E8EAED] cursor-pointer">
+              <button onClick={() => setValidationIssues(null)} className="text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] cursor-pointer">
                 <X size={11} />
               </button>
             </div>
             {validationIssues.length === 0 ? (
-              <div className="text-[11px] text-emerald-400 py-1">No issues detected.</div>
+              <div className="text-[11px] text-[var(--su-success)] py-1">No issues detected.</div>
             ) : (
               validationIssues.map((issue, i) => (
                 <div
                   key={i}
-                  className="flex items-start gap-1.5 p-1.5 rounded bg-amber-500/10 border border-amber-500/25 text-amber-200 text-[10px] leading-snug"
+                  className="flex items-start gap-1.5 p-1.5 rounded bg-[var(--su-warning-soft)] border border-[var(--su-warning)]/25 text-[var(--su-warning)] text-[10px] leading-snug"
                 >
                   <AlertTriangle size={11} className="shrink-0 mt-0.5" />
                   <span>{issue.message}</span>
@@ -440,15 +524,15 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
         )}
 
         {selectedIds.length >= 2 && (
-          <div className="p-2 rounded-lg bg-[#17191C]/90 border border-[#35383C] space-y-1.5">
-            <div className="text-[11px] text-slate-400">
+          <div className="foundry-glass-raised p-2 rounded-lg border border-[var(--su-border)] space-y-1.5">
+            <div className="text-[11px] text-[var(--su-text-muted)]">
               Link {labelFor(selectedIds[0])} → {labelFor(selectedIds[1])}
             </div>
             <div className="flex items-center gap-1.5">
               <select
                 value={manualType}
                 onChange={(e) => setManualType(e.target.value as RelationshipType)}
-                className="flex-1 bg-[#0B0D0F] border border-[#35383C] rounded px-2 py-1 text-[11px] text-[#E8EAED]"
+                className="foundry-glass-input flex-1 px-2 py-1 text-[11px]"
               >
                 {ALL_RELATIONSHIP_TYPES.map((t) => (
                   <option key={t} value={t}>
@@ -469,7 +553,7 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                   });
                   onNotify?.(`Linked objects (${workflowLabelFor(manualType)})`);
                 }}
-                className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 flex items-center gap-1 cursor-pointer"
+                className="px-2 py-1 rounded bg-[var(--su-success-soft)] hover:opacity-90 border border-[var(--su-success)]/40 text-[var(--su-success)] flex items-center gap-1 cursor-pointer"
               >
                 <Plus size={12} /> Link
               </button>
@@ -480,12 +564,12 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
         {previews.length > 0 && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-warning)]">
                 Suggested, not saved ({previews.length})
               </div>
               <button
                 onClick={() => setPreviews([])}
-                className="text-[10px] text-slate-400 hover:text-[#E8EAED] cursor-pointer"
+                className="text-[10px] text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] cursor-pointer"
               >
                 Dismiss all
               </button>
@@ -495,30 +579,30 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
               return (
                 <div
                   key={d.draftId}
-                  className="p-2 rounded-lg border border-dashed border-amber-500/50 bg-amber-950/20 space-y-1.5"
+                  className="p-2 rounded-lg border border-dashed border-[var(--su-warning)]/50 bg-[var(--su-warning-soft)] space-y-1.5"
                   title="Candidate link — not saved until you add it"
                 >
-                  <div className="flex items-center gap-1 text-[11px] text-[#E8EAED] font-medium flex-wrap">
+                  <div className="flex items-center gap-1 text-[11px] text-[var(--su-text-primary)] font-medium flex-wrap">
                     <span className="truncate max-w-[95px]">{labelFor(d.fromId)}</span>
-                    <ArrowRight size={11} className="text-amber-300 shrink-0" />
-                    <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px]">
+                    <ArrowRight size={11} className="text-[var(--su-warning)] shrink-0" />
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--su-warning-soft)] text-[var(--su-warning)] text-[10px]">
                       {workflowLabelFor(d.type)}
                     </span>
-                    <ArrowRight size={11} className="text-amber-300 shrink-0" />
+                    <ArrowRight size={11} className="text-[var(--su-warning)] shrink-0" />
                     <span className="truncate max-w-[95px]">{labelFor(d.toId)}</span>
                   </div>
-                  {d.evidence && <div className="text-[10px] text-slate-400 leading-snug">{d.evidence}</div>}
+                  {d.evidence && <div className="text-[10px] text-[var(--su-text-secondary)] leading-snug">{d.evidence}</div>}
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => void addPreview(d)}
                       disabled={committingId !== null || missing}
-                      className="flex-1 px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-[10px] font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="flex-1 px-2 py-1 rounded bg-[var(--su-accent-soft)] hover:bg-[var(--su-glass-bg-control-hover)] border border-[var(--su-accent)]/35 text-[var(--su-accent)] text-[10px] font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       {committingId === d.draftId ? "Adding…" : "Add for review"}
                     </button>
                     <button
                       onClick={() => setPreviews((p) => p.filter((x) => x.draftId !== d.draftId))}
-                      className="px-2 py-1 rounded bg-[#292C30]/80 hover:bg-[#292C30] border border-[#35383C] text-[#E8EAED] text-[10px] cursor-pointer"
+                      className="su-btn px-2 py-1 text-[10px] cursor-pointer"
                     >
                       Dismiss
                     </button>
@@ -531,37 +615,37 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
 
         {proposed.length > 0 && (
           <div className="space-y-1.5">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-accent)]">
               Proposed Suggestions ({proposed.length})
             </div>
             {proposed.map((rel) => (
               <div
                 key={rel.id}
-                className="p-2 rounded-lg border border-dashed border-sky-500/50 bg-sky-950/20 space-y-1.5"
+                className="p-2 rounded-lg border border-dashed border-[var(--su-accent)]/50 bg-[var(--su-accent-soft)] space-y-1.5"
                 title="Proposed connection — requires your approval"
               >
-                <div className="flex items-center gap-1 text-[11px] text-[#E8EAED] font-medium flex-wrap">
+                <div className="flex items-center gap-1 text-[11px] text-[var(--su-text-primary)] font-medium flex-wrap">
                   <span className="truncate max-w-[95px]">{labelFor(rel.fromId)}</span>
-                  <ArrowRight size={11} className="text-sky-400 shrink-0" />
-                  <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[10px]">
+                  <ArrowRight size={11} className="text-[var(--su-accent)] shrink-0" />
+                  <span className="px-1.5 py-0.5 rounded bg-[var(--su-accent-soft)] text-[var(--su-accent)] text-[10px]">
                     {workflowLabelFor(rel.type)}
                   </span>
-                  <ArrowRight size={11} className="text-sky-400 shrink-0" />
+                  <ArrowRight size={11} className="text-[var(--su-accent)] shrink-0" />
                   <span className="truncate max-w-[95px]">{labelFor(rel.toId)}</span>
                 </div>
                 {rel.evidence && (
-                  <div className="text-[10px] text-slate-400 leading-snug">{rel.evidence}</div>
+                  <div className="text-[10px] text-[var(--su-text-secondary)] leading-snug">{rel.evidence}</div>
                 )}
                 <div className="flex items-center justify-end gap-1.5">
                   <button
                     onClick={() => relationshipEngine.rejectSuggestion(rel.id)}
-                    className="px-2 py-0.5 rounded bg-[#222427] hover:bg-rose-950 text-[#E8EAED] hover:text-rose-200 text-[10px] cursor-pointer"
+                    className="su-btn px-2 py-0.5 hover:text-[var(--su-error)] text-[10px] cursor-pointer"
                   >
                     Reject
                   </button>
                   <button
                     onClick={() => relationshipEngine.approveSuggestion(rel.id, true)}
-                    className="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-[10px] flex items-center gap-1 cursor-pointer"
+                    className="px-2 py-0.5 rounded bg-[var(--su-success-soft)] hover:opacity-90 border border-[var(--su-success)]/40 text-[var(--su-success)] text-[10px] flex items-center gap-1 cursor-pointer"
                   >
                     <Check size={10} /> Approve
                   </button>
@@ -572,26 +656,26 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
         )}
 
         <div className="space-y-1.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--su-text-muted)]">
             Active Connections ({approved.length})
           </div>
           {approved.length === 0 ? (
-            <div className="text-[11px] text-slate-500 py-2">
+            <div className="text-[11px] text-[var(--su-text-muted)] py-2">
               No confirmed semantic connections yet.
             </div>
           ) : (
             approved.map((rel) =>
               editingRelId === rel.id ? (
                 // Phase 4 Section 5 — Relationship Inspector edit view
-                <div key={rel.id} className="p-2.5 rounded-lg border border-sky-500/40 bg-[#17191C]/90 space-y-2">
-                  <div className="text-[10px] text-slate-400">Source</div>
-                  <div className="text-[11px] text-[#E8EAED] truncate">{labelFor(rel.fromId)}</div>
+                <div key={rel.id} className="foundry-glass-raised p-2.5 rounded-lg border border-[var(--su-accent)]/40 space-y-2">
+                  <div className="text-[10px] text-[var(--su-text-muted)]">Source</div>
+                  <div className="text-[11px] text-[var(--su-text-primary)] truncate">{labelFor(rel.fromId)}</div>
 
-                  <div className="text-[10px] text-slate-400">Relationship</div>
+                  <div className="text-[10px] text-[var(--su-text-muted)]">Relationship</div>
                   <select
                     value={editType}
                     onChange={(e) => setEditType(e.target.value as RelationshipType)}
-                    className="w-full bg-[#0B0D0F] border border-[#35383C] rounded px-2 py-1 text-[11px] text-[#E8EAED]"
+                    className="foundry-glass-input w-full px-2 py-1 text-[11px]"
                   >
                     {ALL_RELATIONSHIP_TYPES.map((t) => (
                       <option key={t} value={t}>
@@ -600,19 +684,19 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                     ))}
                   </select>
 
-                  <div className="text-[10px] text-slate-400">Target</div>
-                  <div className="text-[11px] text-[#E8EAED] truncate">{labelFor(rel.toId)}</div>
+                  <div className="text-[10px] text-[var(--su-text-muted)]">Target</div>
+                  <div className="text-[11px] text-[var(--su-text-primary)] truncate">{labelFor(rel.toId)}</div>
 
-                  <div className="text-[10px] text-slate-400">Description</div>
+                  <div className="text-[10px] text-[var(--su-text-muted)]">Description</div>
                   <textarea
                     value={editDescription}
                     onChange={(e) => setEditDescription(e.target.value)}
                     rows={2}
                     placeholder="Optional notes about this connection…"
-                    className="w-full bg-[#0B0D0F] border border-[#35383C] rounded px-2 py-1 text-[11px] text-[#E8EAED] resize-none"
+                    className="foundry-glass-input w-full px-2 py-1 text-[11px] resize-none"
                   />
 
-                  <div className="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
+                  <div className="flex items-center justify-between text-[10px] text-[var(--su-text-muted)] pt-0.5">
                     <span className="flex items-center gap-1">
                       {labelFor(rel.fromId)} <ArrowRight size={10} /> {labelFor(rel.toId)}
                     </span>
@@ -620,7 +704,7 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                       onClick={async () => {
                         await relationshipEngine.reverseRelationship(rel.id);
                       }}
-                      className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#222427] hover:bg-[#35383C] text-[#E8EAED] cursor-pointer"
+                      className="su-btn flex items-center gap-1 px-1.5 py-0.5 cursor-pointer"
                       title="Reverse Direction"
                     >
                       <ArrowLeftRight size={10} /> Reverse
@@ -633,14 +717,14 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                         relationshipEngine.removeRelationship(rel.id);
                         setEditingRelId(null);
                       }}
-                      className="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 flex items-center gap-1 cursor-pointer"
+                      className="px-2 py-1 rounded bg-[var(--su-error-soft)] hover:opacity-90 border border-[var(--su-error)]/30 text-[var(--su-error)] flex items-center gap-1 cursor-pointer"
                     >
                       <Trash2 size={11} /> Remove Connection
                     </button>
                     <div className="flex items-center gap-1.5">
                       <button
                         onClick={() => setEditingRelId(null)}
-                        className="px-2 py-1 rounded bg-[#222427] hover:bg-[#35383C] text-[#E8EAED] cursor-pointer"
+                        className="su-btn px-2 py-1 cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -652,7 +736,7 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                           });
                           setEditingRelId(null);
                         }}
-                        className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 cursor-pointer"
+                        className="px-2 py-1 rounded bg-[var(--su-success-soft)] hover:opacity-90 border border-[var(--su-success)]/40 text-[var(--su-success)] cursor-pointer"
                       >
                         Save
                       </button>
@@ -662,16 +746,16 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
               ) : (
                 <div
                   key={rel.id}
-                  className="p-2 rounded-lg border border-[#35383C] bg-slate-900/70 flex items-center justify-between gap-2"
+                  className="foundry-glass-raised p-2 rounded-lg border border-[var(--su-border)] flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-1 text-[11px] text-[#E8EAED] truncate">
+                    <div className="flex items-center gap-1 text-[11px] text-[var(--su-text-primary)] truncate">
                       <span className="truncate max-w-[75px]">{labelFor(rel.fromId)}</span>
-                      <span className="text-sky-400">· {workflowLabelFor(rel.type)} ·</span>
+                      <span className="text-[var(--su-accent)]">· {workflowLabelFor(rel.type)} ·</span>
                       <span className="truncate max-w-[75px]">{labelFor(rel.toId)}</span>
                     </div>
                     {rel.evidence && (
-                      <div className="text-[10px] text-slate-500 truncate">{rel.evidence}</div>
+                      <div className="text-[10px] text-[var(--su-text-muted)] truncate">{rel.evidence}</div>
                     )}
                   </div>
                   <div className="flex items-center gap-0.5 shrink-0">
@@ -681,14 +765,14 @@ export const RelationshipInspector: React.FC<RelationshipInspectorProps> = ({
                         setEditType(rel.type);
                         setEditDescription(rel.evidence || "");
                       }}
-                      className="p-1 rounded hover:bg-[#292C30] text-slate-500 hover:text-sky-300 cursor-pointer"
+                      className="p-1 rounded hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-muted)] hover:text-[var(--su-accent)] cursor-pointer"
                       title="Edit connection"
                     >
                       <Pencil size={12} />
                     </button>
                     <button
                       onClick={() => relationshipEngine.removeRelationship(rel.id)}
-                      className="p-1 rounded hover:bg-[#292C30] text-slate-500 hover:text-rose-400 cursor-pointer"
+                      className="p-1 rounded hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-muted)] hover:text-[var(--su-error)] cursor-pointer"
                       title="Remove connection"
                     >
                       <Trash2 size={12} />

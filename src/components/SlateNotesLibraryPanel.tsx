@@ -490,7 +490,7 @@ export function SlateNotesLibraryPanel() {
         key={refKey(ref)}
         {...docDragProps(ref)}
         className={`group flex items-center gap-2 px-2 py-1.5 rounded-md cursor-grab active:cursor-grabbing transition-colors ${
-          sel ? "bg-[#667B63]/25" : "hover:bg-white/5"
+          sel ? "bg-[var(--su-accent-soft)]" : "hover:bg-[var(--su-glass-bg-control-hover)]"
         }`}
         style={{ paddingLeft: `${8 + (opts?.indent || 0) * 14}px` }}
         onClick={() => toggleSelect(ref)}
@@ -501,25 +501,26 @@ export function SlateNotesLibraryPanel() {
           checked={sel}
           onChange={() => toggleSelect(ref)}
           onClick={(e) => e.stopPropagation()}
-          className="accent-[#667B63] shrink-0"
+          className="shrink-0"
+          style={{ accentColor: "var(--su-accent)" }}
         />
-        <span className="text-[13px] shrink-0 w-4 text-center">
+        <span className="text-[13px] shrink-0 w-4 text-center text-[var(--su-text-secondary)]">
           {ref.icon || (ref.provider === "notion" ? "N" : ref.provider === "obsidian" ? "O" : "≡")}
         </span>
         <div className="flex-1 min-w-0">
-          <div className="text-xs text-gray-100 truncate flex items-center gap-1.5">
+          <div className="text-xs text-[var(--su-text-primary)] truncate flex items-center gap-1.5">
             {ref.title}
             {onBoard && (
-              <span className="text-[9px] px-1 rounded bg-emerald-500/20 text-emerald-300 shrink-0">on board</span>
+              <span className="text-[9px] px-1 rounded bg-[var(--su-success-soft)] text-[var(--su-success)] shrink-0">on board</span>
             )}
           </div>
-          <div className="text-[10px] text-gray-500 truncate">
+          <div className="text-[10px] text-[var(--su-text-muted)] truncate">
             {slateProviderLabel(ref.provider)}
             {ref.path ? ` · ${ref.path}` : ""}
           </div>
         </div>
         <button
-          className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-white/10 text-gray-400 hover:text-white transition-opacity shrink-0"
+          className="opacity-0 group-hover:opacity-100 sg-icon-button !w-6 !h-6 transition-opacity shrink-0"
           title="Open in Slate Notes"
           onClick={(e) => {
             e.stopPropagation();
@@ -539,69 +540,70 @@ export function SlateNotesLibraryPanel() {
       windowId={SLATE_LIBRARY_WINDOW_ID}
       winState={winState}
       title="Slate Notes Library"
-      icon={<BookOpen size={15} className="text-[#9ecbff]" />}
+      icon={<BookOpen size={15} className="text-[var(--su-text-link)]" />}
       titleExtra={
         mode === "standalone" ? (
-          <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">standalone</span>
+          <span className="text-[9px] px-1.5 py-0.5 rounded bg-[var(--su-warning-soft)] text-[var(--su-warning)]">standalone</span>
         ) : undefined
       }
+      variant="standard"
       minWidth={320}
       minHeight={360}
       expandedMaxWidth={560}
     >
         {!isMinimized && (
-          <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="flex-1 flex flex-col overflow-hidden text-[var(--su-text-primary)]">
             {/* Search + URL insert */}
-            <div className="p-2.5 border-b border-white/5 space-y-2 shrink-0">
-              <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-black/30 border border-white/10">
+            <div className="p-2.5 border-b border-[var(--su-border)] space-y-2 shrink-0">
+              <div className="foundry-glass-input flex items-center gap-2 px-2.5 py-1.5">
                 {searchLoading || notionLoading || localLoading ? (
-                  <Loader2 size={13} className="animate-spin text-gray-400 shrink-0" />
+                  <Loader2 size={13} className="animate-spin text-[var(--su-text-muted)] shrink-0" />
                 ) : (
-                  <Search size={13} className="text-gray-400 shrink-0" />
+                  <Search size={13} className="text-[var(--su-text-muted)] shrink-0" />
                 )}
                 <input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search Slate Notes library…"
-                  className="bg-transparent border-none outline-none w-full text-xs text-gray-200 placeholder:text-gray-500"
+                  className="bg-transparent border-none outline-none w-full text-xs text-[var(--su-text-primary)] placeholder:text-[var(--su-text-muted)]"
                 />
                 {searchQuery && (
-                  <button onClick={() => setSearchQuery("")} className="text-gray-500 hover:text-gray-300">
+                  <button onClick={() => setSearchQuery("")} className="text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)]">
                     <X size={12} />
                   </button>
                 )}
                 <button
                   onClick={() => void loadAll()}
-                  className="p-0.5 rounded hover:bg-white/10 text-gray-400 hover:text-white"
+                  className="sg-icon-button !w-6 !h-6"
                   title="Refresh library"
                 >
                   <RefreshCw size={12} />
                 </button>
               </div>
               <div className="flex items-center gap-1.5">
-                <div className="flex items-center gap-1.5 flex-1 px-2 py-1 rounded-lg bg-black/20 border border-white/10">
-                  <Link2 size={12} className="text-gray-500 shrink-0" />
+                <div className="foundry-glass-input flex items-center gap-1.5 flex-1 px-2 py-1">
+                  <Link2 size={12} className="text-[var(--su-text-muted)] shrink-0" />
                   <input
                     value={urlInput}
                     onChange={(e) => setUrlInput(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && void handleInsertUrl()}
                     placeholder="Paste Notion / Google Docs URL…"
-                    className="bg-transparent border-none outline-none w-full text-[11px] text-gray-300 placeholder:text-gray-600"
+                    className="bg-transparent border-none outline-none w-full text-[11px] text-[var(--su-text-primary)] placeholder:text-[var(--su-text-muted)]"
                   />
                 </div>
                 <button
                   onClick={() => void handleInsertUrl()}
                   disabled={urlBusy || !urlInput.trim()}
-                  className="px-2 py-1 rounded-md bg-[#667B63] text-white text-[11px] font-semibold hover:brightness-110 disabled:opacity-40 cursor-pointer shrink-0"
+                  className="su-btn su-btn--primary !min-h-7 !px-2.5 !text-[11px] shrink-0"
                 >
                   {urlBusy ? "…" : "Add"}
                 </button>
               </div>
-              {urlError && <div className="text-[10px] text-red-300 px-1">{urlError}</div>}
+              {urlError && <div className="text-[10px] text-[var(--su-error)] px-1">{urlError}</div>}
             </div>
 
             {/* Provider tabs */}
-            <div className="flex items-center gap-1 px-2.5 py-1.5 border-b border-white/5 shrink-0 overflow-x-auto">
+            <div className="flex items-center gap-1 px-2.5 py-1.5 border-b border-[var(--su-border)] shrink-0 overflow-x-auto">
               {(["all", "slate-notes", "notion", "obsidian", "google-docs"] as ProviderTab[]).map((tab) => {
                 const p = tab === "all" ? null : providers[tab];
                 const enabled = providerEnabled(tab);
@@ -610,7 +612,9 @@ export function SlateNotesLibraryPanel() {
                     key={tab}
                     onClick={() => setActiveTab(tab)}
                     className={`px-2 py-1 rounded-md text-[10px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                      activeTab === tab ? "bg-white/10 text-white" : "text-gray-400 hover:text-gray-200 hover:bg-white/5"
+                      activeTab === tab
+                        ? "bg-[var(--su-accent-soft)] text-[var(--su-text-primary)]"
+                        : "text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] hover:bg-[var(--su-glass-bg-control-hover)]"
                     } ${enabled ? "" : "opacity-50"}`}
                     title={p?.detail || tab}
                   >
@@ -624,7 +628,7 @@ export function SlateNotesLibraryPanel() {
             {/* Recents */}
             {!q && recents.length > 0 && activeTab === "all" && (
               <div className="px-2.5 pt-2 shrink-0">
-                <div className="text-[9px] font-bold uppercase tracking-wider text-gray-500 px-1 pb-1">Recent</div>
+                <div className="text-[9px] font-bold uppercase tracking-wider text-[var(--su-text-muted)] px-1 pb-1">Recent</div>
                 <div className="space-y-0.5 max-h-28 foundry-scroll-area overflow-y-auto">
                   {recents.slice(0, 6).map((ref) => renderDocRow(ref))}
                 </div>
@@ -636,11 +640,11 @@ export function SlateNotesLibraryPanel() {
               {(activeTab === "all" || activeTab === "slate-notes") && providerEnabled("slate-notes") && (
                 <section>
                   <div className="flex items-center justify-between px-1 pb-1">
-                    <div className="text-[9px] font-bold uppercase tracking-wider text-gray-500">
+                    <div className="text-[9px] font-bold uppercase tracking-wider text-[var(--su-text-muted)]">
                       Slate Notes{localDocs.length ? ` · ${filteredLocal.length}` : ""}
                     </div>
                     {localError && (
-                      <span className="text-[9px] text-amber-400 flex items-center gap-1">
+                      <span className="text-[9px] text-[var(--su-warning)] flex items-center gap-1">
                         <AlertTriangle size={9} /> {localError}
                       </span>
                     )}
@@ -662,17 +666,17 @@ export function SlateNotesLibraryPanel() {
               {(activeTab === "all" || activeTab === "notion") && providerEnabled("notion") && (
                 <section>
                   <div className="flex items-center justify-between px-1 pb-1">
-                    <div className="text-[9px] font-bold uppercase tracking-wider text-gray-500">
+                    <div className="text-[9px] font-bold uppercase tracking-wider text-[var(--su-text-muted)]">
                       Notion{notionStatus ? ` · ${notionStatus}` : ""}
                     </div>
-                    {notionLoading && <Loader2 size={11} className="animate-spin text-gray-500" />}
+                    {notionLoading && <Loader2 size={11} className="animate-spin text-[var(--su-text-muted)]" />}
                   </div>
                   {notionStatus === "NO_TOKEN" || notionStatus === "OFFLINE" ? (
-                    <div className="text-[11px] text-gray-600 px-2 py-2">
+                    <div className="text-[11px] text-[var(--su-text-muted)] px-2 py-2">
                       Notion is not connected on the Slate host.
                     </div>
                   ) : visibleNotion.length === 0 ? (
-                    <div className="text-[11px] text-gray-600 px-2 py-2">
+                    <div className="text-[11px] text-[var(--su-text-muted)] px-2 py-2">
                       {q ? "No matching Notion pages." : "No Notion pages indexed yet."}
                     </div>
                   ) : searchResults ? (
@@ -685,7 +689,7 @@ export function SlateNotesLibraryPanel() {
                       return (
                         <div key={node.id} className="flex items-center">
                           <button
-                            className={`p-0.5 rounded hover:bg-white/10 text-gray-500 shrink-0 ${hasChildren ? "" : "invisible"}`}
+                            className={`p-0.5 rounded hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-muted)] shrink-0 ${hasChildren ? "" : "invisible"}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               setExpanded((prev) => {
@@ -711,20 +715,20 @@ export function SlateNotesLibraryPanel() {
               {(activeTab === "all" || activeTab === "obsidian") && providerEnabled("obsidian") && (
                 <section>
                   <div className="flex items-center justify-between px-1 pb-1">
-                    <div className="text-[9px] font-bold uppercase tracking-wider text-gray-500">
+                    <div className="text-[9px] font-bold uppercase tracking-wider text-[var(--su-text-muted)]">
                       Obsidian{obsidianPath ? ` · ${obsidianPath}` : ""}
                     </div>
-                    {obsidianLoading && <Loader2 size={11} className="animate-spin text-gray-500" />}
+                    {obsidianLoading && <Loader2 size={11} className="animate-spin text-[var(--su-text-muted)]" />}
                   </div>
                   {obsidianError ? (
-                    <div className="text-[11px] text-gray-600 px-2 py-2 flex items-center gap-1.5">
-                      <AlertTriangle size={11} className="text-amber-400" /> {obsidianError}
+                    <div className="text-[11px] text-[var(--su-text-muted)] px-2 py-2 flex items-center gap-1.5">
+                      <AlertTriangle size={11} className="text-[var(--su-warning)]" /> {obsidianError}
                     </div>
                   ) : (
                     <>
                       {obsidianParent !== null && (
                         <button
-                          className="w-full text-left text-[11px] text-gray-400 hover:text-white px-2 py-1 rounded hover:bg-white/5 flex items-center gap-1.5"
+                          className="w-full text-left text-[11px] text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] px-2 py-1 rounded hover:bg-[var(--su-glass-bg-control-hover)] flex items-center gap-1.5"
                           onClick={() => void refreshObsidian(obsidianParent || "")}
                         >
                           <ChevronRight size={11} className="rotate-180" /> Parent folder
@@ -739,12 +743,12 @@ export function SlateNotesLibraryPanel() {
                             return (
                               <button
                                 key={entry.id || entry.path || i}
-                                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-white/5 text-left"
+                                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--su-glass-bg-control-hover)] text-left"
                                 onClick={() => void refreshObsidian(entry.path || entry.id)}
                               >
-                                <Folder size={13} className="text-amber-300/80 shrink-0" />
-                                <span className="text-xs text-gray-300 truncate flex-1">{entry.name}</span>
-                                <ChevronRight size={12} className="text-gray-600" />
+                                <Folder size={13} className="text-[var(--su-warning)] shrink-0" />
+                                <span className="text-xs text-[var(--su-text-primary)] truncate flex-1">{entry.name}</span>
+                                <ChevronRight size={12} className="text-[var(--su-text-muted)]" />
                               </button>
                             );
                           }
@@ -758,7 +762,7 @@ export function SlateNotesLibraryPanel() {
 
               {activeTab === "google-docs" && (
                 <section>
-                  <div className="text-[11px] text-gray-500 px-2 py-3 leading-relaxed">
+                  <div className="text-[11px] text-[var(--su-text-secondary)] px-2 py-3 leading-relaxed">
                     Google Docs are placed by URL. Paste a docs.google.com link above, or drag a document
                     reference from another provider — Foundry stores a reference card only.
                   </div>
@@ -766,21 +770,21 @@ export function SlateNotesLibraryPanel() {
               )}
 
               {!q && activeTab === "all" && filteredLocal.length === 0 && notionItems.length === 0 && obsidianEntries.length === 0 && (
-                <div className="text-[11px] text-gray-600 px-2 py-6 text-center">
+                <div className="text-[11px] text-[var(--su-text-muted)] px-2 py-6 text-center">
                   No documents found. Connect providers in Slate Settings → APIs, or open Slate Notes.
                 </div>
               )}
             </div>
 
             {/* Footer: selection actions */}
-            <div className="border-t border-white/5 p-2 flex items-center justify-between shrink-0">
-              <div className="text-[10px] text-gray-500 px-1">
+            <div className="border-t border-[var(--su-border)] p-2 flex items-center justify-between shrink-0">
+              <div className="text-[10px] text-[var(--su-text-muted)] px-1 tabular-nums">
                 {selected.size > 0 ? `${selected.size} selected` : "Click rows to select · drag to canvas"}
               </div>
               <button
                 onClick={handleAddSelected}
                 disabled={selected.size === 0}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#667B63] text-white text-xs font-semibold hover:brightness-110 disabled:opacity-40 cursor-pointer"
+                className="su-btn su-btn--primary !min-h-8 !px-3 !text-xs"
               >
                 <Plus size={13} /> Add to Board
               </button>
@@ -790,7 +794,7 @@ export function SlateNotesLibraryPanel() {
 
 
         {toast && (
-          <div className="absolute bottom-12 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg bg-[#2a2f36] border border-white/10 text-[11px] text-gray-200 shadow-xl pointer-events-none">
+          <div className="foundry-glass-popover absolute bottom-12 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg border text-[11px] text-[var(--su-text-primary)] pointer-events-none">
             {toast}
           </div>
         )}

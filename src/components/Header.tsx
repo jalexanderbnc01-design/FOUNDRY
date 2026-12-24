@@ -62,6 +62,9 @@ export interface HeaderProps {
   boardTitle: string;
   setBoardTitle: (title: string) => void;
   boardsList?: BoardMetadata[];
+  isLoadingBoards?: boolean;
+  onRefreshBoards?: () => void;
+  thumbnailVersion?: number;
   onSelectBoard?: (boardId: string) => void;
   onNewBoard?: () => void;
   onDeleteBoard?: (boardId: string) => void;
@@ -89,6 +92,8 @@ export interface HeaderProps {
   onOpenHistory?: () => void;
   onOpenComments?: () => void;
   unresolvedCommentsCount?: number;
+  onToggleStickyNotes?: () => void;
+  isStickyNotesOpen?: boolean;
   onOpenAiAssistant?: () => void;
   onOpenHtmlUpload?: () => void;
   onOpenSlateLibrary?: () => void;
@@ -129,6 +134,7 @@ export interface HeaderProps {
   onInsertTool?: (tool: ToolType, shapeType?: ShapeType) => void;
   gridEnabled?: boolean;
   onToggleGrid?: () => void;
+  onOpenWallpaperPicker?: () => void;
   snapEnabled?: boolean;
   onToggleSnap?: () => void;
   guidesEnabled?: boolean;
@@ -153,6 +159,9 @@ export const Header: React.FC<HeaderProps> = ({
   boardTitle,
   setBoardTitle,
   boardsList,
+  isLoadingBoards = false,
+  onRefreshBoards,
+  thumbnailVersion = 0,
   onSelectBoard,
   onNewBoard,
   onDeleteBoard,
@@ -176,6 +185,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenHistory,
   onOpenComments,
   unresolvedCommentsCount = 0,
+  onToggleStickyNotes,
+  isStickyNotesOpen = false,
   onOpenAiAssistant,
   onOpenHtmlUpload,
   onOpenSlateLibrary,
@@ -214,6 +225,7 @@ export const Header: React.FC<HeaderProps> = ({
   onInsertTool,
   gridEnabled = true,
   onToggleGrid,
+  onOpenWallpaperPicker,
   snapEnabled = true,
   onToggleSnap,
   guidesEnabled = true,
@@ -303,50 +315,42 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const menuButtonClass = (menuName: string) => `
-    px-2 py-1 xl:px-2.5 text-xs font-medium rounded-md transition-colors cursor-pointer select-none
-    ${activeMenu === menuName ? "bg-[#292C30] text-[#E8EAED]" : "text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"}
+    px-2 py-1 xl:px-2.5 text-xs font-medium rounded-[8px] transition-colors cursor-pointer select-none whitespace-nowrap
+    ${activeMenu === menuName ? "bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)]" : "text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] hover:bg-[var(--su-glass-bg-control-hover)]"}
   `;
 
   const dropdownContainerClass = `
-    absolute top-full left-0 mt-1 min-w-[200px] py-1.5 rounded-xl border shadow-2xl backdrop-blur-md z-50 text-xs select-none animate-in fade-in zoom-in-95
+    foundry-menu absolute top-full left-0 mt-1.5 min-w-[200px] p-1.5 rounded-[14px] border z-50 text-xs text-[var(--su-text-primary)] select-none animate-in fade-in zoom-in-95
   `;
 
   const menuItemClass = `
-    w-full px-3 py-1.5 flex items-center justify-between text-xs text-left cursor-pointer transition-colors
-    text-[#E8EAED] hover:bg-[#292C30]
+    w-full px-2.5 py-1.5 flex items-center justify-between text-xs text-left cursor-pointer transition-colors rounded-[8px]
+    text-[var(--su-text-primary)] hover:bg-[var(--su-glass-bg-control-hover)]
   `;
 
-  const kbdClass = "font-mono text-[10px] px-1.5 py-0.5 rounded bg-black/20 text-[#9CA3AF] ml-4";
+  const kbdClass = "font-mono text-[10px] px-1.5 py-0.5 rounded-[6px] bg-[var(--su-glass-bg-control)] border border-[var(--su-border)] text-[var(--su-text-muted)] ml-4 tabular-nums";
 
   return (
     <>
       <header
         id="canvas-main-header"
-        className="foundry-header fixed top-0 left-0 right-0 z-[180] h-12 px-3 border-b flex items-center justify-between select-none transition-colors duration-150"
-        style={{
-          backgroundColor: THEME.mainBar,
-          borderColor: THEME.borderMain,
-          color: THEME.mainText,
-        }}
+        className="foundry-header fixed top-0 left-0 right-0 z-[180] h-12 px-3 border-b flex items-center justify-between select-none transition-colors duration-150 text-[var(--su-text-primary)]"
       >
         {/* ================= LEFT SIDE: FOUNDRY ICON + BOARD NAME ▼ + DESKTOP MENUS ================= */}
         <div className="flex items-center gap-2">
           {/* FOUNDRY ICON & LOGO BUTTON -> OPENS APP MENU DRAWER */}
           <button
             onClick={() => setIsAppMenuOpen(true)}
-            className="flex items-center gap-2 px-2 py-1 rounded-md transition-colors cursor-pointer group"
-            style={{ color: THEME.mainText }}
-            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = THEME.menuHover)}
-            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
+            className="flex items-center gap-2 px-2 py-1 rounded-[8px] transition-colors cursor-pointer group text-[var(--su-text-primary)] hover:bg-[var(--su-glass-bg-control-hover)]"
             title="Open Foundry Workspace Menu"
           >
             <Logo className="w-5 h-5 transition-transform group-hover:scale-105" showText={false} />
-            <span className="font-bold text-xs tracking-wide uppercase hidden xl:inline" style={{ color: THEME.mainText }}>
+            <span className="font-bold text-xs tracking-wide uppercase hidden xl:inline text-[var(--su-text-primary)]">
               Foundry
             </span>
           </button>
 
-          <span className="text-stone-600 select-none">|</span>
+          <span className="text-[var(--su-border-strong)] select-none">|</span>
 
           {/* BOARD NAME ▼ (WITH ACTIONS DROPDOWN) */}
           <div id="board-title-menu" className="relative">
@@ -355,22 +359,14 @@ export const Header: React.FC<HeaderProps> = ({
                 setIsBoardMenuOpen(!isBoardMenuOpen);
                 setActiveMenu(null);
               }}
-              className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer max-w-[160px] sm:max-w-[220px] md:max-w-[160px] 2xl:max-w-[280px]"
-              style={{
-                backgroundColor: isBoardMenuOpen ? THEME.menuHover : "transparent",
-                color: THEME.mainText,
-              }}
-              onMouseEnter={(e) => {
-                if (!isBoardMenuOpen) e.currentTarget.style.backgroundColor = THEME.menuHover;
-              }}
-              onMouseLeave={(e) => {
-                if (!isBoardMenuOpen) e.currentTarget.style.backgroundColor = "transparent";
-              }}
+              className={`flex items-center gap-1.5 px-2 py-1 rounded-[8px] text-xs font-semibold transition-colors cursor-pointer max-w-[160px] sm:max-w-[220px] md:max-w-[160px] 2xl:max-w-[280px] text-[var(--su-text-primary)] ${
+                isBoardMenuOpen ? "bg-[var(--su-glass-bg-control-hover)]" : "hover:bg-[var(--su-glass-bg-control-hover)]"
+              }`}
               title="Board Actions"
             >
               <span className="truncate">{boardTitle}</span>
               {isFavorite && <Star size={11} className="fill-[#B58C5B] text-[#B58C5B] shrink-0" />}
-              <ChevronDown size={13} className="text-[#9CA3AF] shrink-0" />
+              <ChevronDown size={13} className="text-[var(--su-text-muted)] shrink-0" />
             </button>
 
             {/* Board Name Actions Dropdown */}
@@ -378,13 +374,11 @@ export const Header: React.FC<HeaderProps> = ({
               <div
                 className={dropdownContainerClass}
                 style={{
-                  backgroundColor: THEME.menuPanel,
-                  borderColor: THEME.borderMain,
                   left: 0,
-                  width: 240,
+                  width: 244,
                 }}
               >
-                <div className="px-3 py-1.5 border-b" style={{ borderColor: THEME.borderMain }}>
+                <div className="px-2.5 py-1.5 border-b border-[var(--su-border)]">
                   {isEditingTitle ? (
                     <div className="flex items-center gap-1">
                       <input
@@ -397,21 +391,21 @@ export const Header: React.FC<HeaderProps> = ({
                           if (e.key === "Enter") setIsEditingTitle(false);
                         }}
                         autoFocus
-                        className="w-full bg-black/30 border border-[#35383C] px-2 py-1 rounded text-xs text-[#E8EAED] outline-hidden"
+                        className="foundry-glass-input w-full px-2 py-1 rounded text-xs outline-hidden"
                       />
                       <button
                         onClick={() => setIsEditingTitle(false)}
-                        className="p-1 rounded bg-[#BCE5F8] text-[#0B0D0F] cursor-pointer"
+                        className="p-1 rounded bg-[var(--su-accent)] text-[var(--su-text-on-accent)] cursor-pointer"
                       >
                         <Check size={12} />
                       </button>
                     </div>
                   ) : (
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold truncate text-[#E8EAED]">{boardTitle}</span>
+                      <span className="font-semibold truncate text-[var(--su-text-primary)]">{boardTitle}</span>
                       <button
                         onClick={() => setIsEditingTitle(true)}
-                        className="p-1 rounded hover:bg-[#292C30] text-[#9CA3AF] hover:text-[#E8EAED] cursor-pointer"
+                        className="p-1 rounded hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] cursor-pointer"
                         title="Rename"
                       >
                         <Edit2 size={12} />
@@ -579,10 +573,10 @@ export const Header: React.FC<HeaderProps> = ({
                               closeAllMenus();
                               if (onSelectBoard) onSelectBoard(b.id);
                             }}
-                            className={`${menuItemClass} ${isCurrent ? "font-semibold text-white bg-[#292C30]" : ""}`}
+                            className={`${menuItemClass} ${isCurrent ? "font-semibold bg-[var(--su-accent-soft)] text-[var(--su-text-primary)]" : ""}`}
                           >
                             <span className="truncate">{b.title}</span>
-                            {isCurrent && <Check size={12} className="text-[#3b82f6] shrink-0" />}
+                            {isCurrent && <Check size={12} className="text-[var(--su-accent)] shrink-0" />}
                           </button>
                         );
                       })}
@@ -593,7 +587,7 @@ export const Header: React.FC<HeaderProps> = ({
                           closeAllMenus();
                           onNewBoard();
                         }}
-                        className={`${menuItemClass} text-[#3b82f6] hover:bg-[#3b82f6]/10`}
+                        className={`${menuItemClass} text-[var(--su-accent)] hover:bg-[var(--su-accent-soft)]`}
                       >
                         <div className="flex items-center gap-2">
                           <Plus size={13} />
@@ -621,7 +615,7 @@ export const Header: React.FC<HeaderProps> = ({
               {activeMenu === "file" && (
                 <div
                   className={dropdownContainerClass}
-                  style={{ backgroundColor: THEME.menuPanel, borderColor: THEME.borderMain, width: 220 }}
+                  style={{ width: 220 }}
                 >
                   <button
                     onClick={() => {
@@ -784,7 +778,7 @@ export const Header: React.FC<HeaderProps> = ({
               {activeMenu === "edit" && (
                 <div
                   className={dropdownContainerClass}
-                  style={{ backgroundColor: THEME.menuPanel, borderColor: THEME.borderMain, width: 200 }}
+                  style={{ width: 205 }}
                 >
                   <button
                     onClick={() => {
@@ -877,7 +871,7 @@ export const Header: React.FC<HeaderProps> = ({
               {activeMenu === "view" && (
                 <div
                   className={dropdownContainerClass}
-                  style={{ backgroundColor: THEME.menuPanel, borderColor: THEME.borderMain, width: 230 }}
+                  style={{ width: 236 }}
                 >
                   <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF]">Canvas Mode</div>
                   <button
@@ -971,7 +965,22 @@ export const Header: React.FC<HeaderProps> = ({
                     </button>
                   )}
 
-                  <div className="my-1 border-t" style={{ borderColor: THEME.borderMain }} />
+                  {onOpenWallpaperPicker && (
+                    <button
+                      onClick={() => {
+                        onOpenWallpaperPicker();
+                        closeAllMenus();
+                      }}
+                      className={menuItemClass}
+                    >
+                      <div className="flex items-center gap-2">
+                        <ImageIcon size={13} className="text-[var(--su-accent)]" />
+                        <span>Wallpaper & Atmosphere...</span>
+                      </div>
+                    </button>
+                  )}
+
+                  <div className="my-1 border-t border-[var(--su-border)]" />
 
                   {onZoomIn && (
                     <button
@@ -1055,7 +1064,7 @@ export const Header: React.FC<HeaderProps> = ({
               {activeMenu === "insert" && (
                 <div
                   className={dropdownContainerClass}
-                  style={{ backgroundColor: THEME.menuPanel, borderColor: THEME.borderMain, width: 220 }}
+                  style={{ width: 224 }}
                 >
                   <button
                     onClick={() => {
@@ -1293,7 +1302,7 @@ export const Header: React.FC<HeaderProps> = ({
               {activeMenu === "arrange" && (
                 <div
                   className={dropdownContainerClass}
-                  style={{ backgroundColor: THEME.menuPanel, borderColor: THEME.borderMain, width: 220 }}
+                  style={{ width: 224 }}
                 >
                   <button
                     onClick={() => {
@@ -1496,7 +1505,7 @@ export const Header: React.FC<HeaderProps> = ({
               {activeMenu === "collaborate" && (
                 <div
                   className={dropdownContainerClass}
-                  style={{ backgroundColor: THEME.menuPanel, borderColor: THEME.borderMain, width: 230 }}
+                  style={{ width: 232 }}
                 >
                   <button
                     onClick={() => {
@@ -1575,7 +1584,7 @@ export const Header: React.FC<HeaderProps> = ({
               {activeMenu === "help" && (
                 <div
                   className={dropdownContainerClass}
-                  style={{ backgroundColor: THEME.menuPanel, borderColor: THEME.borderMain, width: 210 }}
+                  style={{ width: 215 }}
                 >
                   <button
                     onClick={() => {
@@ -1598,10 +1607,10 @@ export const Header: React.FC<HeaderProps> = ({
                     <span>Starter Templates</span>
                   </button>
 
-                  <div className="my-1 border-t" style={{ borderColor: THEME.borderMain }} />
+                  <div className="my-1 border-t border-[var(--su-border)]" />
 
-                  <div className="px-3 py-1.5 text-[11px] text-[#9CA3AF]">
-                    <div className="font-semibold text-[#E8EAED]">Foundry Workspace</div>
+                  <div className="px-3 py-1.5 text-[11px] text-[var(--su-text-muted)]">
+                    <div className="font-semibold text-[var(--su-text-primary)]">Foundry Workspace</div>
                     <div>Version 3.0 (Modular AI-Ready)</div>
                   </div>
                 </div>
@@ -1616,7 +1625,7 @@ export const Header: React.FC<HeaderProps> = ({
           {onOpenSearch && (
             <button
               onClick={onOpenSearch}
-              className="p-1.5 rounded-md transition-colors cursor-pointer text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
+              className="p-1.5 rounded-[8px] transition-colors cursor-pointer text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] hover:bg-[var(--su-glass-bg-control-hover)]"
               title="Search board objects (⌘K)"
             >
               <Search size={15} />
@@ -1630,18 +1639,9 @@ export const Header: React.FC<HeaderProps> = ({
           <div id="collab-trigger" className="relative">
             <button
               onClick={() => setIsCollabMenuOpen(!isCollabMenuOpen)}
-              className="flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer border"
-              style={{
-                backgroundColor: isCollabMenuOpen ? THEME.menuHover : "transparent",
-                borderColor: THEME.borderMain,
-                color: THEME.mainText,
-              }}
-              onMouseEnter={(e) => {
-                if (!isCollabMenuOpen) e.currentTarget.style.backgroundColor = THEME.menuHover;
-              }}
-              onMouseLeave={(e) => {
-                if (!isCollabMenuOpen) e.currentTarget.style.backgroundColor = "transparent";
-              }}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer border border-[var(--su-border)] text-[var(--su-text-primary)] ${
+                isCollabMenuOpen ? "bg-[var(--su-glass-bg-control-hover)]" : "bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)]"
+              }`}
               title="Collaborators on board"
             >
               <span
@@ -1650,22 +1650,21 @@ export const Header: React.FC<HeaderProps> = ({
                   backgroundColor: connectionStatus === "connected" ? THEME.selected : THEME.warmHighlight,
                 }}
               />
-              <span className="hidden xl:inline font-medium">{totalUsers} online</span>
+              <span className="hidden xl:inline font-medium tabular-nums">{totalUsers} online</span>
             </button>
 
             {/* Collaborators Popover */}
             {isCollabMenuOpen && (
               <div
-                className="absolute top-full right-0 mt-1 w-64 p-2 rounded-xl border shadow-2xl backdrop-blur-md z-50 text-xs animate-in fade-in zoom-in-95"
-                style={{ backgroundColor: THEME.menuPanel, borderColor: THEME.borderMain, color: THEME.mainText }}
+                className="foundry-menu absolute top-full right-0 mt-1.5 w-64 p-2 rounded-[14px] border z-50 text-xs text-[var(--su-text-primary)] animate-in fade-in zoom-in-95"
               >
-                <div className="pb-1.5 px-1 border-b text-[11px] font-bold uppercase tracking-wider text-[#9CA3AF]">
+                <div className="pb-1.5 px-1 border-b border-[var(--su-border)] text-[11px] font-bold uppercase tracking-wider text-[var(--su-text-muted)]">
                   People on Board
                 </div>
 
                 <div className="py-1 space-y-1">
                   {/* Host User */}
-                  <div className="flex items-center justify-between p-1.5 rounded-lg bg-[#292C30]">
+                  <div className="flex items-center justify-between p-1.5 rounded-[8px] bg-[var(--su-glass-bg-control)]">
                     <div className="flex items-center gap-2">
                       <span
                         className="w-5 h-5 rounded-full text-white text-[10px] font-bold flex items-center justify-center"
@@ -1673,14 +1672,14 @@ export const Header: React.FC<HeaderProps> = ({
                       >
                         {currentUser.name.charAt(0)}
                       </span>
-                      <span className="font-semibold text-xs text-[#E8EAED]">{currentUser.name} (You)</span>
+                      <span className="font-semibold text-xs text-[var(--su-text-primary)]">{currentUser.name} (You)</span>
                     </div>
                     <span className="text-[10px] text-[#39E58C] font-semibold uppercase">Host</span>
                   </div>
 
                   {/* Connected Peers */}
                   {usersList.map((user) => (
-                    <div key={user.id} className="flex items-center justify-between p-1.5 rounded-lg hover:bg-[#292C30]">
+                    <div key={user.id} className="flex items-center justify-between p-1.5 rounded-[8px] hover:bg-[var(--su-glass-bg-control-hover)]">
                       <div
                         onClick={() => {
                           onJumpToUser(user.id);
@@ -1695,9 +1694,9 @@ export const Header: React.FC<HeaderProps> = ({
                           {user.name.charAt(0)}
                         </span>
                         <div className="truncate">
-                          <span className="font-medium text-xs block text-[#E8EAED] truncate">{user.name}</span>
+                          <span className="font-medium text-xs block text-[var(--su-text-primary)] truncate">{user.name}</span>
                           {user.activeTool && (
-                            <span className="text-[10px] text-[#9CA3AF] capitalize block">
+                            <span className="text-[10px] text-[var(--su-text-muted)] capitalize block">
                               Tool: {user.activeTool}
                             </span>
                           )}
@@ -1710,11 +1709,11 @@ export const Header: React.FC<HeaderProps> = ({
                             onFollowUser(followingUserId === user.id ? null : user.id);
                             setIsCollabMenuOpen(false);
                           }}
-                          className="px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer"
-                          style={{
-                            backgroundColor: followingUserId === user.id ? THEME.warmHighlight : THEME.menuHover,
-                            color: followingUserId === user.id ? "#0B1117" : THEME.mainText,
-                          }}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+                            followingUserId === user.id
+                              ? "bg-[#C4934B] text-[#0B1117]"
+                              : "bg-[var(--su-glass-bg-control)] text-[var(--su-text-primary)] hover:bg-[var(--su-glass-bg-control-hover)]"
+                          }`}
                         >
                           {followingUserId === user.id ? "Following" : "Follow"}
                         </button>
@@ -1732,12 +1731,7 @@ export const Header: React.FC<HeaderProps> = ({
               <select
                 value={viewMode}
                 onChange={(e) => onSelectViewMode(e.target.value as ViewMode)}
-                className="text-xs font-semibold px-2 py-1 rounded-md border outline-hidden cursor-pointer transition-colors"
-                style={{
-                  backgroundColor: THEME.menuHover,
-                  borderColor: THEME.borderMain,
-                  color: THEME.mainText,
-                }}
+                className="foundry-glass-input text-xs font-semibold px-2.5 py-1 rounded-[8px] border cursor-pointer"
               >
                 <option value="flat">View: Flat</option>
                 <option value="presentation">View: Slides</option>
@@ -1745,22 +1739,33 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           )}
 
+          {/* STICKY NOTES STUDIO BUTTON */}
+          {onToggleStickyNotes && (
+            <button
+              onClick={onToggleStickyNotes}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] text-xs font-semibold transition-all cursor-pointer border whitespace-nowrap ${
+                isStickyNotesOpen
+                  ? "bg-[var(--su-accent-soft)] border-[var(--su-accent)]/45 text-[var(--su-text-primary)] shadow-xs"
+                  : "border-[var(--su-border)] bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)]"
+              }`}
+              title="Sticky Notes Studio"
+            >
+              <StickyNote size={13} className={isStickyNotesOpen ? "text-[var(--su-accent)]" : "text-[var(--su-text-secondary)]"} />
+              <span className="hidden xl:inline font-semibold">Sticky Notes</span>
+            </button>
+          )}
+
           {/* COMMENTS & DISCUSSIONS BUTTON */}
           {onOpenComments && (
             <button
               onClick={onOpenComments}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer border"
-              style={{
-                backgroundColor: THEME.menuHover,
-                borderColor: THEME.borderMain,
-                color: THEME.mainText,
-              }}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] text-xs font-semibold transition-all cursor-pointer border border-[var(--su-border)] bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)] whitespace-nowrap"
               title="Comments & Discussion Threads (C)"
             >
-              <MessageSquare size={13} style={{ color: THEME.selected }} />
+              <MessageSquare size={13} className="text-[var(--su-accent)]" />
               <span className="hidden xl:inline font-semibold">Comments</span>
               {unresolvedCommentsCount > 0 && (
-                <span className="px-1.5 py-0.2 min-w-4 text-center rounded-full bg-blue-500 text-white text-[9px] font-bold shadow-2xs">
+                <span className="px-1.5 py-0.2 min-w-4 text-center rounded-full bg-blue-500 text-white text-[9px] font-bold shadow-2xs tabular-nums">
                   {unresolvedCommentsCount}
                 </span>
               )}
@@ -1774,15 +1779,10 @@ export const Header: React.FC<HeaderProps> = ({
                 closeAllMenus();
                 if (onOpenAiAssistant) onOpenAiAssistant();
               }}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer border"
-              style={{
-                backgroundColor: THEME.menuHover,
-                borderColor: THEME.borderMain,
-                color: THEME.mainText,
-              }}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-[8px] text-xs font-semibold transition-all cursor-pointer border border-[var(--su-border)] bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-primary)] whitespace-nowrap"
               title="Open Foundry AI Chat"
             >
-              <Wand2 size={13} style={{ color: THEME.selected }} />
+              <Wand2 size={13} className="text-[var(--su-accent)]" />
               <span className="font-semibold">AI</span>
             </button>
           </div>
@@ -1790,13 +1790,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* SHARE BUTTON */}
           <button
             onClick={() => setIsShareModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer shadow-xs"
-            style={{
-              backgroundColor: THEME.selected,
-              color: "#0B0D0F",
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.filter = "brightness(1.06)")}
-            onMouseLeave={(e) => (e.currentTarget.style.filter = "none")}
+            className="flex items-center gap-1.5 px-3 py-1 rounded-[8px] text-xs font-semibold transition-all cursor-pointer shadow-xs bg-[var(--su-accent)] text-[var(--su-text-on-accent)] hover:brightness-105 whitespace-nowrap"
             title="Share & Invite"
           >
             <Share2 size={13} />
@@ -1807,7 +1801,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div id="more-quick-trigger" className="relative">
             <button
               onClick={() => setIsMoreMenuOpen(!isMoreMenuOpen)}
-              className="p-1.5 rounded-md transition-colors cursor-pointer text-[#9CA3AF] hover:text-[#E8EAED] hover:bg-[#292C30]"
+              className="p-1.5 rounded-[8px] transition-colors cursor-pointer text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)] hover:bg-[var(--su-glass-bg-control-hover)]"
               title="More settings and tools"
             >
               <MoreHorizontal size={16} />
@@ -1815,8 +1809,7 @@ export const Header: React.FC<HeaderProps> = ({
 
             {isMoreMenuOpen && (
               <div
-                className="absolute top-full right-0 mt-1 w-56 py-1.5 rounded-xl border shadow-2xl backdrop-blur-md z-50 text-xs animate-in fade-in zoom-in-95"
-                style={{ backgroundColor: THEME.menuPanel, borderColor: THEME.borderMain, color: THEME.mainText }}
+                className="foundry-menu absolute top-full right-0 mt-1.5 w-60 p-1.5 rounded-[14px] border z-50 text-xs text-[var(--su-text-primary)] animate-in fade-in zoom-in-95"
               >
                 {onTogglePropertiesPanel && (
                   <button
@@ -1827,10 +1820,10 @@ export const Header: React.FC<HeaderProps> = ({
                     className={menuItemClass}
                   >
                     <div className="flex items-center gap-2">
-                      <Sliders size={13} style={{ color: isPropertiesPanelOpen ? THEME.selected : THEME.secondaryText }} />
+                      <Sliders size={13} className={isPropertiesPanelOpen ? "text-[var(--su-accent)]" : "text-[var(--su-text-muted)]"} />
                       <span>Properties Panel</span>
                     </div>
-                    <span className="text-[10px] opacity-60">{isPropertiesPanelOpen ? "Open" : "Closed"}</span>
+                    <span className="text-[10px] text-[var(--su-text-muted)]">{isPropertiesPanelOpen ? "Open" : "Closed"}</span>
                   </button>
                 )}
 
@@ -1849,6 +1842,21 @@ export const Header: React.FC<HeaderProps> = ({
                   </button>
                 )}
 
+                {onOpenWallpaperPicker && (
+                  <button
+                    onClick={() => {
+                      onOpenWallpaperPicker();
+                      setIsMoreMenuOpen(false);
+                    }}
+                    className={menuItemClass}
+                  >
+                    <div className="flex items-center gap-2">
+                      <ImageIcon size={13} className="text-[var(--su-accent)]" />
+                      <span>Wallpaper & Atmosphere...</span>
+                    </div>
+                  </button>
+                )}
+
                 {onToggleMinimap && (
                   <button
                     onClick={() => {
@@ -1861,7 +1869,7 @@ export const Header: React.FC<HeaderProps> = ({
                       <Layers size={13} />
                       <span>Minimap View</span>
                     </div>
-                    <span className="text-[10px] opacity-60">{showMinimap ? "On" : "Off"}</span>
+                    <span className="text-[10px] text-[var(--su-text-muted)]">{showMinimap ? "On" : "Off"}</span>
                   </button>
                 )}
 
@@ -1881,14 +1889,14 @@ export const Header: React.FC<HeaderProps> = ({
                   </button>
                 )}
 
-                <div className="my-1 border-t" style={{ borderColor: THEME.borderMain }} />
+                <div className="my-1 border-t border-[var(--su-border)]" />
 
                 <button
                   onClick={() => {
                     onResetBoard();
                     setIsMoreMenuOpen(false);
                   }}
-                  className={`${menuItemClass} text-[#96594B] hover:bg-[#96594B]/15`}
+                  className={`${menuItemClass} text-[var(--su-error)] hover:bg-[var(--su-error-soft)]`}
                 >
                   <div className="flex items-center gap-2">
                     <RotateCcw size={13} />
@@ -1932,29 +1940,27 @@ export const Header: React.FC<HeaderProps> = ({
         onOpenAccount={onOpenAccount}
         onOpenStudentHub={onOpenStudentHub}
         preventOutsideClose={preventDrawerOutsideClose}
+        isLoadingBoards={isLoadingBoards}
+        isDarkMode={isDarkMode}
+        thumbnailVersion={thumbnailVersion}
+        onRefreshBoards={onRefreshBoards}
         currentUser={currentUser}
       />
 
       {/* ================= SHARE MODAL ================= */}
       {isShareModalOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
+        <div className="fixed inset-0 z-[200] sg-scrim flex items-center justify-center p-4 animate-in fade-in">
           <div
-            className="w-full max-w-md p-5 rounded-2xl border shadow-2xl animate-in zoom-in-95"
-            style={{
-              backgroundColor: THEME.menuPanel,
-              borderColor: THEME.borderMain,
-              color: THEME.mainText,
-            }}
+            className="w-full max-w-md p-5 rounded-[18px] border foundry-glass-modal text-[var(--su-text-primary)] animate-in zoom-in-95"
           >
-            <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: THEME.borderMain }}>
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--su-border)]">
               <div className="flex items-center gap-2">
-                <Share2 size={16} style={{ color: THEME.selected }} />
+                <Share2 size={16} className="text-[var(--su-accent)]" />
                 <h3 className="font-bold text-sm">Share "{boardTitle}"</h3>
               </div>
               <button
                 onClick={() => setIsShareModalOpen(false)}
-                className="p-1 rounded hover:opacity-80 transition-opacity cursor-pointer"
-                style={{ color: THEME.secondaryText }}
+                className="sg-icon-button"
               >
                 <X size={16} />
               </button>
@@ -1962,24 +1968,21 @@ export const Header: React.FC<HeaderProps> = ({
 
             <div className="mt-4 space-y-4 text-xs">
               <div>
-                <label className="font-semibold block mb-1" style={{ color: THEME.secondaryText }}>
+                <label className="font-semibold block mb-1 text-[var(--su-text-secondary)]">
                   Direct Collaboration Link
                 </label>
                 <div
-                  className="flex items-center gap-2 p-1.5 rounded-lg border"
-                  style={{ backgroundColor: THEME.mainBar, borderColor: THEME.borderMain }}
+                  className="flex items-center gap-2 p-1.5 rounded-[10px] border border-[var(--su-border)] bg-[var(--su-glass-bg-control)]"
                 >
                   <input
                     type="text"
                     readOnly
                     value={window.location.href}
-                    className="w-full bg-transparent border-none outline-hidden text-xs truncate"
-                    style={{ color: THEME.mainText }}
+                    className="w-full bg-transparent border-none outline-hidden text-xs truncate text-[var(--su-text-primary)]"
                   />
                   <button
                     onClick={handleCopyLink}
-                    className="px-3 py-1 rounded text-xs font-semibold cursor-pointer shrink-0"
-                    style={{ backgroundColor: THEME.selected, color: "#0B0D0F" }}
+                    className="px-3 py-1 rounded-[8px] text-xs font-semibold cursor-pointer shrink-0 bg-[var(--su-accent)] text-[var(--su-text-on-accent)]"
                   >
                     {copiedLink ? "Copied!" : "Copy Link"}
                   </button>
@@ -1987,17 +1990,16 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
 
               <div>
-                <span className="font-semibold block mb-1" style={{ color: THEME.secondaryText }}>
+                <span className="font-semibold block mb-1 text-[var(--su-text-secondary)]">
                   Board Permissions
                 </span>
                 <div
-                  className="p-3 rounded-lg border space-y-2"
-                  style={{ backgroundColor: THEME.mainBar, borderColor: THEME.borderMain }}
+                  className="p-3 rounded-[10px] border border-[var(--su-border)] bg-[var(--su-bg-panel)] space-y-2"
                 >
                   <div className="flex items-center justify-between">
                     <div>
                       <span className="font-semibold block">Anyone with the link</span>
-                      <span className="text-[11px] opacity-70">Can edit and add notes in real-time</span>
+                      <span className="text-[11px] text-[var(--su-text-muted)]">Can edit and add notes in real-time</span>
                     </div>
                     <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#39E58C]/15 text-[#39E58C]">
                       Editor
@@ -2010,8 +2012,7 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="mt-5 flex justify-end">
               <button
                 onClick={() => setIsShareModalOpen(false)}
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
-                style={{ backgroundColor: THEME.menuHover, color: THEME.mainText }}
+                className="su-btn text-xs"
               >
                 Done
               </button>

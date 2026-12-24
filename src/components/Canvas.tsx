@@ -61,7 +61,8 @@ import { layoutEngine } from "../services/canvas/LayoutEngine";
 import { relationshipEngine } from "../services/canvas/RelationshipEngine";
 import { resolveDocumentUrl, slateProviderLabel } from "../services/slateLibrary/SlateLibraryService";
 import { documentSyncService } from "../services/slateLibrary/DocumentSyncService";
-import { settingsManager } from "../services/SettingsManager";
+import { settingsManager, FoundrySettings } from "../services/SettingsManager";
+import { CanvasWallpaperLayer } from "./CanvasWallpaperLayer";
 
 interface CanvasProps {
   elements: BoardElement[];
@@ -224,6 +225,12 @@ export const Canvas: React.FC<CanvasProps> = ({
   boardId = "default",
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [liveSettings, setLiveSettings] = useState<FoundrySettings>(() => settingsManager.getSettings());
+  useEffect(() => settingsManager.subscribe(setLiveSettings), []);
+  const wallpaperCfg = liveSettings.wallpaper;
+  const reducedMotion = liveSettings.appearance.reducedMotion;
+  const dotSpacing = Math.max(12, liveSettings.canvas.gridDotSpacing || 28);
+  const effectiveGridEnabled = gridEnabled && (wallpaperCfg?.gridVisible ?? true);
   const [relationshipInspectorOpen, setRelationshipInspectorOpen] = useState(false);
   // Connect / context-menu requests ask the inspector to preview candidate links (nothing is saved).
   const [relationshipSuggestRequest, setRelationshipSuggestRequest] = useState<{ nonce: number; targetIds: string[] } | null>(null);
@@ -1113,17 +1120,17 @@ export const Canvas: React.FC<CanvasProps> = ({
         // Increase brush size
         e.preventDefault();
         setBrushSize?.((prev: any) => Math.min(64, (typeof prev === "number" ? prev : brushSize) + 2));
-      } else if (e.key === "p" || e.key === "P") {
+      } else if ((e.key === "p" || e.key === "P") && !e.ctrlKey && !e.metaKey) {
         setActiveTool("vector-pen");
-      } else if (e.key === "a" || e.key === "A") {
+      } else if ((e.key === "a" || e.key === "A") && !e.ctrlKey && !e.metaKey) {
         setActiveTool("vector-node");
-      } else if (e.key === "t" || e.key === "T") {
+      } else if ((e.key === "t" || e.key === "T") && !e.ctrlKey && !e.metaKey) {
         setActiveTool("text");
-      } else if (e.key === "n" || e.key === "N" || e.key === "s" || e.key === "S") {
+      } else if ((e.key === "n" || e.key === "N" || e.key === "s" || e.key === "S") && !e.ctrlKey && !e.metaKey) {
         setActiveTool("sticky");
-      } else if (e.key === "r" || e.key === "R") {
+      } else if ((e.key === "r" || e.key === "R") && !e.ctrlKey && !e.metaKey) {
         setActiveTool("shape");
-      } else if (e.key === "o" || e.key === "O") {
+      } else if ((e.key === "o" || e.key === "O") && !e.ctrlKey && !e.metaKey) {
         setActiveTool("shape");
       } else if (e.key === "c" || e.key === "C") {
         if (!e.ctrlKey && !e.metaKey) {
@@ -2751,6 +2758,7 @@ export const Canvas: React.FC<CanvasProps> = ({
     <div
       ref={containerRef}
       id="infinite-canvas-viewport"
+      data-board-canvas="true"
       className={`w-screen h-screen overflow-hidden relative select-none transition-colors duration-200 ${
         isDarkMode ? "bg-[#0B0D0F] text-[#F5F5F5]" : "bg-[#F2EFE7] text-slate-800"
       }`}
@@ -2788,8 +2796,15 @@ export const Canvas: React.FC<CanvasProps> = ({
         });
       }}
     >
+      {/* Behind-Canvas Wallpaper Atmosphere Layer */}
+      <CanvasWallpaperLayer
+        wallpaper={wallpaperCfg}
+        reducedMotion={reducedMotion}
+        isDarkMode={isDarkMode}
+      />
+
       {/* Canvas World Container */}
-      <div className="w-full h-full absolute inset-0 pointer-events-auto">
+      <div className="w-full h-full absolute inset-0 pointer-events-auto z-[1]">
         {/* SVG Canvas Workspace Layer */}
         <svg
         className="w-full h-full absolute inset-0 overflow-visible"
@@ -2798,30 +2813,34 @@ export const Canvas: React.FC<CanvasProps> = ({
         }}
       >
         <defs>
-          {/* Miro-style infinite dot grid pattern */}
+          {/* Infinite dot grid pattern */}
           <pattern
             id="canvas-dot-grid"
-            x={viewport.x % (28 * viewport.zoom)}
-            y={viewport.y % (28 * viewport.zoom)}
-            width={28 * viewport.zoom}
-            height={28 * viewport.zoom}
+            x={viewport.x % (dotSpacing * viewport.zoom)}
+            y={viewport.y % (dotSpacing * viewport.zoom)}
+            width={dotSpacing * viewport.zoom}
+            height={dotSpacing * viewport.zoom}
             patternUnits="userSpaceOnUse"
           >
             <circle
-              cx={28 * viewport.zoom / 2}
-              cy={28 * viewport.zoom / 2}
+              cx={(dotSpacing * viewport.zoom) / 2}
+              cy={(dotSpacing * viewport.zoom) / 2}
               r={Math.max(1, 1.2 * Math.min(1.5, viewport.zoom))}
-              fill={isDarkMode ? "#292C30" : "#C7AE82"}
-              opacity={isDarkMode ? 0.85 : 0.4}
+              fill={isDarkMode ? "#383D45" : "#B8A990"}
+              opacity={
+                (isDarkMode ? 0.85 : 0.45) * (wallpaperCfg?.gridOpacity ?? 0.65)
+              }
             />
           </pattern>
         </defs>
 
-        {/* Base Canvas Background Fill */}
-        <rect width="100%" height="100%" fill={isDarkMode ? "#0B0D0F" : "#F2EFE7"} />
+        {/* Base Canvas Background Fill (transparent when Soft/Visible wallpaper is active) */}
+        {wallpaperCfg.mode === "clean" && (
+          <rect width="100%" height="100%" fill={isDarkMode ? "#0B0D10" : "#F3F4F6"} />
+        )}
 
         {/* Infinite Grid Background */}
-        {gridEnabled && <rect width="100%" height="100%" fill="url(#canvas-dot-grid)" />}
+        {effectiveGridEnabled && <rect width="100%" height="100%" fill="url(#canvas-dot-grid)" />}
 
         {/* Transformed World Container */}
         <g transform={`translate(${viewport.x}, ${viewport.y}) scale(${viewport.zoom})`}>

@@ -11,7 +11,6 @@ import {
   PermissionRule,
   PermissionState,
 } from "../../services/PermissionManager";
-import { THEME } from "../../theme";
 import { renderBadge, useFoundrySettings } from "./settingsUi";
 
 // Embedded "Tools & Permissions" panel — same content as the system Settings
@@ -54,28 +53,28 @@ export const PermissionsSettingsPanel: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="border-b pb-3" style={{ borderColor: THEME.borders }}>
-        <h3 className="text-sm font-semibold text-[#E8EAED]">
+      <div className="border-b border-[var(--su-border)] pb-3">
+        <h3 className="text-sm font-semibold text-[var(--su-text-primary)]">
           AI Tool Policy &amp; Access Control (Stage 2)
         </h3>
-        <p className="text-xs text-[#9CA3AF] mt-0.5">
+        <p className="text-xs text-[var(--su-text-muted)] mt-0.5">
           Configure AI operating modes, tool approval policy, and module bridge permissions. Destructive and external scopes remain locked Deny.
         </p>
       </div>
 
       {/* AI Operating Mode & Approval Policy */}
-      <div className="p-3.5 rounded-lg border border-[#35383C] bg-[#17191C] space-y-3">
+      <div className="foundry-glass-raised p-3.5 rounded-xl border border-[var(--su-border)] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-xs font-medium text-[#E8EAED]">AI Operating Mode</div>
-            <div className="text-[11px] text-[#9CA3AF]">
+            <div className="text-xs font-medium text-[var(--su-text-primary)]">AI Operating Mode</div>
+            <div className="text-[11px] text-[var(--su-text-muted)]">
               Chat = no tools · Review = read-only · Assist = ask before mutations · Execute = active tools
             </div>
           </div>
           <select
             value={aiMode}
             onChange={(e) => aiPermissionPolicy.setOperatingMode(e.target.value as AIOperatingMode)}
-            className="bg-[#222427] border border-[#35383C] rounded-lg px-3 py-1.5 text-xs text-[#E8EAED] outline-none focus:border-[#BCE5F8] cursor-pointer"
+            className="foundry-control foundry-glass-input px-3 py-1.5 text-xs cursor-pointer"
           >
             <option value="chat">Chat (Conversational only)</option>
             <option value="assist">Assist (Read + Ask before edits)</option>
@@ -83,19 +82,19 @@ export const PermissionsSettingsPanel: React.FC = () => {
             <option value="review">Review (Read-only inspection)</option>
           </select>
         </div>
-        <label className="flex items-center justify-between pt-2 border-t border-[#35383C] cursor-pointer">
-          <span className="text-xs text-[#E8EAED]">Require explicit user approval for Ask First operations</span>
+        <label className="flex items-center justify-between pt-2 border-t border-[var(--su-border)] cursor-pointer">
+          <span className="text-xs text-[var(--su-text-primary)]">Require explicit user approval for Ask First operations</span>
           <input
             type="checkbox"
             checked={aiRequireApproval}
             onChange={(e) => aiPermissionPolicy.setRequireApproval(e.target.checked)}
-            className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+            className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
           />
         </label>
       </div>
 
       {/* AI Tool Categories */}
-      <div className="divide-y divide-[#35383C] border border-[#35383C] rounded-lg bg-[#17191C]">
+      <div className="foundry-glass-raised divide-y divide-[var(--su-border)] border border-[var(--su-border)] rounded-xl">
         {(
           [
             ["read", "Read canvas, apps, windows & active course", "read"],
@@ -114,10 +113,10 @@ export const PermissionsSettingsPanel: React.FC = () => {
             <div key={cat} className="flex items-center justify-between gap-4 p-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-[#E8EAED]">{label}</span>
-                  <span className="text-[10px] font-mono text-[#9CA3AF]">{cat}</span>
+                  <span className="text-xs font-medium text-[var(--su-text-primary)]">{label}</span>
+                  <span className="text-[10px] font-mono text-[var(--su-text-muted)]">{cat}</span>
                   {locked && (
-                    <span className="inline-flex items-center gap-1 text-[10px] text-rose-300">
+                    <span className="inline-flex items-center gap-1 text-[10px] text-[var(--su-error)]">
                       <Lock size={10} /> Locked Deny
                     </span>
                   )}
@@ -131,7 +130,7 @@ export const PermissionsSettingsPanel: React.FC = () => {
                   onChange={(e) =>
                     aiPermissionPolicy.setCategoryDecision(cat, e.target.value as AIPolicyDecision)
                   }
-                  className="bg-[#222427] border border-[#35383C] rounded-lg px-2.5 py-1 text-xs text-[#E8EAED] outline-none focus:border-[#BCE5F8] cursor-pointer"
+                  className="foundry-control foundry-glass-input px-2.5 py-1 text-xs cursor-pointer"
                 >
                   <option value="allow">Allow</option>
                   <option value="ask_first">Ask First</option>
@@ -143,10 +142,10 @@ export const PermissionsSettingsPanel: React.FC = () => {
         })}
       </div>
 
-      <div className="border-b pb-2 pt-2 flex items-center justify-between" style={{ borderColor: THEME.borders }}>
+      <div className="border-b border-[var(--su-border)] pb-2 pt-2 flex items-center justify-between">
         <div>
-          <h4 className="text-xs font-semibold text-[#E8EAED]">Per-Tool Permissions &amp; Session Grants</h4>
-          <p className="text-[11px] text-[#9CA3AF]">
+          <h4 className="text-xs font-semibold text-[var(--su-text-primary)]">Per-Tool Permissions &amp; Session Grants</h4>
+          <p className="text-[11px] text-[var(--su-text-muted)]">
             Review or revoke Always Allow overrides and temporary session permissions granted during AI Chat approvals.
           </p>
         </div>
@@ -154,16 +153,16 @@ export const PermissionsSettingsPanel: React.FC = () => {
           <button
             type="button"
             onClick={() => aiPermissionPolicy.revokeAllToolPermissions()}
-            className="px-2.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-[11px] text-rose-300 cursor-pointer shrink-0"
+            className="su-btn su-btn--danger text-[11px] shrink-0"
           >
             Revoke All
           </button>
         )}
       </div>
 
-      <div className="divide-y divide-[#35383C] border border-[#35383C] rounded-lg bg-[#17191C]">
+      <div className="foundry-glass-raised divide-y divide-[var(--su-border)] border border-[var(--su-border)] rounded-xl">
         {Object.keys(aiToolOverrides).length === 0 && aiSessionTools.length === 0 ? (
-          <div className="p-3 text-xs text-[#9CA3AF]">
+          <div className="p-3 text-xs text-[var(--su-text-muted)]">
             No custom per-tool overrides or session grants active. Low-risk local academic tools run without repeated prompts; external/account tools ask first.
           </div>
         ) : (
@@ -171,8 +170,8 @@ export const PermissionsSettingsPanel: React.FC = () => {
             {Object.entries(aiToolOverrides).map(([toolName, decision]) => (
               <div key={`ovr_${toolName}`} className="flex items-center justify-between gap-3 p-3">
                 <div className="min-w-0">
-                  <div className="text-xs font-mono text-[#E8EAED] truncate">{toolName}</div>
-                  <div className="text-[10px] text-[#9CA3AF]">Saved tool preference</div>
+                  <div className="text-xs font-mono text-[var(--su-text-primary)] truncate">{toolName}</div>
+                  <div className="text-[10px] text-[var(--su-text-muted)]">Saved tool preference</div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <select
@@ -180,7 +179,7 @@ export const PermissionsSettingsPanel: React.FC = () => {
                     onChange={(e) =>
                       aiPermissionPolicy.setToolDecision(toolName, e.target.value as AIPolicyDecision)
                     }
-                    className="bg-[#222427] border border-[#35383C] rounded-lg px-2 py-1 text-xs text-[#E8EAED] outline-none"
+                    className="foundry-control foundry-glass-input px-2 py-1 text-xs"
                   >
                     <option value="allow">Always Allow</option>
                     <option value="ask_first">Ask First</option>
@@ -189,7 +188,7 @@ export const PermissionsSettingsPanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => aiPermissionPolicy.clearToolOverride(toolName)}
-                    className="px-2 py-1 rounded bg-[#222427] hover:bg-rose-500/20 border border-[#35383C] text-[11px] text-[#9CA3AF] hover:text-rose-300 cursor-pointer"
+                    className="px-2 py-1 rounded-md bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-error-soft)] border border-[var(--su-border)] text-[11px] text-[var(--su-text-secondary)] hover:text-[var(--su-error)] cursor-pointer transition-colors"
                   >
                     Reset
                   </button>
@@ -199,13 +198,13 @@ export const PermissionsSettingsPanel: React.FC = () => {
             {aiSessionTools.map((toolName) => (
               <div key={`ses_${toolName}`} className="flex items-center justify-between gap-3 p-3">
                 <div className="min-w-0">
-                  <div className="text-xs font-mono text-[#BCE5F8] truncate">{toolName}</div>
-                  <div className="text-[10px] text-[#9CA3AF]">Allowed for current session</div>
+                  <div className="text-xs font-mono text-[var(--su-accent)] truncate">{toolName}</div>
+                  <div className="text-[10px] text-[var(--su-text-muted)]">Allowed for current session</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => aiPermissionPolicy.revokeSessionTool(toolName)}
-                  className="px-2.5 py-1 rounded bg-[#222427] hover:bg-rose-500/20 border border-[#35383C] text-[11px] text-rose-300 cursor-pointer shrink-0"
+                  className="px-2.5 py-1 rounded-md bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-error-soft)] border border-[var(--su-border)] text-[11px] text-[var(--su-error)] cursor-pointer shrink-0 transition-colors"
                 >
                   Revoke Session
                 </button>
@@ -215,24 +214,24 @@ export const PermissionsSettingsPanel: React.FC = () => {
         )}
       </div>
 
-      <div className="border-b pb-2 pt-2" style={{ borderColor: THEME.borders }}>
-        <h4 className="text-xs font-semibold text-[#E8EAED]">Module Bridge Scopes</h4>
+      <div className="border-b border-[var(--su-border)] pb-2 pt-2">
+        <h4 className="text-xs font-semibold text-[var(--su-text-primary)]">Module Bridge Scopes</h4>
       </div>
 
-      <div className="divide-y divide-[#35383C] border border-[#35383C] rounded-lg bg-[#17191C]">
+      <div className="foundry-glass-raised divide-y divide-[var(--su-border)] border border-[var(--su-border)] rounded-xl">
         {rules.map((rule) => (
           <div key={rule.scope} className="flex items-center justify-between gap-4 p-3">
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-[#E8EAED]">{rule.label}</span>
-                <span className="text-[10px] font-mono text-[#9CA3AF]">{rule.scope}</span>
+                <span className="text-xs font-medium text-[var(--su-text-primary)]">{rule.label}</span>
+                <span className="text-[10px] font-mono text-[var(--su-text-muted)]">{rule.scope}</span>
                 {!rule.mutable && (
-                  <span className="inline-flex items-center gap-1 text-[10px] text-[#9CA3AF]">
+                  <span className="inline-flex items-center gap-1 text-[10px] text-[var(--su-text-muted)]">
                     <Lock size={10} /> Stage 1 Locked
                   </span>
                 )}
               </div>
-              <div className="text-[11px] text-[#9CA3AF] mt-0.5">{rule.description}</div>
+              <div className="text-[11px] text-[var(--su-text-muted)] mt-0.5">{rule.description}</div>
             </div>
             {rule.mutable ? (
               <select
@@ -243,7 +242,7 @@ export const PermissionsSettingsPanel: React.FC = () => {
                     e.target.value as PermissionState
                   )
                 }
-                className="bg-[#222427] border border-[#35383C] rounded-lg px-2.5 py-1 text-xs text-[#E8EAED] outline-none focus:border-[#BCE5F8] cursor-pointer"
+                className="foundry-control foundry-glass-input px-2.5 py-1 text-xs cursor-pointer"
               >
                 <option value="allow">Allow</option>
                 <option value="ask_first">Ask First</option>
@@ -259,13 +258,13 @@ export const PermissionsSettingsPanel: React.FC = () => {
         ))}
       </div>
 
-      <div className="divide-y divide-[#35383C] border-t border-b border-[#35383C]">
+      <div className="divide-y divide-[var(--su-border)] border-t border-b border-[var(--su-border)]">
         <label className="flex items-center justify-between py-3 cursor-pointer">
           <div>
-            <div className="text-xs font-medium text-[#E8EAED]">
+            <div className="text-xs font-medium text-[var(--su-text-primary)]">
               Restrict External Communication
             </div>
-            <div className="text-[11px] text-[#9CA3AF]">
+            <div className="text-[11px] text-[var(--su-text-muted)]">
               Block external cross-origin requests beyond verified host handshakes
             </div>
           </div>
@@ -273,13 +272,13 @@ export const PermissionsSettingsPanel: React.FC = () => {
             type="checkbox"
             checked={externalRestricted}
             onChange={(e) => permissionManager.setExternalCommRestricted(e.target.checked)}
-            className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+            className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
           />
         </label>
         <label className="flex items-center justify-between py-3 cursor-pointer">
           <div>
-            <div className="text-xs font-medium text-[#E8EAED]">Allow Guest Edits</div>
-            <div className="text-[11px] text-[#9CA3AF]">
+            <div className="text-xs font-medium text-[var(--su-text-primary)]">Allow Guest Edits</div>
+            <div className="text-[11px] text-[var(--su-text-muted)]">
               Permit connected collaborators to edit board elements
             </div>
           </div>
@@ -289,7 +288,7 @@ export const PermissionsSettingsPanel: React.FC = () => {
             onChange={(e) =>
               handleUpdate("permissions", { allowGuestEdits: e.target.checked })
             }
-            className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+            className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
           />
         </label>
       </div>

@@ -10,6 +10,7 @@ import { canvasIntelligenceService } from "../../services/canvas/CanvasIntellige
 import { layoutEngine, SUPPORTED_LAYOUT_TYPES } from "../../services/canvas/LayoutEngine";
 import { relationshipEngine } from "../../services/canvas/RelationshipEngine";
 import { spatialContextManager } from "../../services/canvas/SpatialContextManager";
+import { FOUNDRY_Z_LAYERS } from "../../theme";
 
 export const CanvasWorldPreviewSvg: React.FC<{
   boardId: string;
@@ -161,22 +162,23 @@ export const CanvasPreviewHudBar: React.FC<{
 
   return (
     <div
-      className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[75] max-w-xl w-[92vw] rounded-xl border border-sky-500/40 bg-[#12161e]/95 backdrop-blur-md shadow-2xl text-slate-100 p-3 space-y-2.5"
+      className="foundry-panel sg-surface sg-layer-floating fixed bottom-20 left-1/2 -translate-x-1/2 max-w-xl w-[92vw] rounded-xl border border-[var(--su-accent)]/40 text-[var(--su-text-primary)] p-3 space-y-2.5"
+      style={{ zIndex: FOUNDRY_Z_LAYERS.contextualTools + 2 }}
       onMouseDown={(e) => e.stopPropagation()}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <Sparkles size={15} className="text-sky-400 shrink-0" />
+          <Sparkles size={15} className="text-[var(--su-accent)] shrink-0" />
           <div className="min-w-0">
             <div className="text-xs font-semibold truncate">{preview.title}</div>
-            <div className="text-[11px] text-slate-400 truncate">{preview.description}</div>
+            <div className="text-[11px] text-[var(--su-text-muted)] truncate">{preview.description}</div>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={() => setInspectOpen((v) => !v)}
-            className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1 cursor-pointer"
+            className="su-btn px-2.5 py-1.5 text-xs font-medium flex items-center gap-1 cursor-pointer"
           >
             <Eye size={12} /> Inspect
           </button>
@@ -185,7 +187,7 @@ export const CanvasPreviewHudBar: React.FC<{
               canvasIntelligenceService.cancelActivePreview();
               onNotify?.("Preview cancelled — no objects modified.");
             }}
-            className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-rose-950/70 text-slate-200 hover:text-rose-200 border border-slate-700 flex items-center gap-1 cursor-pointer"
+            className="su-btn px-2.5 py-1.5 text-xs font-medium hover:text-[var(--su-error)] flex items-center gap-1 cursor-pointer"
           >
             <X size={12} /> Cancel
           </button>
@@ -194,7 +196,7 @@ export const CanvasPreviewHudBar: React.FC<{
               const res = canvasIntelligenceService.applyActivePreview();
               onNotify?.(res.summary);
             }}
-            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 flex items-center gap-1 cursor-pointer"
+            className="su-btn su-btn-primary px-3 py-1.5 text-xs font-semibold flex items-center gap-1 cursor-pointer"
           >
             <Check size={12} /> Apply
           </button>
@@ -202,16 +204,16 @@ export const CanvasPreviewHudBar: React.FC<{
       </div>
 
       {isLayoutPreview && targetIds.length > 0 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-          <Layers size={12} className="text-slate-400 shrink-0" />
-          <span className="text-[10px] text-slate-400 shrink-0">Switch:</span>
+        <div className="foundry-scroll-area flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <Layers size={12} className="text-[var(--su-text-muted)] shrink-0" />
+          <span className="text-[10px] text-[var(--su-text-muted)] shrink-0">Switch:</span>
           {SUPPORTED_LAYOUT_TYPES.slice(0, 8).map((lt) => (
             <button
               key={lt.type}
               onClick={() =>
                 layoutEngine.previewLayout({ type: lt.type as LayoutType }, targetIds, "layout.preview")
               }
-              className="px-2 py-0.5 rounded text-[10px] bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700 shrink-0 cursor-pointer"
+              className="px-2 py-0.5 rounded text-[10px] bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-secondary)] border border-[var(--su-border)] shrink-0 cursor-pointer transition-colors"
             >
               {lt.label}
             </button>
@@ -220,14 +222,14 @@ export const CanvasPreviewHudBar: React.FC<{
       )}
 
       {inspectOpen && (
-        <div className="max-h-36 overflow-y-auto rounded-lg bg-slate-950/70 border border-slate-800 p-2 space-y-1 text-[11px]">
+        <div className="foundry-glass-raised foundry-scroll-area max-h-36 overflow-y-auto rounded-lg border border-[var(--su-border)] p-2 space-y-1 text-[11px]">
           {preview.items.map((item) => (
-            <div key={item.id} className="flex items-center justify-between gap-2 text-slate-300">
+            <div key={item.id} className="flex items-center justify-between gap-2 text-[var(--su-text-secondary)]">
               <span className="truncate">
-                <span className="font-mono text-sky-400 uppercase mr-1.5">{item.action}</span>
+                <span className="font-mono text-[var(--su-accent)] uppercase mr-1.5">{item.action}</span>
                 {item.title || item.type}
               </span>
-              <span className="font-mono text-[10px] text-slate-400 shrink-0">
+              <span className="font-mono text-[10px] text-[var(--su-text-muted)] shrink-0 tabular-nums">
                 ({Math.round(item.x)}, {Math.round(item.y)}) {Math.round(item.width)}×{Math.round(item.height)}
               </span>
             </div>

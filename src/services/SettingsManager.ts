@@ -13,6 +13,19 @@ export interface FoundrySettings {
     themeMode: "dark" | "light" | "system";
     uiScale: number;
     reducedMotion: boolean;
+    reducedTransparency: boolean;
+  };
+  wallpaper: {
+    mode: "clean" | "soft" | "visible";
+    sourceId: string;
+    customMediaId: string | null;
+    customMediaName: string | null;
+    customMediaType: "image" | "video" | null;
+    brightness: number;
+    blur: number;
+    position: "cover" | "contain" | "center";
+    gridVisible: boolean;
+    gridOpacity: number;
   };
   canvas: {
     defaultZoom: number;
@@ -109,7 +122,19 @@ export interface FoundrySettings {
 class SettingsManagerService {
   private settings: FoundrySettings = {
     general: { workspaceName: "Foundry Workspace", autoSave: true, soundEffects: false },
-    appearance: { themeMode: "dark", uiScale: 1.0, reducedMotion: false },
+    appearance: { themeMode: "dark", uiScale: 1.0, reducedMotion: false, reducedTransparency: false },
+    wallpaper: {
+      mode: "clean",
+      sourceId: "henrik-donnestad",
+      customMediaId: null,
+      customMediaName: null,
+      customMediaType: null,
+      brightness: 0.72,
+      blur: 14,
+      position: "cover",
+      gridVisible: true,
+      gridOpacity: 0.65,
+    },
     canvas: { defaultZoom: 1.0, gridDotSpacing: 24, snappingSensitivity: 10, smartGuides: true },
     navigation: { panSpeed: 1.0, zoomSpeed: 1.15, invertScroll: false },
     drawing: { pressureSensitivity: true, defaultBrushSize: 4, smoothingLevel: 2.0 },
@@ -181,6 +206,7 @@ class SettingsManagerService {
           ...parsed,
           general: { ...this.settings.general, ...(parsed.general || {}) },
           appearance: { ...this.settings.appearance, ...(parsed.appearance || {}) },
+          wallpaper: { ...this.settings.wallpaper, ...(parsed.wallpaper || {}) },
           canvas: { ...this.settings.canvas, ...(parsed.canvas || {}) },
           navigation: { ...this.settings.navigation, ...(parsed.navigation || {}) },
           drawing: { ...this.settings.drawing, ...(parsed.drawing || {}) },

@@ -123,48 +123,35 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     },
   ];
 
-  const bg = isDarkMode ? "#101214" : "#F8F9FA";
-  const bgHeader = isDarkMode ? "#0B0D0F" : "#F0F0F0";
-  const border = isDarkMode ? "#292C30" : "#D1D5DB";
-  const text = isDarkMode ? "#F5F5F5" : "#111827";
-  const textSec = isDarkMode ? "#8B929C" : "#6B7280";
-  const cardBg = isDarkMode ? "#17191C" : "#FFFFFF";
-  const cardBorder = isDarkMode ? "#292C30" : "#E5E7EB";
-  const inputBg = isDarkMode ? "#17191C" : "#FFFFFF";
-
   return (
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150"
+      className="sg-scrim flex items-center justify-center p-4 animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col"
-        style={{ background: bg, borderColor: border, color: text }}
+        className="foundry-glass-modal w-full max-w-2xl rounded-2xl border overflow-hidden flex flex-col text-[var(--su-text-primary)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between px-6 py-4 border-b"
-          style={{ background: bgHeader, borderColor: border }}
+          className="flex items-center justify-between px-6 py-4 border-b border-[var(--su-border)] bg-[var(--su-glass-sheen)]"
         >
           <div className="flex items-center gap-3">
             <div
-              className="p-2 rounded-xl"
-              style={{ background: "rgba(188,229,248,0.12)", border: "1px solid rgba(188,229,248,0.25)" }}
+              className="p-2 rounded-xl border border-[var(--su-border)] bg-[var(--su-accent-soft)]"
             >
-              <Sparkles size={18} style={{ color: "#BCE5F8" }} />
+              <Sparkles size={18} className="text-[var(--su-accent)]" />
             </div>
             <div>
-              <h3 className="text-sm font-bold flex items-center gap-2">
+              <h3 className="text-sm font-semibold flex items-center gap-2">
                 Whiteboard AI Assistant
                 <span
-                  className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full"
-                  style={{ background: "rgba(188,229,248,0.1)", color: "#BCE5F8", border: "1px solid rgba(188,229,248,0.2)" }}
+                  className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-md bg-[var(--su-accent-soft)] text-[var(--su-text-link)] border border-[var(--su-border)]"
                 >
                   Canvas AI
                 </span>
               </h3>
-              <p className="text-[11px] mt-0.5" style={{ color: textSec }}>
+              <p className="text-[11px] mt-0.5 text-[var(--su-text-secondary)]">
                 {selectedElements.length > 0
                   ? `${selectedElements.length} object${selectedElements.length > 1 ? "s" : ""} selected`
                   : "Select an AI action or enter a prompt to generate notes"}
@@ -173,20 +160,17 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg transition-colors cursor-pointer"
-            style={{ color: textSec }}
-            onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = isDarkMode ? "#202327" : "#E5E7EB"; (e.currentTarget as HTMLButtonElement).style.color = text; }}
-            onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "transparent"; (e.currentTarget as HTMLButtonElement).style.color = textSec; }}
+            className="sg-icon-button"
           >
             <X size={18} />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 space-y-5 overflow-y-auto max-h-[70vh]">
+        <div className="p-6 space-y-5 foundry-scroll-area overflow-y-auto max-h-[70vh]">
           {/* Action selection grid */}
           <div>
-            <label className="text-[10px] font-bold uppercase tracking-wider block mb-2.5" style={{ color: textSec }}>
+            <label className="text-[10px] font-semibold uppercase tracking-wider block mb-2.5 text-[var(--su-text-muted)]">
               Select AI Action
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -198,27 +182,23 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                   <button
                     key={act.id}
                     onClick={() => setSelectedAction(act.id as any)}
-                    className={`p-3 rounded-xl text-left flex items-start gap-3 transition-all cursor-pointer border ${isDimmed ? "opacity-50" : ""}`}
-                    style={{
-                      background: isChosen ? (isDarkMode ? "rgba(188,229,248,0.08)" : "rgba(59,130,246,0.06)") : cardBg,
-                      borderColor: isChosen ? "#BCE5F8" : cardBorder,
-                      boxShadow: isChosen ? "0 0 0 1px rgba(188,229,248,0.3)" : "none",
-                    }}
+                    className={`p-3 rounded-xl text-left flex items-start gap-3 transition-all cursor-pointer border ${
+                      isChosen
+                        ? "bg-[var(--su-accent-soft)] border-[var(--su-accent)]"
+                        : "bg-[var(--su-glass-bg-control)] border-[var(--su-border)] hover:bg-[var(--su-glass-bg-control-hover)]"
+                    } ${isDimmed ? "opacity-50" : ""}`}
                   >
-                    <div
-                      className="p-1.5 rounded-lg shrink-0 mt-0.5"
-                      style={{ background: isDarkMode ? "#202327" : "#F3F4F6" }}
-                    >
+                    <div className="p-1.5 rounded-lg shrink-0 mt-0.5 bg-[var(--su-bg-surface)] border border-[var(--su-border)]">
                       {act.icon}
                     </div>
                     <div>
-                      <div className="text-xs font-semibold flex items-center gap-1.5" style={{ color: text }}>
+                      <div className="text-xs font-semibold flex items-center gap-1.5 text-[var(--su-text-primary)]">
                         <span>{act.title}</span>
                         {act.requiresSelection && selectedElements.length === 0 && (
-                          <span className="text-[9px] font-mono" style={{ color: "#C4934B" }}>(Needs Selection)</span>
+                          <span className="text-[9px] font-mono text-[var(--su-warning)]">(Needs Selection)</span>
                         )}
                       </div>
-                      <p className="text-[11px] leading-snug mt-0.5" style={{ color: textSec }}>
+                      <p className="text-[11px] leading-snug mt-0.5 text-[var(--su-text-secondary)]">
                         {act.desc}
                       </p>
                     </div>
@@ -230,7 +210,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
 
           {/* Prompt input field */}
           <div>
-            <label className="text-[10px] font-bold uppercase tracking-wider block mb-1.5" style={{ color: textSec }}>
+            <label className="text-[10px] font-semibold uppercase tracking-wider block mb-1.5 text-[var(--su-text-muted)]">
               {selectedAction === "generate_notes" ? "Topic or Goal" : "Additional Instructions (Optional)"}
             </label>
             <input
@@ -242,47 +222,34 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                   ? "e.g. Onboarding sprint ideas, micro-interactions, user pain points"
                   : "e.g. Focus on mobile usability and performance bottlenecks"
               }
-              className="w-full px-3.5 py-2.5 rounded-xl text-xs outline-none transition-colors border"
-              style={{ background: inputBg, borderColor: border, color: text }}
-              onFocus={(e) => { (e.target as HTMLInputElement).style.borderColor = "#BCE5F8"; }}
-              onBlur={(e) => { (e.target as HTMLInputElement).style.borderColor = border; }}
+              className="foundry-glass-input w-full px-3.5 py-2.5 text-xs outline-none"
             />
           </div>
 
           {errorMsg && (
-            <div
-              className="p-3 rounded-xl text-xs"
-              style={{ background: "rgba(165,84,69,0.1)", border: "1px solid rgba(165,84,69,0.3)", color: "#A55445" }}
-            >
+            <div className="p-3 rounded-xl text-xs bg-[var(--su-error-soft)] border border-[var(--su-error)] text-[var(--su-error)]">
               {errorMsg}
             </div>
           )}
         </div>
 
         {/* Footer */}
-        <div
-          className="flex items-center justify-between px-6 py-4 border-t"
-          style={{ background: bgHeader, borderColor: border }}
-        >
-          <div className="text-[11px]" style={{ color: textSec }}>
+        <div className="flex items-center justify-between px-6 py-4 border-t border-[var(--su-border)] bg-[var(--su-glass-sheen)]">
+          <div className="text-[11px] text-[var(--su-text-secondary)]">
             Generated objects appear directly on the canvas.
           </div>
 
           <div className="flex items-center gap-2">
             <button
               onClick={onClose}
-              className="px-3.5 py-2 text-xs font-medium rounded-xl transition-colors cursor-pointer"
-              style={{ color: textSec }}
-              onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = isDarkMode ? "#202327" : "#E5E7EB"; }}
-              onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "transparent"; }}
+              className="su-btn su-btn--ghost"
             >
               Cancel
             </button>
             <button
               onClick={handleExecute}
               disabled={isLoading}
-              className="px-4 py-2 text-xs font-semibold rounded-xl shadow-xs transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
-              style={{ background: "#1a4a3a", border: "1px solid #2a6a52", color: "#39E58C" }}
+              className="su-btn su-btn--primary"
             >
               {isLoading ? (
                 <>

@@ -1,51 +1,54 @@
 import React from "react";
-import { THEME } from "../../theme";
 import { useFoundrySettings } from "./settingsUi";
+import { WallpaperControls } from "../WallpaperControls";
 
-// Embedded "Workspace & General" panel — same content as the system Settings
-// modal `general` tab, shown on the education settings `display` page.
+// Embedded "Workspace & General" panel — shown on the education settings `display` page.
 export const GeneralSettingsPanel: React.FC = () => {
   const { settings, update: handleUpdate } = useFoundrySettings();
 
   return (
-    <div className="space-y-5">
-      <div className="border-b pb-3" style={{ borderColor: THEME.borders }}>
-        <h3 className="text-sm font-semibold text-[#E8EAED]">Workspace & Appearance</h3>
-        <p className="text-xs text-[#9CA3AF] mt-0.5">
-          Configure workspace identity, saving preferences, and dark surface theme.
+    <div className="space-y-6">
+      <div className="border-b pb-3 border-[var(--su-border)]">
+        <h3 className="text-sm font-semibold text-[var(--su-text-primary)]">
+          Workspace, Theme & Wallpaper
+        </h3>
+        <p className="text-xs text-[var(--su-text-secondary)] mt-0.5">
+          Configure workspace identity, glass appearance, canvas wallpaper, and accessibility.
         </p>
       </div>
-      <div className="space-y-4">
+
+      <div className="space-y-4 max-w-2xl">
         <div>
-          <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">
+          <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5">
             Workspace Display Name
           </label>
           <input
             type="text"
             value={settings.general.workspaceName}
             onChange={(e) => handleUpdate("general", { workspaceName: e.target.value })}
-            className="w-full max-w-md bg-[#17191C] border border-[#35383C] rounded-lg px-3 py-2 text-xs text-[#E8EAED] outline-none focus:border-[#BCE5F8]"
+            className="foundry-glass-input w-full max-w-md px-3 py-2 text-xs"
           />
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl">
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">
+            <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5">
               Color Theme
             </label>
             <select
               value={settings.appearance.themeMode}
               onChange={(e) =>
-                handleUpdate("appearance", { themeMode: e.target.value as any })
+                handleUpdate("appearance", { themeMode: e.target.value as "dark" | "light" | "system" })
               }
-              className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-3 py-2 text-xs text-[#E8EAED] outline-none focus:border-[#BCE5F8]"
+              className="foundry-control foundry-glass-input w-full px-3 py-2 text-xs"
             >
-              <option value="dark">Foundry Dark (#0B0D0F)</option>
-              <option value="light">Light Mode</option>
+              <option value="dark">Foundry Dark Glass</option>
+              <option value="light">Foundry Light Frost</option>
               <option value="system">System Preference</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5 tabular-nums">
+            <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5 tabular-nums">
               Interface Scale ({settings.appearance.uiScale.toFixed(2)}x)
             </label>
             <input
@@ -57,17 +60,18 @@ export const GeneralSettingsPanel: React.FC = () => {
               onChange={(e) =>
                 handleUpdate("appearance", { uiScale: parseFloat(e.target.value) })
               }
-              className="w-full accent-[#BCE5F8] mt-2"
+              className="w-full accent-[var(--su-accent)] mt-2"
             />
           </div>
         </div>
-        <div className="divide-y divide-[#35383C] border-t border-b border-[#35383C] max-w-2xl">
+
+        <div className="divide-y divide-[var(--su-border)] border-t border-b border-[var(--su-border)]">
           <label className="flex items-center justify-between py-3 cursor-pointer">
             <div>
-              <div className="text-xs font-medium text-[#E8EAED]">
+              <div className="text-xs font-medium text-[var(--su-text-primary)]">
                 Automatic Workspace Persistence
               </div>
-              <div className="text-[11px] text-[#9CA3AF]">
+              <div className="text-[11px] text-[var(--su-text-muted)]">
                 Persist canvas changes and sync operations automatically
               </div>
             </div>
@@ -75,15 +79,15 @@ export const GeneralSettingsPanel: React.FC = () => {
               type="checkbox"
               checked={settings.general.autoSave}
               onChange={(e) => handleUpdate("general", { autoSave: e.target.checked })}
-              className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+              className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
             />
           </label>
           <label className="flex items-center justify-between py-3 cursor-pointer">
             <div>
-              <div className="text-xs font-medium text-[#E8EAED]">
+              <div className="text-xs font-medium text-[var(--su-text-primary)]">
                 Show Collaborator Cursors
               </div>
-              <div className="text-[11px] text-[#9CA3AF]">
+              <div className="text-[11px] text-[var(--su-text-muted)]">
                 Render live peer cursors and names on canvas
               </div>
             </div>
@@ -93,15 +97,15 @@ export const GeneralSettingsPanel: React.FC = () => {
               onChange={(e) =>
                 handleUpdate("collaboration", { showCursors: e.target.checked })
               }
-              className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+              className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
             />
           </label>
           <label className="flex items-center justify-between py-3 cursor-pointer">
             <div>
-              <div className="text-xs font-medium text-[#E8EAED]">
+              <div className="text-xs font-medium text-[var(--su-text-primary)]">
                 Interface Audio Feedback
               </div>
-              <div className="text-[11px] text-[#9CA3AF]">
+              <div className="text-[11px] text-[var(--su-text-muted)]">
                 Play subtle interaction sound cues
               </div>
             </div>
@@ -111,9 +115,18 @@ export const GeneralSettingsPanel: React.FC = () => {
               onChange={(e) =>
                 handleUpdate("general", { soundEffects: e.target.checked })
               }
-              className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+              className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
             />
           </label>
+        </div>
+
+        <div className="pt-2">
+          <div className="border-b pb-2 mb-4 border-[var(--su-border)]">
+            <h4 className="text-xs font-semibold text-[var(--su-text-primary)]">
+              Canvas Wallpaper, Grid & Glass Accessibility
+            </h4>
+          </div>
+          <WallpaperControls />
         </div>
       </div>
     </div>

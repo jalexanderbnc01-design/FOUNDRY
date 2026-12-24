@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   BoardElement,
+  BoardPage,
   Point,
   UserPresence,
   ActivityLogItem,
@@ -20,6 +21,13 @@ import {
   createTransactionId,
   generateInverseOperation,
 } from "../utils/undoManager";
+import {
+  DEFAULT_PAGE_ID,
+  buildPageMetaElement,
+  getBoardPages,
+  getElementPageId,
+  isPageMetaElement,
+} from "../utils/boardPages";
 import {
   saveStateManager,
   type PendingSaveOperation,
@@ -190,9 +198,26 @@ export function useRealtimeBoard() {
   const transientBroadcastTimer = useRef<number | null>(null);
   const pendingTransientBroadcast = useRef<Record<string, unknown> | null>(null);
 
-  // Operation-Based Multiplayer Undo / Redo history
-  const undoStackRef = useRef<BoardOperation[]>([]);
-  const redoStackRef = useRef<BoardOperation[]>([]);
+  // Operation-Based Multiplayer Undo / Redo history scoped per page
+  const activePageIdRef = useRef<string>(DEFAULT_PAGE_ID);
+  const undoStacksByPageRef = useRef<Map<string, BoardOperation[]>>(new Map());
+  const redoStacksByPageRef = useRef<Map<string, BoardOperation[]>>(new Map());
+  const getUndoStack = useCallback((pageId = activePageIdRef.current) => {
+    let stack = undoStacksByPageRef.current.get(pageId);
+    if (!stack) {
+      stack = [];
+      undoStacksByPageRef.current.set(pageId, stack);
+    }
+    return stack;
+  }, []);
+  const getRedoStack = useCallback((pageId = activePageIdRef.current) => {
+    let stack = redoStacksByPageRef.current.get(pageId);
+    if (!stack) {
+      stack = [];
+      redoStacksByPageRef.current.set(pageId, stack);
+    }
+    return stack;
+  }, []);
   const [, setHistoryVersion] = useState(0);
   const [conflictNotice, setConflictNotice] = useState<{ message: string; timestamp: number } | null>(null);
 
@@ -242,14 +267,23 @@ export function useRealtimeBoard() {
     }
   }, []);
 
-  // Record an operation into the actor-scoped undo stack and clear redo stack
+  // Record an operation into the active page's undo stack and clear its redo stack
   const recordOperation = useCallback((op: BoardOperation) => {
-    undoStackRef.current.push(op);
-    if (undoStackRef.current.length > 50) {
-      undoStackRef.current.shift();
+    const undoStack = getUndoStack(activePageIdRef.current);
+    undoStack.push(op);
+    if (undoStack.length > 50) {
+      undoStack.shift();
     }
-    redoStackRef.current = []; // User performing a new action invalidates redo stack
+    redoStacksByPageRef.current.set(activePageIdRef.current, []);
     setHistoryVersion((v) => v + 1);
+  }, [getUndoStack]);
+
+  const setHistoryPage = useCallback((pageId: string) => {
+    const nextId = pageId || DEFAULT_PAGE_ID;
+    if (activePageIdRef.current !== nextId) {
+      activePageIdRef.current = nextId;
+      setHistoryVersion((v) => v + 1);
+    }
   }, []);
 
   // Update elements state safely
@@ -717,9 +751,10 @@ export function useRealtimeBoard() {
     setBoardId(targetBoardId);
     currentBoardIdRef.current = targetBoardId;
 
-    // Clear local undo and redo stacks when switching boards
-    undoStackRef.current = [];
-    redoStackRef.current = [];
+    // Clear all per-page undo and redo stacks when switching boards
+    undoStacksByPageRef.current.clear();
+    redoStacksByPageRef.current.clear();
+    activePageIdRef.current = DEFAULT_PAGE_ID;
     setHistoryVersion((v) => v + 1);
 
     // Update browser URL query params
@@ -870,6 +905,9 @@ export function useRealtimeBoard() {
   // Mutations
   const createElement = useCallback((element: BoardElement, description?: string) => {
     const currentId = currentBoardIdRef.current;
+    const taggedElement: BoardElement = isPageMetaElement(element) || element.pageId
+      ? element
+      : { ...element, pageId: activePageIdRef.current };
     const op: CreateElementOp = {
       type: "create",
       operationId: createOperationId(),
@@ -878,12 +916,12 @@ export function useRealtimeBoard() {
       actorId: currentUser.id,
       actorName: currentUser.name,
       timestamp: Date.now(),
-      description: description || `Create ${element.type}`,
-      element: JSON.parse(JSON.stringify(element)),
+      description: description || `Create ${taggedElement.type}`,
+      element: JSON.parse(JSON.stringify(taggedElement)),
     };
     recordOperation(op);
-    updateCommittedElements((prev) => [...prev, element]);
-    queueCommittedSave(op.operationId, { type: "element:create", boardId: currentId, element, clientToken: op.operationId });
+    updateCommittedElements((prev) => [...prev, taggedElement]);
+    queueCommittedSave(op.operationId, { type: "element:create", boardId: currentId, element: taggedElement, clientToken: op.operationId });
   }, [currentUser, recordOperation, updateCommittedElements, queueCommittedSave]);
 
   const updateElement = useCallback((id: string, partial: Partial<BoardElement>, recordHistory = true, description?: string) => {
@@ -1046,24 +1084,99 @@ export function useRealtimeBoard() {
     queueCommittedSave(token, { type: "board:replace", boardId: currentId, elements: newElements, clientToken: token });
   }, [updateCommittedElements, queueCommittedSave]);
 
+  const tagOperationWithActivePage = useCallback((op: BoardOperation): BoardOperation => {
+    const pageId = activePageIdRef.current || DEFAULT_PAGE_ID;
+    if (op.type === "create" && !isPageMetaElement(op.element) && !op.element.pageId) {
+      return { ...op, element: { ...op.element, pageId } };
+    }
+    if (op.type === "batch_create") {
+      return {
+        ...op,
+        elements: op.elements.map((el) => (isPageMetaElement(el) || el.pageId ? el : { ...el, pageId })),
+      };
+    }
+    return op;
+  }, []);
+
+  // Persist hidden page-meta element without polluting per-page undo/redo stacks.
+  const savePageMeta = useCallback((nextPages: BoardPage[]) => {
+    const currentId = currentBoardIdRef.current;
+    const existingMeta = committedElementsRef.current.find(isPageMetaElement);
+    const metaEl = buildPageMetaElement(nextPages, existingMeta);
+    updateCommittedElements((prev) => {
+      const has = prev.some(isPageMetaElement);
+      return has
+        ? prev.map((el) => (isPageMetaElement(el) ? metaEl : el))
+        : [...prev, metaEl];
+    });
+    const token = createOperationId();
+    queueCommittedSave(token, {
+      type: existingMeta ? "element:update" : "element:create",
+      boardId: currentId,
+      element: metaEl,
+      clientToken: token,
+    });
+  }, [updateCommittedElements, queueCommittedSave]);
+
+  const duplicatePageState = useCallback((clonedElements: BoardElement[], nextPages: BoardPage[]) => {
+    const base = committedElementsRef.current;
+    const existingMeta = base.find(isPageMetaElement);
+    const metaEl = buildPageMetaElement(nextPages, existingMeta);
+    const withoutMeta = base.filter((el) => !isPageMetaElement(el));
+    const nextElements = [...withoutMeta, ...clonedElements, metaEl];
+    replaceBoard(nextElements);
+  }, [replaceBoard]);
+
+  const deletePageState = useCallback((targetPageId: string, nextPages: BoardPage[]) => {
+    const base = committedElementsRef.current;
+    const existingPages = getBoardPages(base);
+    const legacyPageId = existingPages[0]?.id || DEFAULT_PAGE_ID;
+    const existingMeta = base.find(isPageMetaElement);
+    const metaEl = buildPageMetaElement(nextPages, existingMeta);
+    const nextFallbackPageId = nextPages[0]?.id || DEFAULT_PAGE_ID;
+
+    // Keep elements from all surviving pages; if the original Page 1 is deleted,
+    // stamp surviving legacy elements with their explicit page ID so they don't shift.
+    const surviving = base
+      .filter((el) => !isPageMetaElement(el))
+      .filter((el) => getElementPageId(el, legacyPageId) !== targetPageId)
+      .map((el) => {
+        if (!el.pageId && targetPageId === legacyPageId) {
+          return { ...el, pageId: nextFallbackPageId };
+        }
+        return el;
+      });
+
+    undoStacksByPageRef.current.delete(targetPageId);
+    redoStacksByPageRef.current.delete(targetPageId);
+    replaceBoard([...surviving, metaEl]);
+    setHistoryVersion((v) => v + 1);
+  }, [replaceBoard]);
+
   // Commit an explicit completed gesture transaction. Canvas has already
   // applied the transient visual state; send the final operation once so the
   // server persists it and returns the Phase 7/8 acknowledgment.
-  const commitOperation = useCallback((op: BoardOperation) => {
+  const commitOperation = useCallback((rawOp: BoardOperation) => {
+    const op = tagOperationWithActivePage(rawOp);
+    if (op.type === "create" || op.type === "batch_create") {
+      applyOperationLocally(op);
+    } else {
+      // The gesture is complete: promote its final visible geometry into the
+      // committed snapshot once; earlier transient frames stay excluded.
+      committedElementsRef.current = liveElementsRef.current;
+    }
     recordOperation(op);
-    // The gesture is complete: promote its final visible geometry into the
-    // committed snapshot once; earlier transient frames stay excluded.
-    committedElementsRef.current = liveElementsRef.current;
     queueCommittedSave(op.operationId, {
       type: "operation:apply",
       boardId: op.boardId || currentBoardIdRef.current,
       operation: op,
       description: op.description,
     }, op.boardId || currentBoardIdRef.current);
-  }, [recordOperation, queueCommittedSave]);
+  }, [tagOperationWithActivePage, applyOperationLocally, recordOperation, queueCommittedSave]);
 
   // Execute, record, and broadcast a transactional BoardOperation (used by Stage 5 AI & Layouts)
-  const executeOperation = useCallback((op: BoardOperation) => {
+  const executeOperation = useCallback((rawOp: BoardOperation) => {
+    const op = tagOperationWithActivePage(rawOp);
     applyOperationLocally(op);
     recordOperation(op);
     // UI-STD-001 Phase 7/8: operation commits are tracked by their operationId.
@@ -1082,7 +1195,7 @@ export function useRealtimeBoard() {
         description: op.description,
       });
     }
-  }, [applyOperationLocally, recordOperation, sendNetworkEvent, queueCommittedSave]);
+  }, [tagOperationWithActivePage, applyOperationLocally, recordOperation, sendNetworkEvent, queueCommittedSave]);
 
   // Throttled cursor broadcasting
   const sendCursor = useCallback((point: Point | null, selectedIds: string[] = []) => {
@@ -1102,12 +1215,14 @@ export function useRealtimeBoard() {
     }, 40);
   }, [sendNetworkEvent]);
 
-  // Operation-based multiplayer Undo
+  // Operation-based multiplayer Undo (scoped to the active page)
   const undo = useCallback(() => {
-    if (undoStackRef.current.length === 0) return;
-    const op = undoStackRef.current.pop()!;
+    const pageId = activePageIdRef.current;
+    const undoStack = getUndoStack(pageId);
+    if (undoStack.length === 0) return;
+    const op = undoStack.pop()!;
     const inverseOp = generateInverseOperation(op, currentUser.id, currentUser.name);
-    redoStackRef.current.push(op);
+    getRedoStack(pageId).push(op);
     setHistoryVersion((v) => v + 1);
 
     // Optimistically apply inverse operation
@@ -1121,13 +1236,15 @@ export function useRealtimeBoard() {
       isUndo: true,
       description: inverseOp.description,
     });
-  }, [currentUser, applyOperationLocally, queueCommittedSave]);
+  }, [currentUser, getUndoStack, getRedoStack, applyOperationLocally, queueCommittedSave]);
 
-  // Operation-based multiplayer Redo
+  // Operation-based multiplayer Redo (scoped to the active page)
   const redo = useCallback(() => {
-    if (redoStackRef.current.length === 0) return;
-    const op = redoStackRef.current.pop()!;
-    undoStackRef.current.push(op);
+    const pageId = activePageIdRef.current;
+    const redoStack = getRedoStack(pageId);
+    if (redoStack.length === 0) return;
+    const op = redoStack.pop()!;
+    getUndoStack(pageId).push(op);
     setHistoryVersion((v) => v + 1);
 
     // Optimistically apply redo operation. A redo is a new committed operation,
@@ -1143,7 +1260,7 @@ export function useRealtimeBoard() {
       isRedo: true,
       description: redoOp.description,
     });
-  }, [applyOperationLocally, queueCommittedSave]);
+  }, [getUndoStack, getRedoStack, applyOperationLocally, queueCommittedSave]);
 
   const setUserName = useCallback((name: string) => {
     setCurrentUser((prev: any) => {
@@ -1316,14 +1433,18 @@ export function useRealtimeBoard() {
     deleteElement,
     deleteElements,
     replaceBoard,
+    setHistoryPage,
+    savePageMeta,
+    duplicatePageState,
+    deletePageState,
     commitOperation,
     executeOperation,
     recordCustomOperation: commitOperation,
     sendCursor,
     undo,
     redo,
-    canUndo: undoStackRef.current.length > 0,
-    canRedo: redoStackRef.current.length > 0,
+    canUndo: (undoStacksByPageRef.current.get(activePageIdRef.current)?.length || 0) > 0,
+    canRedo: (redoStacksByPageRef.current.get(activePageIdRef.current)?.length || 0) > 0,
     setUserName,
     activityHistory,
     conflictNotice,

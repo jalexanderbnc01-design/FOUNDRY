@@ -36,36 +36,36 @@ export function useActionFeedback() {
 }
 
 export const STATUS_BADGE_MAP: Record<string, { label: string; cls: string }> = {
-  healthy: { label: "Healthy", cls: "bg-[#39E58C]/12 text-[#39E58C] border-[#39E58C]/30" },
-  running: { label: "Running", cls: "bg-[#39E58C]/12 text-[#39E58C] border-[#39E58C]/30" },
-  success: { label: "Success", cls: "bg-[#39E58C]/12 text-[#39E58C] border-[#39E58C]/30" },
-  installed: { label: "Installed", cls: "bg-[#BCE5F8]/12 text-[#BCE5F8] border-[#BCE5F8]/30" },
-  available: { label: "Available", cls: "bg-[#BCE5F8]/12 text-[#BCE5F8] border-[#BCE5F8]/30" },
-  hidden: { label: "Hidden", cls: "bg-[#292C30] text-[#9CA3AF] border-[#35383C]" },
-  minimized: { label: "Minimized", cls: "bg-[#292C30] text-[#9CA3AF] border-[#35383C]" },
-  normal: { label: "Normal", cls: "bg-[#39E58C]/12 text-[#39E58C] border-[#39E58C]/30" },
-  expanded: { label: "Expanded", cls: "bg-[#BCE5F8]/12 text-[#BCE5F8] border-[#BCE5F8]/30" },
-  docked: { label: "Docked", cls: "bg-[#BCE5F8]/12 text-[#BCE5F8] border-[#BCE5F8]/30" },
-  warning: { label: "Warning", cls: "bg-amber-500/12 text-amber-300 border-amber-500/30" },
+  healthy: { label: "Healthy", cls: "bg-[var(--su-success-soft)] text-[var(--su-success)] border-[var(--su-success)]/30" },
+  running: { label: "Running", cls: "bg-[var(--su-success-soft)] text-[var(--su-success)] border-[var(--su-success)]/30" },
+  success: { label: "Success", cls: "bg-[var(--su-success-soft)] text-[var(--su-success)] border-[var(--su-success)]/30" },
+  installed: { label: "Installed", cls: "bg-[var(--su-accent-soft)] text-[var(--su-accent)] border-[var(--su-accent)]/30" },
+  available: { label: "Available", cls: "bg-[var(--su-accent-soft)] text-[var(--su-accent)] border-[var(--su-accent)]/30" },
+  hidden: { label: "Hidden", cls: "bg-[var(--su-glass-bg-control)] text-[var(--su-text-muted)] border-[var(--su-border)]" },
+  minimized: { label: "Minimized", cls: "bg-[var(--su-glass-bg-control)] text-[var(--su-text-muted)] border-[var(--su-border)]" },
+  normal: { label: "Normal", cls: "bg-[var(--su-success-soft)] text-[var(--su-success)] border-[var(--su-success)]/30" },
+  expanded: { label: "Expanded", cls: "bg-[var(--su-accent-soft)] text-[var(--su-accent)] border-[var(--su-accent)]/30" },
+  docked: { label: "Docked", cls: "bg-[var(--su-accent-soft)] text-[var(--su-accent)] border-[var(--su-accent)]/30" },
+  warning: { label: "Warning", cls: "bg-[var(--su-warning-soft)] text-[var(--su-warning)] border-[var(--su-warning)]/30" },
   requires_configuration: {
     label: "Requires Config",
-    cls: "bg-amber-500/12 text-amber-300 border-amber-500/30",
+    cls: "bg-[var(--su-warning-soft)] text-[var(--su-warning)] border-[var(--su-warning)]/30",
   },
-  info: { label: "Info", cls: "bg-[#BCE5F8]/12 text-[#BCE5F8] border-[#BCE5F8]/30" },
-  not_installed: { label: "Not Installed", cls: "bg-[#292C30] text-[#9CA3AF] border-[#35383C]" },
-  disabled: { label: "Disabled", cls: "bg-[#292C30] text-[#9CA3AF] border-[#35383C]" },
-  unverified: { label: "Unverified", cls: "bg-[#292C30] text-[#9CA3AF] border-[#35383C]" },
-  error: { label: "Error", cls: "bg-rose-500/12 text-rose-300 border-rose-500/30" },
+  info: { label: "Info", cls: "bg-[var(--su-info-soft)] text-[var(--su-info)] border-[var(--su-info)]/30" },
+  not_installed: { label: "Not Installed", cls: "bg-[var(--su-glass-bg-control)] text-[var(--su-text-muted)] border-[var(--su-border)]" },
+  disabled: { label: "Disabled", cls: "bg-[var(--su-glass-bg-control)] text-[var(--su-text-muted)] border-[var(--su-border)]" },
+  unverified: { label: "Unverified", cls: "bg-[var(--su-glass-bg-control)] text-[var(--su-text-muted)] border-[var(--su-border)]" },
+  error: { label: "Error", cls: "bg-[var(--su-error-soft)] text-[var(--su-error)] border-[var(--su-error)]/30" },
 };
 
 export function renderBadge(status: string, overrideLabel?: string) {
   const entry = STATUS_BADGE_MAP[status] || {
     label: status,
-    cls: "bg-[#292C30] text-[#9CA3AF] border-[#35383C]",
+    cls: "bg-[var(--su-glass-bg-control)] text-[var(--su-text-muted)] border-[var(--su-border)]",
   };
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border whitespace-nowrap ${entry.cls}`}
+      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border whitespace-nowrap ${entry.cls}`}
     >
       {overrideLabel || entry.label}
     </span>

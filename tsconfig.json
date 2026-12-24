@@ -15,12 +15,51 @@
     "moduleDetection": "force",
     "allowJs": true,
     "jsx": "react-jsx",
+    "baseUrl": ".",
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "react": [
+        "./node_modules/@types/react",
+        "./node_modules/react"
+      ],
+      "react/*": [
+        "./node_modules/@types/react/*",
+        "./node_modules/react/*"
+      ],
+      "react-dom": [
+        "./node_modules/@types/react-dom",
+        "./node_modules/react-dom"
+      ],
+      "react-dom/*": [
+        "./node_modules/@types/react-dom/*",
+        "./node_modules/react-dom/*"
+      ],
+      "lucide-react": [
+        "./node_modules/lucide-react"
+      ],
+      "jszip": [
+        "./node_modules/jszip"
+      ],
+      "pptxgenjs": [
+        "./node_modules/pptxgenjs"
       ]
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
-  }
+  },
+  "include": [
+    "src/**/*",
+    "server.ts",
+    "scripts/**/*",
+    "tests/**/*"
+  ],
+  "exclude": [
+    "../Slate",
+    "../FOUNDRY-CLASS",
+    "../FOUNDRY-NOTEBOOK",
+    "node_modules",
+    "dist"
+  ]
 }

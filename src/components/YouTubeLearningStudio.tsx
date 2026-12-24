@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   Play,
-  Maximize2,
-  Minimize2,
   X,
   Sparkles,
   Search,
@@ -40,7 +38,6 @@ import { FloatingPanelFrame, useFloatingWindow } from "./FloatingPanelFrame";
 import { sharedContextManager } from "../services/SharedContextManager";
 import { sharedDatabaseClient, AcademicCourse, AcademicAssignment, KnowledgeDocument } from "../services/data/SharedDatabaseClient";
 import { googleOAuthManager } from "../services/google/GoogleOAuthManager";
-import { FOUNDRY_Z_LAYERS } from "../theme";
 import { YouTubePlaybackBar } from "./youtube/YouTubePlaybackBar";
 import { YouTubeTasksTab } from "./youtube/YouTubeTasksTab";
 import { YouTubeNotesTab } from "./youtube/YouTubeNotesTab";
@@ -1268,19 +1265,19 @@ export function YouTubeLearningStudio() {
         winState={winState}
         title="YouTube Learning Studio"
         icon={
-          <div className="w-6 h-6 rounded-md bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
+          <div className="w-6 h-6 rounded-md bg-[var(--su-error-soft)] border border-[var(--su-error)]/30 flex items-center justify-center text-[var(--su-error)] shrink-0">
             <Play size={12} className="fill-current ml-0.5" />
           </div>
         }
         titleExtra={
           <>
             {activeCourseId && (
-              <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[#202327] text-[#BCE5F8] border border-[#292C30] shrink-0">
+              <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[var(--su-accent-soft)] text-[var(--su-accent)] border border-[var(--su-accent)]/30 shrink-0">
                 {activeCourseId}
               </span>
             )}
             {totalCount > 0 && (
-              <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
+              <span className="text-[11px] text-[var(--su-text-muted)] tabular-nums shrink-0">
                 {completedCount}/{totalCount} done
               </span>
             )}
@@ -1290,10 +1287,10 @@ export function YouTubeLearningStudio() {
           <button
             type="button"
             onClick={() => setCompactMode((v) => !v)}
-            className={`h-7 px-2 rounded flex items-center gap-1 text-[11px] transition-colors ${
+            className={`h-7 px-2 rounded-lg flex items-center gap-1 text-[11px] transition-colors cursor-pointer ${
               compactMode
-                ? "bg-[#BCE5F8]/15 text-[#BCE5F8] border border-[#BCE5F8]/30"
-                : "text-slate-300 hover:bg-white/10"
+                ? "bg-[var(--su-accent-soft)] text-[var(--su-accent)] border border-[var(--su-accent)]/30"
+                : "text-[var(--su-text-secondary)] hover:bg-[var(--su-glass-bg-control-hover)] hover:text-[var(--su-text-primary)]"
             }`}
             title={compactMode ? "Show Playlist & Generator Sidebar" : "Compact Player Mode"}
             aria-label="Toggle compact player mode"
@@ -1306,9 +1303,7 @@ export function YouTubeLearningStudio() {
           void flushPlaybackProgress();
           destroyPlayerInstance();
         }}
-        surfaceClassName="bg-[#111316] border-[#292C30]"
-        headerClassName="bg-[#17191C]"
-        radius="xl"
+        variant="large"
         minWidth={460}
         minHeight={380}
         maxWidth={compactMode ? 540 : undefined}
@@ -1318,7 +1313,7 @@ export function YouTubeLearningStudio() {
         {!isMinimized && (
           <div className="flex-1 flex flex-col min-h-0">
             {/* Playlist Selector & Quick Mode Strip */}
-            <div className="px-3 py-2 bg-[#17191C] border-b border-[#292C30] flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="px-3 py-2 border-b border-[var(--su-border)] bg-[var(--su-bg-surface)] flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-1.5 min-w-0 flex-1">
                 <select
                   aria-label="Select study playlist"
@@ -1328,7 +1323,7 @@ export function YouTubeLearningStudio() {
                     setActivePlaylist(found);
                     setActiveItemId(found?.items[0]?.id || null);
                   }}
-                  className="bg-[#202327] text-slate-100 text-xs rounded-md px-2.5 py-1.5 border border-[#292C30] focus:outline-none focus:border-[#7DD3FC] max-w-[240px] truncate"
+                  className="foundry-glass-input text-xs rounded-lg px-2.5 py-1.5 max-w-[240px] truncate"
                 >
                   {playlists.length === 0 ? (
                     <option value="">No saved playlists yet</option>
@@ -1344,7 +1339,7 @@ export function YouTubeLearningStudio() {
                 <button
                   type="button"
                   onClick={() => setShowNewPlaylistInput((v) => !v)}
-                  className="px-2 py-1.5 rounded-md bg-[#202327] hover:bg-[#292C30] border border-[#292C30] text-xs text-slate-200 flex items-center gap-1 shrink-0"
+                  className="su-btn px-2 py-1.5 text-xs flex items-center gap-1 shrink-0 cursor-pointer"
                   title="Create manual playlist"
                 >
                   <Plus size={12} />
@@ -1355,7 +1350,7 @@ export function YouTubeLearningStudio() {
                   <button
                     type="button"
                     onClick={handleDeleteActivePlaylist}
-                    className="p-1.5 rounded-md bg-[#202327] hover:bg-rose-500/20 border border-[#292C30] text-slate-400 hover:text-rose-300 shrink-0"
+                    className="su-btn p-1.5 hover:text-[var(--su-error)] shrink-0 cursor-pointer"
                     title="Delete current playlist"
                     aria-label="Delete current playlist"
                   >
@@ -1373,12 +1368,12 @@ export function YouTubeLearningStudio() {
                         if (e.key === "Enter") void handleCreateManualPlaylist();
                       }}
                       placeholder="Playlist title..."
-                      className="bg-[#111316] text-xs px-2 py-1 rounded border border-[#292C30] focus:outline-none focus:border-[#7DD3FC] w-36"
+                      className="foundry-glass-input text-xs px-2 py-1 rounded-lg w-36"
                     />
                     <button
                       type="button"
                       onClick={handleCreateManualPlaylist}
-                      className="px-2 py-1 rounded bg-[#BCE5F8] text-[#111316] text-xs font-medium"
+                      className="su-btn-primary px-2 py-1 rounded-lg text-xs font-medium cursor-pointer"
                     >
                       Save
                     </button>
@@ -1387,14 +1382,14 @@ export function YouTubeLearningStudio() {
               </div>
 
               {!compactMode && (
-                <div className="flex items-center gap-0.5 bg-[#111316] p-0.5 rounded-lg border border-[#292C30] shrink-0 overflow-x-auto">
+                <div className="flex items-center gap-0.5 foundry-glass-raised p-0.5 rounded-lg shrink-0 overflow-x-auto">
                   <button
                     type="button"
                     onClick={() => setSidebarTab("generator")}
-                    className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors ${
+                    className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
                       sidebarTab === "generator"
-                        ? "bg-[#202327] text-[#BCE5F8]"
-                        : "text-slate-400 hover:text-slate-200"
+                        ? "bg-[var(--su-accent-soft)] text-[var(--su-accent)]"
+                        : "text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)]"
                     }`}
                   >
                     <Sparkles size={11} />
@@ -1403,10 +1398,10 @@ export function YouTubeLearningStudio() {
                   <button
                     type="button"
                     onClick={() => setSidebarTab("playlist")}
-                    className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors ${
+                    className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
                       sidebarTab === "playlist"
-                        ? "bg-[#202327] text-[#BCE5F8]"
-                        : "text-slate-400 hover:text-slate-200"
+                        ? "bg-[var(--su-accent-soft)] text-[var(--su-accent)]"
+                        : "text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)]"
                     }`}
                   >
                     <ListVideo size={11} />
@@ -1415,10 +1410,10 @@ export function YouTubeLearningStudio() {
                   <button
                     type="button"
                     onClick={() => setSidebarTab("search")}
-                    className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors ${
+                    className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
                       sidebarTab === "search"
-                        ? "bg-[#202327] text-[#BCE5F8]"
-                        : "text-slate-400 hover:text-slate-200"
+                        ? "bg-[var(--su-accent-soft)] text-[var(--su-accent)]"
+                        : "text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)]"
                     }`}
                   >
                     <Search size={11} />
@@ -1427,10 +1422,10 @@ export function YouTubeLearningStudio() {
                   <button
                     type="button"
                     onClick={() => setSidebarTab("tasks")}
-                    className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors ${
+                    className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
                       sidebarTab === "tasks"
-                        ? "bg-[#202327] text-[#BCE5F8]"
-                        : "text-slate-400 hover:text-slate-200"
+                        ? "bg-[var(--su-accent-soft)] text-[var(--su-accent)]"
+                        : "text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)]"
                     }`}
                   >
                     <CheckSquare size={11} />
@@ -1439,10 +1434,10 @@ export function YouTubeLearningStudio() {
                   <button
                     type="button"
                     onClick={() => setSidebarTab("notes")}
-                    className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors ${
+                    className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
                       sidebarTab === "notes"
-                        ? "bg-[#202327] text-[#BCE5F8]"
-                        : "text-slate-400 hover:text-slate-200"
+                        ? "bg-[var(--su-accent-soft)] text-[var(--su-accent)]"
+                        : "text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)]"
                     }`}
                   >
                     <StickyNote size={11} />
@@ -1454,22 +1449,22 @@ export function YouTubeLearningStudio() {
 
             {/* Status / API Configuration Banner */}
             {(statusBanner || (ytStatus && !ytStatus.canQueryYouTube)) && (
-              <div className="px-3 py-1.5 border-b border-[#292C30] bg-[#17191C] flex items-center justify-between gap-2 text-xs shrink-0">
+              <div className="px-3 py-1.5 border-b border-[var(--su-border)] bg-[var(--su-bg-surface)] flex items-center justify-between gap-2 text-xs shrink-0">
                 {statusBanner ? (
                   <div
                     className={`flex items-center gap-2 min-w-0 ${
                       statusBanner.kind === "error"
-                        ? "text-rose-300"
+                        ? "text-[var(--su-error)]"
                         : statusBanner.kind === "success"
-                        ? "text-emerald-300"
-                        : "text-slate-300"
+                        ? "text-[var(--su-success)]"
+                        : "text-[var(--su-text-secondary)]"
                     }`}
                   >
                     <AlertCircle size={13} className="shrink-0" />
                     <span className="truncate">{statusBanner.text}</span>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2 text-amber-300 min-w-0">
+                  <div className="flex items-center gap-2 text-[var(--su-warning)] min-w-0">
                     <AlertCircle size={13} className="shrink-0" />
                     <span className="truncate">
                       Connect Google Sign-In or set YOUTUBE_API_KEY on the server to query YouTube Data API v3.
@@ -1485,7 +1480,7 @@ export function YouTubeLearningStudio() {
                         showBanner(err?.message || "Google sign-in cancelled", "error");
                       });
                     }}
-                    className="px-2 py-1 rounded bg-[#202327] hover:bg-[#292C30] border border-[#292C30] text-[#BCE5F8] text-[11px] font-medium shrink-0"
+                    className="su-btn px-2 py-1 text-[var(--su-accent)] text-[11px] font-medium shrink-0 cursor-pointer"
                   >
                     Sign in with Google
                   </button>
@@ -1496,18 +1491,18 @@ export function YouTubeLearningStudio() {
             {/* Split View: Player & Notes Column + Collapsible Sidebar */}
             <div className="flex-1 flex min-h-0 overflow-hidden">
               {/* LEFT / MAIN: Video Player + Study Controls + Notes */}
-              <div className="flex-1 flex flex-col min-w-0 overflow-y-auto p-3 gap-2.5">
+              <div className="foundry-scroll-area flex-1 flex flex-col min-w-0 overflow-y-auto p-3 gap-2.5">
                 {/* Video Viewport */}
                 <div
                   ref={playerContainerRef}
-                  className="relative w-full aspect-video bg-black rounded-lg border border-[#292C30] overflow-hidden shrink-0"
+                  className="relative w-full aspect-video bg-black rounded-xl border border-[var(--su-border)] overflow-hidden shrink-0"
                 >
                   {activeItem ? (
                     embedBlocked ? (
-                      <div className="absolute inset-0 flex flex-col items-center justify-center p-5 text-center bg-[#14161A]">
-                        <ExternalLink size={24} className="text-[#BCE5F8] mb-2" />
-                        <p className="text-sm font-medium text-slate-100 mb-1">{activeItem.title}</p>
-                        <p className="text-xs text-slate-400 max-w-md mb-4">
+                      <div className="absolute inset-0 flex flex-col items-center justify-center p-5 text-center bg-[var(--su-bg-panel)]">
+                        <ExternalLink size={24} className="text-[var(--su-accent)] mb-2" />
+                        <p className="text-sm font-medium text-[var(--su-text-primary)] mb-1">{activeItem.title}</p>
+                        <p className="text-xs text-[var(--su-text-muted)] max-w-md mb-4">
                           {embedError || "Embedded playback is restricted for this video by its uploader."}
                         </p>
                         <div className="flex items-center gap-2">
@@ -1515,7 +1510,7 @@ export function YouTubeLearningStudio() {
                             href={getSafeYouTubeWatchUrl(activeItem.videoId)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3.5 py-1.5 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium inline-flex items-center gap-1.5"
+                            className="px-3.5 py-1.5 rounded-lg bg-[var(--su-error)] hover:opacity-90 text-white text-xs font-medium inline-flex items-center gap-1.5"
                           >
                             <span>Open in YouTube</span>
                             <ExternalLink size={12} />
@@ -1527,7 +1522,7 @@ export function YouTubeLearningStudio() {
                                 setEmbedError(null);
                                 setRetryEmbedOverride(true);
                               }}
-                              className="px-3 py-1.5 rounded-md bg-[#202327] hover:bg-[#292C30] text-slate-200 text-xs border border-[#292C30]"
+                              className="su-btn px-3 py-1.5 text-xs cursor-pointer"
                             >
                               Try Embed
                             </button>
@@ -1538,12 +1533,12 @@ export function YouTubeLearningStudio() {
                       <div ref={playerMountRef} className="w-full h-full" />
                     )
                   ) : (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#14161A]">
-                      <GraduationCap size={28} className="text-[#BCE5F8] mb-2 opacity-80" />
-                      <p className="text-sm font-medium text-slate-200 mb-1">
+                    <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[var(--su-bg-panel)]">
+                      <GraduationCap size={28} className="text-[var(--su-accent)] mb-2 opacity-80" />
+                      <p className="text-sm font-medium text-[var(--su-text-primary)] mb-1">
                         Ready to build your study playlist
                       </p>
-                      <p className="text-xs text-slate-400 max-w-sm">
+                      <p className="text-xs text-[var(--su-text-muted)] max-w-sm">
                         Generate an educational sequence using your course context, search YouTube directly, or import an existing playlist.
                       </p>
                     </div>
@@ -1551,19 +1546,19 @@ export function YouTubeLearningStudio() {
 
                   {/* Continuous Playback "Up Next" Countdown Overlay */}
                   {upNextState && (
-                    <div className="absolute bottom-3 right-3 z-20 max-w-xs rounded-lg bg-[#111316]/95 border border-[#BCE5F8]/50 p-3 shadow-2xl backdrop-blur-sm space-y-2">
-                      <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wide text-[#BCE5F8]">
+                    <div className="foundry-panel sg-surface sg-layer-floating absolute bottom-3 right-3 z-20 max-w-xs rounded-xl border border-[var(--su-accent)]/40 p-3 shadow-2xl space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--su-accent)]">
                         <span>Up Next in {upNextState.secondsLeft}s</span>
                         <button
                           type="button"
                           onClick={() => setUpNextState(null)}
-                          className="text-slate-400 hover:text-white"
+                          className="text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] cursor-pointer"
                           aria-label="Cancel autoplay next"
                         >
                           Cancel
                         </button>
                       </div>
-                      <div className="text-xs font-medium text-slate-100 line-clamp-2">
+                      <div className="text-xs font-medium text-[var(--su-text-primary)] line-clamp-2">
                         {upNextState.nextItem.title}
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -1574,7 +1569,7 @@ export function YouTubeLearningStudio() {
                             setUpNextState(null);
                             void selectPlaylistItem(next);
                           }}
-                          className="flex-1 py-1 px-2.5 rounded bg-[#BCE5F8] text-[#111316] text-[11px] font-semibold"
+                          className="su-btn-primary flex-1 py-1 px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer"
                         >
                           Play Now
                         </button>
@@ -1618,9 +1613,9 @@ export function YouTubeLearningStudio() {
                           .then(() => showBanner("Sent video context to Primary AI Chat.", "success"))
                           .catch((err) => showBanner(err?.message || "Failed to open AI Chat", "error"));
                       }}
-                      className="px-2 py-1.5 rounded-md bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[11px] text-slate-200 flex items-center gap-1"
+                      className="su-btn px-2 py-1.5 text-[11px] flex items-center gap-1 cursor-pointer"
                     >
-                      <MessageSquare size={12} className="text-[#BCE5F8]" />
+                      <MessageSquare size={12} className="text-[var(--su-accent)]" />
                       <span>Ask AI Chat</span>
                     </button>
                     <button
@@ -1635,9 +1630,9 @@ export function YouTubeLearningStudio() {
                           .then(() => showBanner("Saved study notes to Knowledge Base.", "success"))
                           .catch((err) => showBanner(err?.message || "Knowledge Base save failed", "error"));
                       }}
-                      className="px-2 py-1.5 rounded-md bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[11px] text-slate-200 flex items-center gap-1"
+                      className="su-btn px-2 py-1.5 text-[11px] flex items-center gap-1 cursor-pointer"
                     >
-                      <BookOpen size={12} className="text-sky-300" />
+                      <BookOpen size={12} className="text-[var(--su-accent)]" />
                       <span>Knowledge Base</span>
                     </button>
                     <button
@@ -1654,9 +1649,9 @@ export function YouTubeLearningStudio() {
                           )
                           .catch((err) => showBanner(err?.message || "Flashcard export failed", "error"));
                       }}
-                      className="px-2 py-1.5 rounded-md bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[11px] text-slate-200 flex items-center gap-1"
+                      className="su-btn px-2 py-1.5 text-[11px] flex items-center gap-1 cursor-pointer"
                     >
-                      <Layers size={12} className="text-pink-300" />
+                      <Layers size={12} className="text-pink-400" />
                       <span>Flashcards</span>
                     </button>
                     <button
@@ -1671,9 +1666,9 @@ export function YouTubeLearningStudio() {
                           .then(() => showBanner("Added video takeaways to Finals Study Guide.", "success"))
                           .catch((err) => showBanner(err?.message || "Study Guide update failed", "error"));
                       }}
-                      className="px-2 py-1.5 rounded-md bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[11px] text-slate-200 flex items-center gap-1"
+                      className="su-btn px-2 py-1.5 text-[11px] flex items-center gap-1 cursor-pointer"
                     >
-                      <GraduationCap size={12} className="text-emerald-300" />
+                      <GraduationCap size={12} className="text-[var(--su-success)]" />
                       <span>Study Guide</span>
                     </button>
                     <button
@@ -1687,9 +1682,9 @@ export function YouTubeLearningStudio() {
                           .then(() => showBanner("Scheduled review task in Student Planner.", "success"))
                           .catch((err) => showBanner(err?.message || "Planner sync failed", "error"));
                       }}
-                      className="px-2 py-1.5 rounded-md bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[11px] text-slate-200 flex items-center gap-1"
+                      className="su-btn px-2 py-1.5 text-[11px] flex items-center gap-1 cursor-pointer"
                     >
-                      <CalendarPlus size={12} className="text-amber-300" />
+                      <CalendarPlus size={12} className="text-[var(--su-warning)]" />
                       <span>Planner</span>
                     </button>
                     <button
@@ -1706,9 +1701,9 @@ export function YouTubeLearningStudio() {
                           .then(() => showBanner(`Created Sticky Note at ${formatSeconds(ts)}.`, "success"))
                           .catch((err) => showBanner(err?.message || "Sticky Note creation failed", "error"));
                       }}
-                      className="px-2 py-1.5 rounded-md bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[11px] text-slate-200 flex items-center gap-1"
+                      className="su-btn px-2 py-1.5 text-[11px] flex items-center gap-1 cursor-pointer"
                     >
-                      <StickyNote size={12} className="text-yellow-300" />
+                      <StickyNote size={12} className="text-[var(--su-warning)]" />
                       <span>Sticky Note</span>
                     </button>
                     <button
@@ -1721,9 +1716,9 @@ export function YouTubeLearningStudio() {
                         });
                         showBanner("Pinned study card onto Whiteboard.", "success");
                       }}
-                      className="px-2 py-1.5 rounded-md bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[11px] text-slate-200 flex items-center gap-1"
+                      className="su-btn px-2 py-1.5 text-[11px] flex items-center gap-1 cursor-pointer"
                     >
-                      <LayoutTemplate size={12} className="text-violet-300" />
+                      <LayoutTemplate size={12} className="text-violet-400" />
                       <span>Whiteboard</span>
                     </button>
                   </div>
@@ -1731,14 +1726,14 @@ export function YouTubeLearningStudio() {
 
                 {/* Study Notes & Timestamped Bookmarks */}
                 {activePlaylist && activeItem && !compactMode && (
-                  <div className="bg-[#17191C] border border-[#292C30] rounded-lg p-2.5 flex flex-col gap-2 shrink-0">
+                  <div className="foundry-glass-raised rounded-xl p-2.5 flex flex-col gap-2 shrink-0">
                     <div className="flex items-center justify-between">
                       <button
                         type="button"
                         onClick={() => setNotesExpanded((v) => !v)}
-                        className="flex items-center gap-1.5 text-xs font-medium text-slate-200"
+                        className="flex items-center gap-1.5 text-xs font-medium text-[var(--su-text-primary)] cursor-pointer"
                       >
-                        <StickyNote size={13} className="text-[#BCE5F8]" />
+                        <StickyNote size={13} className="text-[var(--su-accent)]" />
                         <span>Study Notes &amp; Bookmarks ({activeBookmarks.length})</span>
                       </button>
                       <div className="flex items-center gap-1.5">
@@ -1747,12 +1742,12 @@ export function YouTubeLearningStudio() {
                           value={bookmarkLabel}
                           onChange={(e) => setBookmarkLabel(e.target.value)}
                           placeholder="Bookmark label..."
-                          className="bg-[#111316] text-[11px] px-2 py-1 rounded border border-[#292C30] focus:outline-none focus:border-[#7DD3FC] w-32"
+                          className="foundry-glass-input text-[11px] px-2 py-1 rounded-lg w-32"
                         />
                         <button
                           type="button"
                           onClick={handleAddBookmark}
-                          className="px-2 py-1 rounded bg-[#202327] hover:bg-[#292C30] border border-[#292C30] text-[11px] text-[#BCE5F8] flex items-center gap-1 tabular-nums"
+                          className="su-btn px-2 py-1 text-[11px] text-[var(--su-accent)] flex items-center gap-1 tabular-nums cursor-pointer"
                         >
                           <Bookmark size={11} />
                           <span>+ Bookmark</span>
@@ -1767,17 +1762,17 @@ export function YouTubeLearningStudio() {
                             {activeBookmarks.map((bm) => (
                               <div
                                 key={bm.id}
-                                className="inline-flex items-center gap-1 bg-[#202327] border border-[#292C30] rounded px-2 py-0.5 text-[11px]"
+                                className="inline-flex items-center gap-1 foundry-glass-raised rounded-md px-2 py-0.5 text-[11px]"
                               >
                                 <button
                                   type="button"
                                   onClick={() => handleSeek(bm.timestampSeconds)}
-                                  className="text-[#BCE5F8] hover:underline font-medium tabular-nums"
+                                  className="text-[var(--su-accent)] hover:underline font-medium tabular-nums cursor-pointer"
                                   title="Jump to timestamp"
                                 >
                                   {formatSeconds(bm.timestampSeconds)}
                                 </button>
-                                <span className="text-slate-300 max-w-[140px] truncate">{bm.label}</span>
+                                <span className="text-[var(--su-text-secondary)] max-w-[140px] truncate">{bm.label}</span>
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1785,7 +1780,7 @@ export function YouTubeLearningStudio() {
                                       .deleteBookmark(activePlaylist.id, bm.id)
                                       .then((updated) => setActivePlaylist(updated));
                                   }}
-                                  className="text-slate-500 hover:text-rose-300 ml-0.5"
+                                  className="text-[var(--su-text-muted)] hover:text-[var(--su-error)] ml-0.5 cursor-pointer"
                                   aria-label="Delete bookmark"
                                 >
                                   <X size={10} />
@@ -1806,13 +1801,13 @@ export function YouTubeLearningStudio() {
                               }
                             }}
                             placeholder="Write timestamped observations, formulas, or Term: Definition flashcards..."
-                            className="w-full bg-[#111316] text-xs text-slate-200 rounded-md p-2 border border-[#292C30] focus:outline-none focus:border-[#7DD3FC] resize-y"
+                            className="foundry-glass-input w-full text-xs rounded-lg p-2 resize-y"
                           />
                           <div className="flex justify-end">
                             <button
                               type="button"
                               onClick={handleSaveNotes}
-                              className="px-2.5 py-1 rounded bg-[#202327] hover:bg-[#292C30] border border-[#292C30] text-[11px] text-slate-200"
+                              className="su-btn px-2.5 py-1 text-[11px] cursor-pointer"
                             >
                               Save Notes
                             </button>
@@ -1826,35 +1821,35 @@ export function YouTubeLearningStudio() {
 
               {/* RIGHT SIDEBAR: Generator / Playlist / Manual Search & Import (Collapsed in Compact Mode) */}
               {!compactMode && (
-                <div className="w-[330px] shrink-0 border-l border-[#292C30] bg-[#14161A] flex flex-col min-h-0">
+                <div className="w-[330px] shrink-0 border-l border-[var(--su-border)] bg-[var(--su-bg-surface)] flex flex-col min-h-0">
                   {sidebarTab === "generator" && (
                     <form
                       onSubmit={handleGeneratePlaylist}
-                      className="flex-1 overflow-y-auto p-3 flex flex-col gap-2.5"
+                      className="foundry-scroll-area flex-1 overflow-y-auto p-3 flex flex-col gap-2.5"
                     >
-                      <div className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
-                        <Sparkles size={13} className="text-[#BCE5F8]" />
+                      <div className="text-xs font-semibold text-[var(--su-text-primary)] flex items-center gap-1.5">
+                        <Sparkles size={13} className="text-[var(--su-accent)]" />
                         <span>AI Study Playlist Generator</span>
                       </div>
 
                       <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">Topic or Focus</label>
+                        <label className="block text-[11px] text-[var(--su-text-muted)] mb-1">Topic or Focus</label>
                         <input
                           type="text"
                           value={genTopic}
                           onChange={(e) => setGenTopic(e.target.value)}
                           placeholder="e.g., RISC-V Pipelining & Hazards"
-                          className="w-full bg-[#111316] text-xs text-slate-100 rounded-md px-2.5 py-1.5 border border-[#292C30] focus:outline-none focus:border-[#7DD3FC]"
+                          className="foundry-glass-input w-full text-xs rounded-lg px-2.5 py-1.5"
                         />
                       </div>
 
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-[11px] text-slate-400">Course Context</label>
+                          <label className="text-[11px] text-[var(--su-text-muted)]">Course Context</label>
                           <button
                             type="button"
                             onClick={() => void handleToggleClassroomPicker()}
-                            className="px-1.5 py-0.5 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[10px] text-[#BCE5F8] flex items-center gap-1"
+                            className="su-btn px-1.5 py-0.5 text-[10px] text-[var(--su-accent)] flex items-center gap-1 cursor-pointer"
                             title="Import topic & objectives from Google Classroom coursework"
                           >
                             <GraduationCap size={10} />
@@ -1864,7 +1859,7 @@ export function YouTubeLearningStudio() {
                         <select
                           value={activeCourseId}
                           onChange={(e) => setActiveCourseId(e.target.value)}
-                          className="w-full bg-[#111316] text-xs text-slate-100 rounded-md px-2 py-1.5 border border-[#292C30] focus:outline-none focus:border-[#7DD3FC]"
+                          className="foundry-glass-input w-full text-xs rounded-lg px-2 py-1.5"
                         >
                           <option value="">General Study (All Courses)</option>
                           {courses.map((c) => (
@@ -1874,13 +1869,13 @@ export function YouTubeLearningStudio() {
                           ))}
                         </select>
                         {showClassroomPicker && (
-                          <div className="mt-1.5 p-2 rounded bg-[#111316] border border-[#292C30] space-y-1.5 max-h-40 overflow-y-auto">
+                          <div className="foundry-scroll-area mt-1.5 p-2 rounded-lg foundry-glass-raised space-y-1.5 max-h-40 overflow-y-auto">
                             {loadingClassroom ? (
-                              <div className="text-[10px] text-slate-400">Loading Google Classroom...</div>
+                              <div className="text-[10px] text-[var(--su-text-muted)]">Loading Google Classroom...</div>
                             ) : classroomError ? (
-                              <div className="text-[10px] text-amber-300">{classroomError}</div>
+                              <div className="text-[10px] text-[var(--su-warning)]">{classroomError}</div>
                             ) : !classroomData || classroomData.courses.length === 0 ? (
-                              <div className="text-[10px] text-slate-400">
+                              <div className="text-[10px] text-[var(--su-text-muted)]">
                                 No active Google Classroom courses found.
                               </div>
                             ) : (
@@ -1888,7 +1883,7 @@ export function YouTubeLearningStudio() {
                                 const items = classroomData.courseworkByCourse[c.id] || [];
                                 return (
                                   <div key={c.id} className="space-y-0.5">
-                                    <div className="text-[10px] font-semibold text-[#BCE5F8] truncate">
+                                    <div className="text-[10px] font-semibold text-[var(--su-accent)] truncate">
                                       {c.name}
                                     </div>
                                     {items.length === 0 ? (
@@ -1899,7 +1894,7 @@ export function YouTubeLearningStudio() {
                                           setShowClassroomPicker(false);
                                           showBanner(`Loaded topic from Classroom course "${c.name}".`, "success");
                                         }}
-                                        className="w-full text-left px-1.5 py-0.5 rounded bg-[#17191C] hover:bg-[#202327] text-[10px] text-slate-300 truncate"
+                                        className="su-btn w-full text-left px-1.5 py-0.5 text-[10px] truncate cursor-pointer"
                                       >
                                         Use course title: {c.name}
                                       </button>
@@ -1916,7 +1911,7 @@ export function YouTubeLearningStudio() {
                                             setShowClassroomPicker(false);
                                             showBanner(`Prefilled generator from Classroom: "${cw.title}".`, "success");
                                           }}
-                                          className="w-full text-left px-1.5 py-1 rounded bg-[#17191C] hover:bg-[#202327] text-[10px] text-slate-200 truncate"
+                                          className="su-btn w-full text-left px-1.5 py-1 text-[10px] truncate cursor-pointer"
                                         >
                                           {cw.title}
                                           {cw.dueDate ? ` · Due ${cw.dueDate}` : ""}
@@ -1932,23 +1927,23 @@ export function YouTubeLearningStudio() {
                       </div>
 
                       <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">Learning Objectives</label>
+                        <label className="block text-[11px] text-[var(--su-text-muted)] mb-1">Learning Objectives</label>
                         <textarea
                           rows={2}
                           value={genObjectives}
                           onChange={(e) => setGenObjectives(e.target.value)}
                           placeholder="Optional goals or exam topics to emphasize..."
-                          className="w-full bg-[#111316] text-xs text-slate-100 rounded-md px-2.5 py-1.5 border border-[#292C30] focus:outline-none focus:border-[#7DD3FC] resize-none"
+                          className="foundry-glass-input w-full text-xs rounded-lg px-2.5 py-1.5 resize-none"
                         />
                       </div>
 
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-[11px] text-slate-400 mb-1">Difficulty</label>
+                          <label className="block text-[11px] text-[var(--su-text-muted)] mb-1">Difficulty</label>
                           <select
                             value={genDifficulty}
                             onChange={(e) => setGenDifficulty(e.target.value as any)}
-                            className="w-full bg-[#111316] text-xs text-slate-100 rounded-md px-2 py-1.5 border border-[#292C30]"
+                            className="foundry-glass-input w-full text-xs rounded-lg px-2 py-1.5"
                           >
                             <option value="beginner">Beginner</option>
                             <option value="intermediate">Intermediate</option>
@@ -1956,11 +1951,11 @@ export function YouTubeLearningStudio() {
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] text-slate-400 mb-1">Language</label>
+                          <label className="block text-[11px] text-[var(--su-text-muted)] mb-1">Language</label>
                           <select
                             value={genLanguage}
                             onChange={(e) => setGenLanguage(e.target.value)}
-                            className="w-full bg-[#111316] text-xs text-slate-100 rounded-md px-2 py-1.5 border border-[#292C30]"
+                            className="foundry-glass-input w-full text-xs rounded-lg px-2 py-1.5"
                           >
                             {LANGUAGE_OPTIONS.map((opt) => (
                               <option key={opt.value} value={opt.value}>
@@ -1972,9 +1967,9 @@ export function YouTubeLearningStudio() {
                       </div>
 
                       <div>
-                        <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+                        <div className="flex items-center justify-between text-[11px] text-[var(--su-text-muted)] mb-1">
                           <span>Available Study Time</span>
-                          <span className="text-[#BCE5F8] tabular-nums font-medium">{genStudyTime} min</span>
+                          <span className="text-[var(--su-accent)] tabular-nums font-medium">{genStudyTime} min</span>
                         </div>
                         <input
                           type="range"
@@ -1983,26 +1978,26 @@ export function YouTubeLearningStudio() {
                           step={15}
                           value={genStudyTime}
                           onChange={(e) => setGenStudyTime(Number(e.target.value))}
-                          className="w-full h-1.5 accent-[#7DD3FC] cursor-pointer"
+                          className="w-full h-1.5 accent-[var(--su-accent)] cursor-pointer"
                         />
                       </div>
 
-                      <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                      <label className="flex items-center gap-2 text-xs text-[var(--su-text-secondary)] cursor-pointer">
                         <input
                           type="checkbox"
                           checked={genExamPrep}
                           onChange={(e) => setGenExamPrep(e.target.checked)}
-                          className="rounded border-[#292C30] accent-[#7DD3FC]"
+                          className="rounded border-[var(--su-border)] accent-[var(--su-accent)]"
                         />
                         <span>Exam Preparation Mode</span>
                       </label>
 
                       {courseAssignments.length > 0 && (
                         <div>
-                          <div className="text-[11px] text-slate-400 mb-1">Link Assignments (optional)</div>
-                          <div className="max-h-20 overflow-y-auto space-y-1 bg-[#111316] p-1.5 rounded border border-[#292C30]">
+                          <div className="text-[11px] text-[var(--su-text-muted)] mb-1">Link Assignments (optional)</div>
+                          <div className="foundry-scroll-area max-h-20 overflow-y-auto space-y-1 foundry-glass-raised p-1.5 rounded-lg">
                             {courseAssignments.slice(0, 6).map((a) => (
-                              <label key={a.id} className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                              <label key={a.id} className="flex items-center gap-1.5 text-[11px] text-[var(--su-text-secondary)] cursor-pointer">
                                 <input
                                   type="checkbox"
                                   checked={genAssignmentIds.includes(a.id)}
@@ -2021,10 +2016,10 @@ export function YouTubeLearningStudio() {
 
                       {courseDocs.length > 0 && (
                         <div>
-                          <div className="text-[11px] text-slate-400 mb-1">Knowledge Base Docs (optional)</div>
-                          <div className="max-h-20 overflow-y-auto space-y-1 bg-[#111316] p-1.5 rounded border border-[#292C30]">
+                          <div className="text-[11px] text-[var(--su-text-muted)] mb-1">Knowledge Base Docs (optional)</div>
+                          <div className="foundry-scroll-area max-h-20 overflow-y-auto space-y-1 foundry-glass-raised p-1.5 rounded-lg">
                             {courseDocs.slice(0, 6).map((d) => (
-                              <label key={d.id} className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                              <label key={d.id} className="flex items-center gap-1.5 text-[11px] text-[var(--su-text-secondary)] cursor-pointer">
                                 <input
                                   type="checkbox"
                                   checked={genDocIds.includes(d.id)}
@@ -2041,12 +2036,12 @@ export function YouTubeLearningStudio() {
                         </div>
                       )}
 
-                      <div className="bg-[#17191C] p-2 rounded border border-[#292C30] space-y-1.5">
+                      <div className="foundry-glass-raised p-2 rounded-xl space-y-1.5">
                         <div className="flex items-center justify-between">
-                          <label className="text-[11px] font-medium text-slate-200">
+                          <label className="text-[11px] font-medium text-[var(--su-text-primary)]">
                             Ollama Pipeline Mode
                           </label>
-                          <span className="text-[10px] text-[#BCE5F8] font-mono">
+                          <span className="text-[10px] text-[var(--su-accent)] font-mono">
                             {genMode === "deterministic"
                               ? "0 AI calls"
                               : genMode === "quick"
@@ -2062,7 +2057,7 @@ export function YouTubeLearningStudio() {
                           aria-label="Playlist generation pipeline mode"
                           value={genMode}
                           onChange={(e) => setGenMode(e.target.value as PlaylistGenerationMode)}
-                          className="w-full bg-[#111316] text-xs text-slate-100 rounded-md px-2 py-1.5 border border-[#292C30]"
+                          className="foundry-glass-input w-full text-xs rounded-lg px-2 py-1.5"
                         >
                           <option value="deterministic">Deterministic (0 AI calls — instant)</option>
                           <option value="quick">Quick (3 sequential Ollama calls)</option>
@@ -2071,7 +2066,7 @@ export function YouTubeLearningStudio() {
                           <option value="adaptive">Adaptive (gap-refining cycles)</option>
                         </select>
                         {genMode === "adaptive" && (
-                          <div className="flex items-center justify-between text-[10px] text-slate-300 pt-0.5">
+                          <div className="flex items-center justify-between text-[10px] text-[var(--su-text-secondary)] pt-0.5">
                             <span>Adaptive AI Call Cap:</span>
                             <input
                               type="number"
@@ -2079,11 +2074,11 @@ export function YouTubeLearningStudio() {
                               max={12}
                               value={genAdaptiveMaxCalls}
                               onChange={(e) => setGenAdaptiveMaxCalls(Math.min(12, Math.max(5, Number(e.target.value) || 8)))}
-                              className="w-14 bg-[#111316] text-center rounded border border-[#292C30] py-0.5 text-slate-100"
+                              className="foundry-glass-input w-14 text-center rounded-md py-0.5"
                             />
                           </div>
                         )}
-                        <div className="text-[10px] text-slate-400">
+                        <div className="text-[10px] text-[var(--su-text-muted)]">
                           {genMode === "deterministic"
                             ? "Uses metadata quality score & zero AI tokens."
                             : ytStatus?.ollamaConfigured
@@ -2093,8 +2088,8 @@ export function YouTubeLearningStudio() {
                       </div>
 
                       {isGenerating && genProgress && (
-                        <div className="p-2 rounded bg-[#111316] border border-[#BCE5F8]/40 space-y-1">
-                          <div className="flex items-center justify-between text-[11px] font-medium text-[#BCE5F8]">
+                        <div className="p-2 rounded-xl foundry-glass-raised border border-[var(--su-accent)]/40 space-y-1">
+                          <div className="flex items-center justify-between text-[11px] font-medium text-[var(--su-accent)]">
                             <span>
                               Stage {genProgress.stageIndex}/{genProgress.totalStages}: {genProgress.stageName}
                             </span>
@@ -2102,22 +2097,22 @@ export function YouTubeLearningStudio() {
                               AI: {genProgress.aiCallsUsed}/{genProgress.maxAiCalls}
                             </span>
                           </div>
-                          <div className="w-full h-1 bg-[#202327] rounded-full overflow-hidden">
+                          <div className="w-full h-1 bg-[var(--su-bg-elevated)] rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-[#BCE5F8] transition-all"
+                              className="h-full bg-[var(--su-accent)] transition-all"
                               style={{
                                 width: `${Math.min(100, Math.round((genProgress.stageIndex / Math.max(1, genProgress.totalStages)) * 100))}%`,
                               }}
                             />
                           </div>
-                          <div className="text-[10px] text-slate-400 truncate">{genProgress.detail}</div>
+                          <div className="text-[10px] text-[var(--su-text-muted)] truncate">{genProgress.detail}</div>
                         </div>
                       )}
 
                       <button
                         type="submit"
                         disabled={isGenerating}
-                        className="mt-1 w-full py-2 rounded-md bg-[#BCE5F8] hover:bg-[#7DD3FC] text-[#111316] font-semibold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
+                        className="su-btn-primary mt-1 w-full py-2 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                       >
                         <Sparkles size={13} />
                         <span>{isGenerating ? "Running Pipeline..." : "Generate Playlist"}</span>
@@ -2128,16 +2123,16 @@ export function YouTubeLearningStudio() {
                   {sidebarTab === "playlist" && (
                     <div className="flex-1 flex flex-col min-h-0">
                       {/* Progress + Export Header */}
-                      <div className="p-2.5 border-b border-[#292C30] flex flex-col gap-2 shrink-0">
+                      <div className="p-2.5 border-b border-[var(--su-border)] flex flex-col gap-2 shrink-0">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-slate-200 truncate">
+                          <span className="font-medium text-[var(--su-text-primary)] truncate">
                             {activePlaylist?.title || "No Playlist Selected"}
                           </span>
-                          <span className="text-[11px] text-slate-400 tabular-nums">{progressPercent}%</span>
+                          <span className="text-[11px] text-[var(--su-text-muted)] tabular-nums">{progressPercent}%</span>
                         </div>
-                        <div className="w-full h-1.5 bg-[#202327] rounded-full overflow-hidden">
+                        <div className="w-full h-1.5 bg-[var(--su-bg-elevated)] rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-[#7DD3FC] transition-all"
+                            className="h-full bg-[var(--su-accent)] transition-all"
                             style={{ width: `${progressPercent}%` }}
                           />
                         </div>
@@ -2149,7 +2144,7 @@ export function YouTubeLearningStudio() {
                                 aria-label="Export playlist privacy"
                                 value={exportPrivacy}
                                 onChange={(e) => setExportPrivacy(e.target.value as any)}
-                                className="bg-[#111316] text-[11px] text-slate-200 rounded px-2 py-1 border border-[#292C30]"
+                                className="foundry-glass-input text-[11px] rounded-lg px-2 py-1"
                               >
                                 <option value="private">Private</option>
                                 <option value="unlisted">Unlisted</option>
@@ -2159,7 +2154,7 @@ export function YouTubeLearningStudio() {
                                 type="button"
                                 onClick={handleExportPlaylist}
                                 disabled={isExporting || activePlaylist.items.length === 0}
-                                className="flex-1 px-2 py-1 rounded bg-[#202327] hover:bg-[#292C30] border border-[#292C30] text-[11px] text-[#BCE5F8] flex items-center justify-center gap-1 disabled:opacity-40"
+                                className="su-btn flex-1 px-2 py-1 text-[11px] text-[var(--su-accent)] flex items-center justify-center gap-1 disabled:opacity-40 cursor-pointer"
                               >
                                 <Upload size={11} />
                                 <span>{isExporting ? "Exporting..." : "Export YT"}</span>
@@ -2169,7 +2164,7 @@ export function YouTubeLearningStudio() {
                                   href={getSafeExternalHttpsUrl(activePlaylist.youtubePlaylistUrl)!}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="p-1.5 rounded bg-[#202327] hover:bg-[#292C30] border border-[#292C30] text-slate-300"
+                                  className="su-btn p-1.5"
                                   title="Open playlist on YouTube"
                                 >
                                   <ExternalLink size={11} />
@@ -2179,7 +2174,7 @@ export function YouTubeLearningStudio() {
 
                             {/* Continuous Learning Bar (Phase 3) */}
                             <div className="flex items-center justify-between gap-1.5 pt-0.5 text-[10px]">
-                              <label className="flex items-center gap-1 text-slate-300 cursor-pointer">
+                              <label className="flex items-center gap-1 text-[var(--su-text-secondary)] cursor-pointer">
                                 <input
                                   type="checkbox"
                                   checked={autoExtend}
@@ -2192,7 +2187,7 @@ export function YouTubeLearningStudio() {
                                   type="button"
                                   disabled={isExtending}
                                   onClick={() => void handleManualExtendPlaylist()}
-                                  className="px-1.5 py-0.5 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[#BCE5F8] disabled:opacity-40"
+                                  className="su-btn px-1.5 py-0.5 text-[var(--su-accent)] disabled:opacity-40 cursor-pointer"
                                   title="Append next batch of non-duplicate videos"
                                 >
                                   {isExtending ? "Extending..." : "+ Next Batch"}
@@ -2201,7 +2196,7 @@ export function YouTubeLearningStudio() {
                                   type="button"
                                   disabled={isGeneratingFollowUp}
                                   onClick={() => void handleGenerateFollowUp()}
-                                  className="px-1.5 py-0.5 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-emerald-300 disabled:opacity-40"
+                                  className="su-btn px-1.5 py-0.5 text-[var(--su-success)] disabled:opacity-40 cursor-pointer"
                                   title="Analyze notes & unfinished tasks to build follow-up playlist"
                                 >
                                   {isGeneratingFollowUp ? "..." : "Follow-up"}
@@ -2214,52 +2209,52 @@ export function YouTubeLearningStudio() {
                               <button
                                 type="button"
                                 onClick={() => setShowWorkspaceExports((v) => !v)}
-                                className="w-full px-2 py-1 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[10px] text-slate-300 flex items-center justify-between"
+                                className="su-btn w-full px-2 py-1 text-[10px] flex items-center justify-between cursor-pointer"
                               >
                                 <span className="flex items-center gap-1">
-                                  <Cloud size={10} className="text-[#BCE5F8]" />
+                                  <Cloud size={10} className="text-[var(--su-accent)]" />
                                   <span>Workspace Export &amp; Keep</span>
                                 </span>
-                                <span className="text-[#BCE5F8]">{showWorkspaceExports ? "Hide" : "Open"}</span>
+                                <span className="text-[var(--su-accent)]">{showWorkspaceExports ? "Hide" : "Open"}</span>
                               </button>
 
                               {showWorkspaceExports && (
-                                <div className="p-1.5 rounded bg-[#111316] border border-[#292C30] space-y-1.5">
+                                <div className="p-1.5 rounded-lg foundry-glass-raised space-y-1.5">
                                   <div className="grid grid-cols-2 gap-1">
                                     <button
                                       type="button"
                                       disabled={exportingWorkspaceTarget !== null || activePlaylist.items.length === 0}
                                       onClick={() => void handleWorkspaceExport("docs")}
-                                      className="px-1.5 py-1 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[10px] text-slate-200 flex items-center gap-1 disabled:opacity-40"
+                                      className="su-btn px-1.5 py-1 text-[10px] flex items-center gap-1 disabled:opacity-40 cursor-pointer"
                                     >
-                                      <FileText size={10} className="text-sky-300" />
+                                      <FileText size={10} className="text-[var(--su-accent)]" />
                                       <span>{exportingWorkspaceTarget === "docs" ? "Saving..." : "Docs Guide"}</span>
                                     </button>
                                     <button
                                       type="button"
                                       disabled={exportingWorkspaceTarget !== null || activePlaylist.items.length === 0}
                                       onClick={() => void handleWorkspaceExport("slides")}
-                                      className="px-1.5 py-1 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[10px] text-slate-200 flex items-center gap-1 disabled:opacity-40"
+                                      className="su-btn px-1.5 py-1 text-[10px] flex items-center gap-1 disabled:opacity-40 cursor-pointer"
                                     >
-                                      <Presentation size={10} className="text-amber-300" />
+                                      <Presentation size={10} className="text-[var(--su-warning)]" />
                                       <span>{exportingWorkspaceTarget === "slides" ? "Saving..." : "Slides Deck"}</span>
                                     </button>
                                     <button
                                       type="button"
                                       disabled={exportingWorkspaceTarget !== null || activePlaylist.items.length === 0}
                                       onClick={() => void handleWorkspaceExport("forms")}
-                                      className="px-1.5 py-1 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[10px] text-slate-200 flex items-center gap-1 disabled:opacity-40"
+                                      className="su-btn px-1.5 py-1 text-[10px] flex items-center gap-1 disabled:opacity-40 cursor-pointer"
                                     >
-                                      <ClipboardCheck size={10} className="text-violet-300" />
+                                      <ClipboardCheck size={10} className="text-violet-400" />
                                       <span>{exportingWorkspaceTarget === "forms" ? "Building..." : "Forms Quiz"}</span>
                                     </button>
                                     <button
                                       type="button"
                                       disabled={exportingWorkspaceTarget !== null || activePlaylist.items.length === 0}
                                       onClick={() => void handleWorkspaceExport("sheets")}
-                                      className="px-1.5 py-1 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[10px] text-slate-200 flex items-center gap-1 disabled:opacity-40"
+                                      className="su-btn px-1.5 py-1 text-[10px] flex items-center gap-1 disabled:opacity-40 cursor-pointer"
                                     >
-                                      <Table size={10} className="text-emerald-300" />
+                                      <Table size={10} className="text-[var(--su-success)]" />
                                       <span>{exportingWorkspaceTarget === "sheets" ? "Saving..." : "Sheets Log"}</span>
                                     </button>
                                   </div>
@@ -2267,9 +2262,9 @@ export function YouTubeLearningStudio() {
                                     type="button"
                                     disabled={exportingWorkspaceTarget !== null}
                                     onClick={() => void handleProbeKeep()}
-                                    className="w-full px-1.5 py-1 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[10px] text-slate-300 flex items-center justify-center gap-1 disabled:opacity-40"
+                                    className="su-btn w-full px-1.5 py-1 text-[10px] flex items-center justify-center gap-1 disabled:opacity-40 cursor-pointer"
                                   >
-                                    <StickyNote size={10} className="text-yellow-300" />
+                                    <StickyNote size={10} className="text-[var(--su-warning)]" />
                                     <span>{exportingWorkspaceTarget === "keep" ? "Probing Keep..." : "Check Keep API / Notes Sync"}</span>
                                   </button>
                                   {lastExportLink && getSafeExternalHttpsUrl(lastExportLink.url) && (
@@ -2277,14 +2272,14 @@ export function YouTubeLearningStudio() {
                                       href={getSafeExternalHttpsUrl(lastExportLink.url)!}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="block px-2 py-1 rounded bg-[#1E252D] border border-[#BCE5F8]/40 text-[10px] text-[#BCE5F8] hover:underline flex items-center justify-between"
+                                      className="px-2 py-1 rounded-lg bg-[var(--su-accent-soft)] border border-[var(--su-accent)]/40 text-[10px] text-[var(--su-accent)] hover:underline flex items-center justify-between"
                                     >
                                       <span className="truncate">{lastExportLink.label}</span>
                                       <ExternalLink size={10} />
                                     </a>
                                   )}
                                   {keepStatusText && (
-                                    <div className="text-[10px] text-slate-400 leading-snug">
+                                    <div className="text-[10px] text-[var(--su-text-muted)] leading-snug">
                                       {keepStatusText}
                                     </div>
                                   )}
@@ -2296,14 +2291,14 @@ export function YouTubeLearningStudio() {
                       </div>
 
                       {/* Ordered Videos List */}
-                      <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+                      <div className="foundry-scroll-area flex-1 overflow-y-auto p-2 space-y-1.5">
                         {!activePlaylist || activePlaylist.items.length === 0 ? (
-                          <div className="text-center py-8 px-3 text-xs text-slate-400">
+                          <div className="text-center py-8 px-3 text-xs text-[var(--su-text-muted)]">
                             <p className="mb-2">This playlist has no videos yet.</p>
                             <button
                               type="button"
                               onClick={() => setSidebarTab("generator")}
-                              className="px-3 py-1.5 rounded bg-[#202327] hover:bg-[#292C30] text-[#BCE5F8] text-xs"
+                              className="su-btn px-3 py-1.5 text-[var(--su-accent)] text-xs cursor-pointer"
                             >
                               Open Playlist Generator
                             </button>
@@ -2314,17 +2309,17 @@ export function YouTubeLearningStudio() {
                             return (
                               <div
                                 key={item.id}
-                                className={`group rounded-lg border p-2 transition-colors ${
+                                className={`group rounded-xl border p-2 transition-colors ${
                                   isSelected
-                                    ? "bg-[#1E252D] border-[#7DD3FC]/50"
-                                    : "bg-[#17191C] border-[#292C30] hover:border-slate-600"
+                                    ? "bg-[var(--su-accent-soft)] border-[var(--su-accent)]/50"
+                                    : "foundry-glass-raised hover:border-[var(--su-border-strong)]"
                                 }`}
                               >
                                 <div className="flex gap-2">
                                   <button
                                     type="button"
                                     onClick={() => void selectPlaylistItem(item)}
-                                    className="relative w-20 h-12 rounded overflow-hidden bg-black shrink-0 border border-[#292C30]"
+                                    className="relative w-20 h-12 rounded-lg overflow-hidden bg-black shrink-0 border border-[var(--su-border)] cursor-pointer"
                                   >
                                     {item.thumbnailUrl ? (
                                       <img
@@ -2334,7 +2329,7 @@ export function YouTubeLearningStudio() {
                                         className="w-full h-full object-cover"
                                       />
                                     ) : (
-                                      <div className="w-full h-full flex items-center justify-center text-slate-500">
+                                      <div className="w-full h-full flex items-center justify-center text-[var(--su-text-muted)]">
                                         <Play size={14} />
                                       </div>
                                     )}
@@ -2347,12 +2342,12 @@ export function YouTubeLearningStudio() {
                                     <button
                                       type="button"
                                       onClick={() => void selectPlaylistItem(item)}
-                                      className="text-left w-full"
+                                      className="text-left w-full cursor-pointer"
                                     >
-                                      <div className="text-[11px] font-medium text-slate-100 line-clamp-2 leading-snug">
+                                      <div className="text-[11px] font-medium text-[var(--su-text-primary)] line-clamp-2 leading-snug">
                                         {idx + 1}. {item.title}
                                       </div>
-                                      <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                                      <div className="text-[10px] text-[var(--su-text-muted)] truncate mt-0.5">
                                         {item.channelTitle}
                                         {!item.embeddable && " · Open in YT"}
                                       </div>
@@ -2360,12 +2355,12 @@ export function YouTubeLearningStudio() {
                                   </div>
                                 </div>
 
-                                <div className="mt-1.5 pt-1.5 border-t border-[#292C30]/60 flex items-center justify-between text-[10px]">
+                                <div className="mt-1.5 pt-1.5 border-t border-[var(--su-border)] flex items-center justify-between text-[10px]">
                                   <button
                                     type="button"
                                     onClick={() => void handleToggleCompleted(item)}
-                                    className={`inline-flex items-center gap-1 ${
-                                      item.completed ? "text-emerald-300" : "text-slate-400 hover:text-slate-200"
+                                    className={`inline-flex items-center gap-1 cursor-pointer ${
+                                      item.completed ? "text-[var(--su-success)]" : "text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)]"
                                     }`}
                                   >
                                     {item.completed ? <CheckCircle2 size={11} /> : <Circle size={11} />}
@@ -2378,10 +2373,10 @@ export function YouTubeLearningStudio() {
                                         key={fb}
                                         type="button"
                                         onClick={() => void handleItemFeedback(item, fb)}
-                                        className={`px-1 py-0.2 rounded text-[9px] border ${
+                                        className={`px-1 py-0.2 rounded text-[9px] border cursor-pointer ${
                                           item.feedback === fb
-                                            ? "bg-[#BCE5F8]/20 border-[#BCE5F8]/50 text-[#BCE5F8]"
-                                            : "border-transparent text-slate-500 hover:text-slate-300"
+                                            ? "bg-[var(--su-accent-soft)] border-[var(--su-accent)]/50 text-[var(--su-accent)]"
+                                            : "border-transparent text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)]"
                                         }`}
                                         title={`Mark difficulty: ${fb.replace("_", " ")}`}
                                       >
@@ -2395,7 +2390,7 @@ export function YouTubeLearningStudio() {
                                       type="button"
                                       disabled={idx === 0}
                                       onClick={() => void handleMoveItem(idx, -1)}
-                                      className="p-1 rounded text-slate-400 hover:text-white disabled:opacity-30"
+                                      className="p-1 rounded text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] disabled:opacity-30 cursor-pointer"
                                       title="Move up"
                                       aria-label="Move video up"
                                     >
@@ -2405,7 +2400,7 @@ export function YouTubeLearningStudio() {
                                       type="button"
                                       disabled={idx === activePlaylist.items.length - 1}
                                       onClick={() => void handleMoveItem(idx, 1)}
-                                      className="p-1 rounded text-slate-400 hover:text-white disabled:opacity-30"
+                                      className="p-1 rounded text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] disabled:opacity-30 cursor-pointer"
                                       title="Move down"
                                       aria-label="Move video down"
                                     >
@@ -2414,7 +2409,7 @@ export function YouTubeLearningStudio() {
                                     <button
                                       type="button"
                                       onClick={() => void handleRemoveItem(item.id)}
-                                      className="p-1 rounded text-slate-400 hover:text-rose-300"
+                                      className="p-1 rounded text-[var(--su-text-muted)] hover:text-[var(--su-error)] cursor-pointer"
                                       title="Remove video"
                                       aria-label="Remove video"
                                     >
@@ -2431,18 +2426,18 @@ export function YouTubeLearningStudio() {
                   )}
 
                   {sidebarTab === "search" && (
-                    <div className="flex-1 flex flex-col min-h-0 overflow-y-auto p-3 gap-3">
+                    <div className="foundry-scroll-area flex-1 flex flex-col min-h-0 overflow-y-auto p-3 gap-3">
                       {/* Manual Search (Zero AI Tokens) */}
                       <div className="space-y-2">
-                        <div className="text-xs font-semibold text-slate-100">Manual Video Search (Zero AI Tokens)</div>
+                        <div className="text-xs font-semibold text-[var(--su-text-primary)]">Manual Video Search (Zero AI Tokens)</div>
                         <div className="relative">
-                          <Search size={12} className="absolute left-2.5 top-2.5 text-slate-400" />
+                          <Search size={12} className="absolute left-2.5 top-2.5 text-[var(--su-text-muted)]" />
                           <input
                             type="text"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             placeholder="Search topic or paste YouTube URL..."
-                            className="w-full bg-[#111316] text-xs text-slate-100 rounded-md pl-7 pr-2.5 py-1.5 border border-[#292C30] focus:outline-none focus:border-[#7DD3FC]"
+                            className="foundry-glass-input w-full text-xs rounded-lg pl-7 pr-2.5 py-1.5"
                           />
                         </div>
                         <div className="grid grid-cols-2 gap-1.5">
@@ -2450,7 +2445,7 @@ export function YouTubeLearningStudio() {
                             aria-label="Filter duration"
                             value={searchDuration}
                             onChange={(e) => setSearchDuration(e.target.value as any)}
-                            className="bg-[#111316] text-[11px] text-slate-200 rounded px-2 py-1 border border-[#292C30]"
+                            className="foundry-glass-input text-[11px] rounded-lg px-2 py-1"
                           >
                             <option value="any">Any Length</option>
                             <option value="short">Short (&lt;4m)</option>
@@ -2461,7 +2456,7 @@ export function YouTubeLearningStudio() {
                             aria-label="Sort results"
                             value={searchOrder}
                             onChange={(e) => setSearchOrder(e.target.value as any)}
-                            className="bg-[#111316] text-[11px] text-slate-200 rounded px-2 py-1 border border-[#292C30]"
+                            className="foundry-glass-input text-[11px] rounded-lg px-2 py-1"
                           >
                             <option value="relevance">Relevance</option>
                             <option value="viewCount">Most Viewed</option>
@@ -2469,7 +2464,7 @@ export function YouTubeLearningStudio() {
                             <option value="date">Newest</option>
                           </select>
                         </div>
-                        <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                        <label className="flex items-center gap-1.5 text-[11px] text-[var(--su-text-secondary)] cursor-pointer">
                           <input
                             type="checkbox"
                             checked={searchEmbeddableOnly}
@@ -2479,7 +2474,7 @@ export function YouTubeLearningStudio() {
                         </label>
 
                         {isSearching && (
-                          <div className="text-[11px] text-slate-400 flex items-center gap-1.5 py-1">
+                          <div className="text-[11px] text-[var(--su-text-muted)] flex items-center gap-1.5 py-1">
                             <RefreshCw size={11} className="animate-spin" />
                             <span>Querying YouTube Data API v3...</span>
                           </div>
@@ -2489,7 +2484,7 @@ export function YouTubeLearningStudio() {
                           {searchResults.map((vid) => (
                             <div
                               key={vid.videoId}
-                              className="p-2 rounded-lg bg-[#17191C] border border-[#292C30] flex gap-2 items-center"
+                              className="p-2 rounded-xl foundry-glass-raised flex gap-2 items-center"
                             >
                               {vid.thumbnailUrl && (
                                 <img
@@ -2500,17 +2495,17 @@ export function YouTubeLearningStudio() {
                                 />
                               )}
                               <div className="flex-1 min-w-0">
-                                <div className="text-[11px] font-medium text-slate-100 line-clamp-2 leading-tight">
+                                <div className="text-[11px] font-medium text-[var(--su-text-primary)] line-clamp-2 leading-tight">
                                   {vid.title}
                                 </div>
-                                <div className="text-[10px] text-slate-400 truncate tabular-nums">
+                                <div className="text-[10px] text-[var(--su-text-muted)] truncate tabular-nums">
                                   {vid.channelTitle} · {formatSeconds(vid.durationSeconds)}
                                 </div>
                               </div>
                               <button
                                 type="button"
                                 onClick={() => void handleAddVideoToActive(vid)}
-                                className="px-2 py-1 rounded bg-[#BCE5F8] text-[#111316] text-[11px] font-medium shrink-0"
+                                className="su-btn-primary px-2 py-1 rounded-lg text-[11px] font-medium shrink-0 cursor-pointer"
                               >
                                 Add
                               </button>
@@ -2520,9 +2515,9 @@ export function YouTubeLearningStudio() {
                       </div>
 
                       {/* Import Existing YouTube Playlist */}
-                      <div className="pt-2 border-t border-[#292C30] space-y-2">
-                        <div className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
-                          <Download size={12} className="text-[#BCE5F8]" />
+                      <div className="pt-2 border-t border-[var(--su-border)] space-y-2">
+                        <div className="text-xs font-semibold text-[var(--su-text-primary)] flex items-center gap-1.5">
+                          <Download size={12} className="text-[var(--su-accent)]" />
                           <span>Import YouTube Playlist</span>
                         </div>
                         <div className="flex gap-1.5">
@@ -2531,13 +2526,13 @@ export function YouTubeLearningStudio() {
                             value={importInput}
                             onChange={(e) => setImportInput(e.target.value)}
                             placeholder="Paste playlist URL or PL... ID"
-                            className="flex-1 bg-[#111316] text-xs text-slate-100 rounded-md px-2 py-1.5 border border-[#292C30] focus:outline-none focus:border-[#7DD3FC]"
+                            className="foundry-glass-input flex-1 text-xs rounded-lg px-2 py-1.5"
                           />
                           <button
                             type="button"
                             disabled={isImporting || !importInput.trim()}
                             onClick={() => void handleImportPlaylist(importInput)}
-                            className="px-2.5 py-1.5 rounded bg-[#202327] hover:bg-[#292C30] border border-[#292C30] text-xs text-[#BCE5F8] disabled:opacity-40"
+                            className="su-btn px-2.5 py-1.5 text-xs text-[var(--su-accent)] disabled:opacity-40 cursor-pointer"
                           >
                             {isImporting ? "..." : "Import"}
                           </button>
@@ -2547,7 +2542,7 @@ export function YouTubeLearningStudio() {
                           type="button"
                           onClick={handleLoadAccountPlaylists}
                           disabled={loadingAccountPlaylists}
-                          className="w-full py-1.5 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[11px] text-slate-200"
+                          className="su-btn w-full py-1.5 text-[11px] cursor-pointer"
                         >
                           {loadingAccountPlaylists
                             ? "Loading Your YouTube Playlists..."
@@ -2559,18 +2554,18 @@ export function YouTubeLearningStudio() {
                             {accountPlaylists.map((ap) => (
                               <div
                                 key={ap.playlistId}
-                                className="p-1.5 rounded bg-[#17191C] border border-[#292C30] flex items-center justify-between gap-2"
+                                className="p-1.5 rounded-lg foundry-glass-raised flex items-center justify-between gap-2"
                               >
                                 <div className="min-w-0">
-                                  <div className="text-[11px] text-slate-100 truncate">{ap.title}</div>
-                                  <div className="text-[10px] text-slate-400 tabular-nums">
+                                  <div className="text-[11px] text-[var(--su-text-primary)] truncate">{ap.title}</div>
+                                  <div className="text-[10px] text-[var(--su-text-muted)] tabular-nums">
                                     {ap.itemCount} videos · {ap.privacyStatus || "private"}
                                   </div>
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() => void handleImportPlaylist(ap.playlistId)}
-                                  className="px-2 py-1 rounded bg-[#202327] hover:bg-[#292C30] text-[11px] text-[#BCE5F8] shrink-0"
+                                  className="su-btn px-2 py-1 text-[11px] text-[var(--su-accent)] shrink-0 cursor-pointer"
                                 >
                                   Import
                                 </button>

@@ -3,7 +3,6 @@ import { FoundrySettings } from "../../services/SettingsManager";
 import { canvasIntelligenceService } from "../../services/canvas/CanvasIntelligenceService";
 import { visualContextService, VisionCapabilityReport } from "../../services/vision/VisualContextService";
 import { applicationObjectManager } from "../../services/canvas/ApplicationObjectManager";
-import { THEME } from "../../theme";
 import { useFoundrySettings } from "./settingsUi";
 
 // Embedded "Canvas, Vector & HTML Engines" panel — same content as the system
@@ -19,17 +18,17 @@ export const CanvasSettingsPanel: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="border-b pb-3" style={{ borderColor: THEME.borders }}>
-        <h3 className="text-sm font-semibold text-[#E8EAED]">
+      <div className="border-b pb-3 border-[var(--su-border)]">
+        <h3 className="text-sm font-semibold text-[var(--su-text-primary)]">
           Canvas, Vector & HTML Engines
         </h3>
-        <p className="text-xs text-[#9CA3AF] mt-0.5">
-          Viewport defaults, grid spacing, drawing smoothing, and iframe sandbox isolation.
+        <p className="text-xs text-[var(--su-text-secondary)] mt-0.5">
+          Viewport defaults, grid spacing and opacity, drawing smoothing, and iframe sandbox isolation.
         </p>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5 max-w-2xl">
         <div>
-          <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5 tabular-nums">
+          <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5 tabular-nums">
             Default Zoom ({Math.round(settings.canvas.defaultZoom * 100)}%)
           </label>
           <input
@@ -41,11 +40,11 @@ export const CanvasSettingsPanel: React.FC = () => {
             onChange={(e) =>
               handleUpdate("canvas", { defaultZoom: parseFloat(e.target.value) })
             }
-            className="w-full accent-[#BCE5F8]"
+            className="w-full accent-[var(--su-accent)]"
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5 tabular-nums">
+          <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5 tabular-nums">
             Grid Dot Spacing ({settings.canvas.gridDotSpacing}px)
           </label>
           <input
@@ -57,11 +56,27 @@ export const CanvasSettingsPanel: React.FC = () => {
             onChange={(e) =>
               handleUpdate("canvas", { gridDotSpacing: parseInt(e.target.value, 10) })
             }
-            className="w-full accent-[#BCE5F8]"
+            className="w-full accent-[var(--su-accent)]"
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5 tabular-nums">
+          <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5 tabular-nums">
+            Grid Opacity ({Math.round((settings.wallpaper?.gridOpacity ?? 0.65) * 100)}%)
+          </label>
+          <input
+            type="range"
+            min="0.1"
+            max="1.0"
+            step="0.05"
+            value={settings.wallpaper?.gridOpacity ?? 0.65}
+            onChange={(e) =>
+              handleUpdate("wallpaper", { gridOpacity: parseFloat(e.target.value) })
+            }
+            className="w-full accent-[var(--su-accent)]"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5 tabular-nums">
             Pan Speed Multiplier ({settings.navigation.panSpeed.toFixed(1)}x)
           </label>
           <input
@@ -73,11 +88,11 @@ export const CanvasSettingsPanel: React.FC = () => {
             onChange={(e) =>
               handleUpdate("navigation", { panSpeed: parseFloat(e.target.value) })
             }
-            className="w-full accent-[#BCE5F8]"
+            className="w-full accent-[var(--su-accent)]"
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5 tabular-nums">
+          <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5 tabular-nums">
             Path Smoothing Level ({settings.drawing.smoothingLevel.toFixed(1)})
           </label>
           <input
@@ -89,15 +104,15 @@ export const CanvasSettingsPanel: React.FC = () => {
             onChange={(e) =>
               handleUpdate("drawing", { smoothingLevel: parseFloat(e.target.value) })
             }
-            className="w-full accent-[#BCE5F8]"
+            className="w-full accent-[var(--su-accent)]"
           />
         </div>
       </div>
-      <div className="divide-y divide-[#35383C] border-t border-b border-[#35383C] max-w-2xl">
+      <div className="divide-y divide-[var(--su-border)] border-t border-b border-[var(--su-border)] max-w-2xl">
         <label className="flex items-center justify-between py-3 cursor-pointer">
           <div>
-            <div className="text-xs font-medium text-[#E8EAED]">Smart Alignment Guides</div>
-            <div className="text-[11px] text-[#9CA3AF]">
+            <div className="text-xs font-medium text-[var(--su-text-primary)]">Smart Alignment Guides</div>
+            <div className="text-[11px] text-[var(--su-text-muted)]">
               Display alignment snap guides while dragging objects
             </div>
           </div>
@@ -105,13 +120,13 @@ export const CanvasSettingsPanel: React.FC = () => {
             type="checkbox"
             checked={settings.canvas.smartGuides}
             onChange={(e) => handleUpdate("canvas", { smartGuides: e.target.checked })}
-            className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+            className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
           />
         </label>
         <label className="flex items-center justify-between py-3 cursor-pointer">
           <div>
-            <div className="text-xs font-medium text-[#E8EAED]">Invert Vertical Scroll</div>
-            <div className="text-[11px] text-[#9CA3AF]">
+            <div className="text-xs font-medium text-[var(--su-text-primary)]">Invert Vertical Scroll</div>
+            <div className="text-[11px] text-[var(--su-text-muted)]">
               Invert wheel direction for vertical canvas pan
             </div>
           </div>
@@ -121,15 +136,15 @@ export const CanvasSettingsPanel: React.FC = () => {
             onChange={(e) =>
               handleUpdate("navigation", { invertScroll: e.target.checked })
             }
-            className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+            className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
           />
         </label>
         <label className="flex items-center justify-between py-3 cursor-pointer">
           <div>
-            <div className="text-xs font-medium text-[#E8EAED]">
+            <div className="text-xs font-medium text-[var(--su-text-primary)]">
               HTML Sandbox Isolation
             </div>
-            <div className="text-[11px] text-[#9CA3AF]">
+            <div className="text-[11px] text-[var(--su-text-muted)]">
               Render imported HTML cards inside sandboxed frames
             </div>
           </div>
@@ -139,24 +154,24 @@ export const CanvasSettingsPanel: React.FC = () => {
             onChange={(e) =>
               handleUpdate("htmlEngine", { sandboxIsolation: e.target.checked })
             }
-            className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+            className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
           />
         </label>
       </div>
 
       {/* Stage 5: Canvas Intelligence & Scopes */}
       <div className="pt-4 space-y-4 max-w-2xl">
-        <div className="border-b pb-2" style={{ borderColor: THEME.borders }}>
-          <h4 className="text-xs font-semibold text-[#E8EAED]">
+        <div className="border-b pb-2 border-[var(--su-border)]">
+          <h4 className="text-xs font-semibold text-[var(--su-text-primary)]">
             Canvas Intelligence & AI Context Scopes
           </h4>
-          <p className="text-[11px] text-[#9CA3AF] mt-0.5">
+          <p className="text-[11px] text-[var(--su-text-muted)] mt-0.5">
             Control how AI reads spatial board context, proposes links, and protects locked objects.
           </p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">
+            <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5">
               Default AI Context Scope
             </label>
             <select
@@ -166,7 +181,7 @@ export const CanvasSettingsPanel: React.FC = () => {
                 handleUpdate("canvasIntelligence", { defaultScope: scope });
                 canvasIntelligenceService.setActiveScope(scope);
               }}
-              className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-3 py-1.5 text-xs text-[#E8EAED] outline-none focus:border-[#BCE5F8]"
+              className="foundry-control foundry-glass-input w-full rounded-lg px-3 py-1.5 text-xs outline-none"
             >
               <option value="auto">Auto (Selection → Visible)</option>
               <option value="selection">Selection</option>
@@ -179,7 +194,7 @@ export const CanvasSettingsPanel: React.FC = () => {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5 tabular-nums">
+            <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5 tabular-nums">
               Default Layout Gap ({settings.intelligentLayouts.defaultGap}px)
             </label>
             <input
@@ -191,45 +206,45 @@ export const CanvasSettingsPanel: React.FC = () => {
               onChange={(e) =>
                 handleUpdate("intelligentLayouts", { defaultGap: parseInt(e.target.value, 10) })
               }
-              className="w-full accent-[#BCE5F8]"
+              className="w-full accent-[var(--su-accent)]"
             />
           </div>
         </div>
-        <div className="divide-y divide-[#35383C] border border-[#35383C] rounded-lg bg-[#17191C] px-3">
+        <div className="divide-y divide-[var(--su-border)] border border-[var(--su-border)] rounded-xl foundry-glass-raised px-3">
           <label className="flex items-center justify-between py-2.5 cursor-pointer">
             <div>
-              <div className="text-xs font-medium text-[#E8EAED]">Preview Layouts Before Apply</div>
-              <div className="text-[11px] text-[#9CA3AF]">Show ghost outlines and arrows before committing spatial rearrangements</div>
+              <div className="text-xs font-medium text-[var(--su-text-primary)]">Preview Layouts Before Apply</div>
+              <div className="text-[11px] text-[var(--su-text-muted)]">Show ghost outlines and arrows before committing spatial rearrangements</div>
             </div>
             <input
               type="checkbox"
               checked={settings.intelligentLayouts.previewBeforeApply}
               onChange={(e) => handleUpdate("intelligentLayouts", { previewBeforeApply: e.target.checked })}
-              className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+              className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
             />
           </label>
           <label className="flex items-center justify-between py-2.5 cursor-pointer">
             <div>
-              <div className="text-xs font-medium text-[#E8EAED]">Floating Selection AI Toolbar</div>
-              <div className="text-[11px] text-[#9CA3AF]">Show compact Ask AI / Organize / Connect bar over selected objects</div>
+              <div className="text-xs font-medium text-[var(--su-text-primary)]">Floating Selection AI Toolbar</div>
+              <div className="text-[11px] text-[var(--su-text-muted)]">Show compact Ask AI / Organize / Connect bar over selected objects</div>
             </div>
             <input
               type="checkbox"
               checked={settings.canvasIntelligence.showSelectionToolbar}
               onChange={(e) => handleUpdate("canvasIntelligence", { showSelectionToolbar: e.target.checked })}
-              className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+              className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
             />
           </label>
           <label className="flex items-center justify-between py-2.5 cursor-pointer">
             <div>
-              <div className="text-xs font-medium text-[#E8EAED]">Confirm Multi-Object Mutations</div>
-              <div className="text-[11px] text-[#9CA3AF]">Require explicit confirmation or preview before batch canvas edits</div>
+              <div className="text-xs font-medium text-[var(--su-text-primary)]">Confirm Multi-Object Mutations</div>
+              <div className="text-[11px] text-[var(--su-text-muted)]">Require explicit confirmation or preview before batch canvas edits</div>
             </div>
             <input
               type="checkbox"
               checked={settings.canvasIntelligence.confirmMultiObjectMutations}
               onChange={(e) => handleUpdate("canvasIntelligence", { confirmMultiObjectMutations: e.target.checked })}
-              className="w-4 h-4 accent-[#BCE5F8] cursor-pointer"
+              className="w-4 h-4 accent-[var(--su-accent)] cursor-pointer"
             />
           </label>
         </div>
@@ -237,14 +252,14 @@ export const CanvasSettingsPanel: React.FC = () => {
 
       {/* Stage 5: Interactive Application Cards & Visual Intelligence */}
       <div className="pt-2 space-y-4 max-w-2xl">
-        <div className="border-b pb-2" style={{ borderColor: THEME.borders }}>
-          <h4 className="text-xs font-semibold text-[#E8EAED]">
+        <div className="border-b pb-2 border-[var(--su-border)]">
+          <h4 className="text-xs font-semibold text-[var(--su-text-primary)]">
             Interactive App Objects & Visual Intelligence
           </h4>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5 tabular-nums">
+            <label className="block text-xs font-medium text-[var(--su-text-secondary)] mb-1.5 tabular-nums">
               Max Active Expanded App Cards ({settings.interactiveApps.maxActiveInstances})
             </label>
             <input
@@ -256,15 +271,15 @@ export const CanvasSettingsPanel: React.FC = () => {
               onChange={(e) =>
                 handleUpdate("interactiveApps", { maxActiveInstances: parseInt(e.target.value, 10) })
               }
-              className="w-full accent-[#BCE5F8]"
+              className="w-full accent-[var(--su-accent)]"
             />
-            <div className="text-[11px] text-[#9CA3AF] mt-1 tabular-nums">
+            <div className="text-[11px] text-[var(--su-text-muted)] mt-1 tabular-nums">
               Active on canvas: {applicationObjectManager.getActiveCount()} · Suspended: {applicationObjectManager.getSuspendedCount()}
             </div>
           </div>
-          <div className="p-3 rounded-lg border border-[#35383C] bg-[#17191C] space-y-1.5">
+          <div className="p-3 rounded-xl border border-[var(--su-border)] foundry-glass-raised space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#E8EAED]">Local Ollama Vision</span>
+              <span className="text-xs font-medium text-[var(--su-text-primary)]">Local Ollama Vision</span>
               <button
                 onClick={() => {
                   setIsCheckingVision(true);
@@ -274,12 +289,12 @@ export const CanvasSettingsPanel: React.FC = () => {
                     .finally(() => setIsCheckingVision(false));
                 }}
                 disabled={isCheckingVision}
-                className="px-2 py-0.5 rounded text-[10px] bg-[#292C30] hover:bg-[#35383C] text-[#BCE5F8] border border-[#35383C] cursor-pointer"
+                className="su-btn px-2 py-0.5 text-[10px] text-[var(--su-accent)] cursor-pointer"
               >
                 {isCheckingVision ? "Checking..." : "Probe Vision"}
               </button>
             </div>
-            <div className="text-[11px] text-[#9CA3AF]">
+            <div className="text-[11px] text-[var(--su-text-muted)]">
               {visionReport
                 ? visionReport.activeModelSupportsVision
                   ? `Ready via ${visionReport.activeModel}`
@@ -287,7 +302,7 @@ export const CanvasSettingsPanel: React.FC = () => {
                 : "Checking Ollama model capabilities..."}
             </div>
             {visionReport && visionReport.availableVisionModels.length > 0 && (
-              <div className="text-[10px] font-mono text-[#39E58C]">
+              <div className="text-[10px] font-mono text-[var(--su-success)]">
                 Vision models: {visionReport.availableVisionModels.join(", ")}
               </div>
             )}

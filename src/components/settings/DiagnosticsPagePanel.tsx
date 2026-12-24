@@ -7,7 +7,7 @@ import { DiagnosticsSettingsPanel } from "./DiagnosticsSettingsPanel";
 export const DiagnosticsPagePanel: React.FC = () => (
   <div className="space-y-8">
     <BridgeSettingsPanel />
-    <div className="border-t border-[#35383C] pt-6">
+    <div className="border-t border-[var(--su-border)] pt-6">
       <DiagnosticsSettingsPanel />
     </div>
   </div>

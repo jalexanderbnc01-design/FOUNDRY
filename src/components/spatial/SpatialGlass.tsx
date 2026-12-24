@@ -128,19 +128,37 @@ export function SpatialModal({ open, onClose, title, className, children }: Spat
 
   return (
     <div className="sg-scrim" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <SpatialGlassPanel
-        layer="modal"
+      <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
         ref={panelRef}
         onKeyDown={onKeyDown}
-        className={cx("sg-modal", className)}
+        data-fp-variant="large"
+        data-fp-focused="true"
+        className={cx("foundry-frame sg-modal flex flex-col overflow-hidden", className)}
+        style={{ padding: 0 }}
       >
-        <h2 id={titleId} className="sg-window-header__title" style={{ margin: 0, marginBottom: 12 }}>{title}</h2>
-        {children}
-      </SpatialGlassPanel>
+        <div className="foundry-frame__header px-4 flex items-center justify-between gap-3 shrink-0">
+          <h2 id={titleId} className="sg-window-header__title" style={{ margin: 0, fontSize: 13 }}>{title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={`Close ${title}`}
+            title="Close"
+            className="foundry-frame__control foundry-frame__control--close"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div className="foundry-frame__body flex-1 min-h-0 overflow-auto p-5">
+          {children}
+        </div>
+      </div>
     </div>
   );
 }
@@ -264,4 +282,31 @@ export function SpatialFocusRing({ gaze = false, className, children, ...rest }:
 /* ---------- SpatialDepthLayer: states the layer of a subtree (stacking order + documented elevation) ---------- */
 export function SpatialDepthLayer({ layer, className, children, ...rest }: HTMLProps & { layer: "base" | SpatialLayer }) {
   return <div className={cx(`sg-depth-${layer}`, className)} data-sg-depth={layer} {...rest}>{children}</div>;
+}
+
+/* ---------- SpatialButton: unified button primitive across glass surfaces ---------- */
+export interface SpatialButtonProps extends HTMLProps {
+  variant?: "default" | "primary" | "ghost" | "danger";
+  size?: "sm" | "md";
+}
+export function SpatialButton({ variant = "default", size = "md", className, children, ...rest }: SpatialButtonProps) {
+  const variantClass =
+    variant === "primary"
+      ? "su-btn--primary"
+      : variant === "ghost"
+      ? "su-btn--ghost"
+      : variant === "danger"
+      ? "su-btn--danger"
+      : "";
+  const sizeClass = size === "sm" ? "text-xs px-2.5 min-h-[28px]" : "";
+  return (
+    <button type="button" className={cx("su-btn", variantClass, sizeClass, className)} {...rest}>
+      {children}
+    </button>
+  );
+}
+
+/* ---------- SpatialField: unified input field primitive ---------- */
+export function SpatialField({ className, ...rest }: HTMLProps) {
+  return <input className={cx("su-field", className)} {...rest} />;
 }

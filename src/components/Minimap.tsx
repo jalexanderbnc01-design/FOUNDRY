@@ -7,6 +7,7 @@ interface MinimapProps {
   setViewport: React.Dispatch<React.SetStateAction<Viewport>>;
   open: boolean;
   isDarkMode?: boolean;
+  liftForPageStrip?: boolean;
 }
 
 export const Minimap: React.FC<MinimapProps> = ({
@@ -15,6 +16,7 @@ export const Minimap: React.FC<MinimapProps> = ({
   setViewport,
   open,
   isDarkMode = false,
+  liftForPageStrip = false,
 }) => {
   // Compute bounding box of all elements for minimap scaling
   let minX = -1000;
@@ -68,26 +70,20 @@ export const Minimap: React.FC<MinimapProps> = ({
   return (
     <div
       id="canvas-minimap-controls"
-      className="fixed bottom-16 right-5 z-40 flex flex-col items-end gap-2 select-none"
+      className={`fixed right-5 z-[172] flex flex-col items-end gap-2 select-none transition-[transform,opacity] duration-[180ms] ${
+        liftForPageStrip ? "bottom-[264px]" : "bottom-16"
+      }`}
     >
       {/* Minimap Preview Drawer */}
-      <div className={`p-2 rounded-2xl border animate-in fade-in zoom-in-95 backdrop-blur-md ${
-        isDarkMode
-          ? "bg-[#121A1F]/95 border-[#39433F] shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
-          : "bg-[#F2EFE7]/95 border-[#C7AE82]/90 shadow-xl"
-      }`}>
-        <div className={`flex items-center justify-between pb-1.5 px-1 border-b text-[11px] font-semibold ${
-          isDarkMode ? "border-[#39433F] text-[#E7E2D8]" : "border-[#C7AE82]/40 text-[#121A1F]"
-        }`}>
+      <div className="p-2.5 rounded-[14px] border foundry-glass-popover animate-in fade-in zoom-in-95">
+        <div className="flex items-center justify-between pb-1.5 px-1 border-b border-[var(--su-border)] text-[11px] font-semibold text-[var(--su-text-primary)]">
           <span>Canvas Overview</span>
-          <span className={`text-[10px] ${isDarkMode ? "text-[#9A9D93]" : "text-[#9A9D93]"}`}>
+          <span className="text-[10px] text-[var(--su-text-muted)] tabular-nums">
             {elements.length} elements
           </span>
         </div>
 
-        <div className={`w-[180px] h-[120px] rounded-lg overflow-hidden relative cursor-crosshair border mt-1 ${
-          isDarkMode ? "bg-[#0B1117] border-[#39433F]" : "bg-[#E7E2D8]/60 border-[#C7AE82]/60"
-        }`}>
+        <div className="w-[180px] h-[120px] rounded-[8px] overflow-hidden relative cursor-crosshair border border-[var(--su-border)] bg-[var(--su-bg-canvas)] mt-1.5">
           <svg
             className="w-full h-full"
             viewBox={`0 0 ${previewW} ${previewH}`}
@@ -119,8 +115,8 @@ export const Minimap: React.FC<MinimapProps> = ({
               y={viewRectY}
               width={viewRectW}
               height={viewRectH}
-              fill={isDarkMode ? "rgba(85, 124, 123, 0.25)" : "rgba(85, 124, 123, 0.15)"}
-              stroke="#557C7B"
+              fill="color-mix(in srgb, var(--su-accent) 20%, transparent)"
+              stroke="var(--su-accent)"
               strokeWidth="1.5"
               rx={2}
               className="pointer-events-none"

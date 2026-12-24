@@ -185,10 +185,10 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
     };
 
     return (
-      <div className="bg-[#17191C] border border-[#292C30] rounded-lg p-2.5 flex flex-col gap-2 shrink-0">
+      <div className="foundry-glass-raised border border-[var(--su-border)] rounded-xl p-2.5 flex flex-col gap-2 shrink-0">
         {/* Seek Slider with Chapter & Bookmark Tick Marks */}
         <div className="flex items-center gap-2">
-          <span className="text-[11px] text-slate-400 tabular-nums w-11 text-right shrink-0">
+          <span className="text-[11px] text-[var(--su-text-muted)] tabular-nums w-11 text-right shrink-0">
             {formatSeconds(currentTime)}
           </span>
           <div className="relative flex-1 flex items-center">
@@ -199,7 +199,7 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
               max={effectiveDuration}
               value={Math.min(Math.floor(currentTime), effectiveDuration)}
               onChange={(e) => handleSeek(Number(e.target.value))}
-              className="w-full h-1.5 accent-[#7DD3FC] cursor-pointer relative z-10"
+              className="w-full h-1.5 accent-[var(--su-accent)] cursor-pointer relative z-10"
             />
             {effectiveDuration > 1 && (
               <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-3 z-20">
@@ -211,7 +211,7 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
                       type="button"
                       onClick={() => handleSeek(ch.seconds)}
                       style={{ left: `${pct}%` }}
-                      className="pointer-events-auto absolute top-0 w-1.5 h-3 -ml-0.5 rounded-sm bg-slate-300/70 hover:bg-white transition-colors"
+                      className="pointer-events-auto absolute top-0 w-1.5 h-3 -ml-0.5 rounded-sm bg-[var(--su-text-secondary)]/70 hover:bg-[var(--su-text-primary)] transition-colors cursor-pointer"
                       title={`Chapter ${formatSeconds(ch.seconds)}: ${ch.label}`}
                       aria-label={`Jump to chapter ${ch.label}`}
                     />
@@ -225,7 +225,7 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
                       type="button"
                       onClick={() => handleSeek(bm.timestampSeconds)}
                       style={{ left: `${pct}%` }}
-                      className="pointer-events-auto absolute -top-0.5 w-2 h-3.5 -ml-1 rounded-sm bg-[#BCE5F8] hover:bg-amber-300 shadow"
+                      className="pointer-events-auto absolute -top-0.5 w-2 h-3.5 -ml-1 rounded-sm bg-[var(--su-accent)] hover:bg-[var(--su-warning)] shadow cursor-pointer"
                       title={`Bookmark ${formatSeconds(bm.timestampSeconds)}: ${bm.label}`}
                       aria-label={`Jump to bookmark ${bm.label}`}
                     />
@@ -234,7 +234,7 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
               </div>
             )}
           </div>
-          <span className="text-[11px] text-slate-400 tabular-nums w-11 shrink-0">
+          <span className="text-[11px] text-[var(--su-text-muted)] tabular-nums w-11 shrink-0">
             {formatSeconds(duration || activeItem.durationSeconds)}
           </span>
         </div>
@@ -245,7 +245,7 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
             <button
               type="button"
               onClick={onPrev}
-              className="p-1.5 rounded bg-[#202327] hover:bg-[#292C30] text-slate-200"
+              className="su-btn p-1.5 cursor-pointer"
               title="Previous video"
               aria-label="Previous video"
             >
@@ -255,7 +255,7 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
               type="button"
               onClick={onTogglePlayPause}
               disabled={embedBlocked}
-              className="px-2.5 py-1.5 rounded bg-[#BCE5F8] hover:bg-[#7DD3FC] text-[#111316] font-medium text-xs flex items-center gap-1 disabled:opacity-40"
+              className="su-btn su-btn-primary px-2.5 py-1.5 font-medium text-xs flex items-center gap-1 disabled:opacity-40 cursor-pointer"
               title={isPlaying ? "Pause" : "Play"}
             >
               {isPlaying ? <Pause size={13} /> : <Play size={13} />}
@@ -264,7 +264,7 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
             <button
               type="button"
               onClick={onNext}
-              className="p-1.5 rounded bg-[#202327] hover:bg-[#292C30] text-slate-200"
+              className="su-btn p-1.5 cursor-pointer"
               title="Next video"
               aria-label="Next video"
             >
@@ -275,7 +275,7 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
               <button
                 type="button"
                 onClick={toggleMute}
-                className="p-1.5 rounded text-slate-300 hover:bg-[#202327]"
+                className="p-1.5 rounded text-[var(--su-text-secondary)] hover:bg-[var(--su-glass-bg-control-hover)] cursor-pointer"
                 title={isMuted ? "Unmute" : "Mute"}
                 aria-label={isMuted ? "Unmute" : "Mute"}
               >
@@ -288,22 +288,22 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
                 max={100}
                 value={isMuted ? 0 : volume}
                 onChange={(e) => handleVolumeChange(Number(e.target.value))}
-                className="w-16 h-1 accent-[#7DD3FC] cursor-pointer"
+                className="w-16 h-1 accent-[var(--su-accent)] cursor-pointer"
               />
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 min-w-0">
-            <div className="flex items-center gap-1 bg-[#202327] border border-[#292C30] rounded px-1.5 py-0.5">
-              <Gauge size={11} className="text-[#BCE5F8]" />
+            <div className="flex items-center gap-1 bg-[var(--su-glass-bg-control)] border border-[var(--su-border)] rounded px-1.5 py-0.5">
+              <Gauge size={11} className="text-[var(--su-accent)]" />
               <select
                 aria-label="Playback speed"
                 value={playbackRate}
                 onChange={(e) => handleRateChange(Number(e.target.value))}
-                className="bg-transparent text-[11px] text-slate-200 outline-none cursor-pointer tabular-nums"
+                className="bg-transparent text-[11px] text-[var(--su-text-primary)] outline-none cursor-pointer tabular-nums"
               >
                 {SPEED_OPTIONS.map((spd) => (
-                  <option key={spd} value={spd} className="bg-[#17191C] text-slate-100">
+                  <option key={spd} value={spd} className="bg-[var(--su-bg-panel)] text-[var(--su-text-primary)]">
                     {spd}x
                   </option>
                 ))}
@@ -314,7 +314,7 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
               href={getSafeYouTubeWatchUrl(activeItem.videoId)}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-2 py-1 rounded bg-[#202327] hover:bg-[#292C30] border border-[#292C30] text-[11px] text-slate-200 inline-flex items-center gap-1"
+              className="su-btn px-2 py-1 text-[11px] inline-flex items-center gap-1"
               title="Open in YouTube"
             >
               <span>YouTube</span>
@@ -323,7 +323,7 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
             <button
               type="button"
               onClick={onFullscreen}
-              className="p-1.5 rounded bg-[#202327] hover:bg-[#292C30] border border-[#292C30] text-slate-200"
+              className="su-btn p-1.5 cursor-pointer"
               title="Fullscreen player"
               aria-label="Toggle fullscreen"
             >
@@ -334,9 +334,9 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
 
         {/* Chapters Strip (when parsed from description) */}
         {chapters.length > 0 && (
-          <div className="flex items-center gap-1 overflow-x-auto pb-0.5 pt-1 border-t border-[#292C30]/60">
-            <span className="text-[10px] font-medium text-slate-400 shrink-0 mr-1 flex items-center gap-1">
-              <Bookmark size={10} className="text-[#BCE5F8]" />
+          <div className="foundry-scroll-area flex items-center gap-1 overflow-x-auto pb-0.5 pt-1 border-t border-[var(--su-border)]">
+            <span className="text-[10px] font-medium text-[var(--su-text-muted)] shrink-0 mr-1 flex items-center gap-1">
+              <Bookmark size={10} className="text-[var(--su-accent)]" />
               Chapters:
             </span>
             {chapters.map((ch) => {
@@ -346,10 +346,10 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
                   key={`ch_pill_${ch.seconds}`}
                   type="button"
                   onClick={() => handleSeek(ch.seconds)}
-                  className={`px-2 py-0.5 rounded text-[10px] whitespace-nowrap shrink-0 border transition-colors ${
+                  className={`px-2 py-0.5 rounded text-[10px] whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                     isCurrent
-                      ? "bg-[#BCE5F8]/20 border-[#BCE5F8]/50 text-[#BCE5F8] font-medium"
-                      : "bg-[#202327] border-[#292C30] text-slate-300 hover:text-white"
+                      ? "bg-[var(--su-accent-soft)] border-[var(--su-accent)]/50 text-[var(--su-accent)] font-medium"
+                      : "bg-[var(--su-glass-bg-control)] border-[var(--su-border)] text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
                   }`}
                 >
                   <span className="tabular-nums mr-1 opacity-80">{formatSeconds(ch.seconds)}</span>
@@ -361,10 +361,10 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
         )}
 
         {/* Active Video Meta & Completion */}
-        <div className="flex items-start justify-between gap-2 pt-1 border-t border-[#292C30]/70">
+        <div className="flex items-start justify-between gap-2 pt-1 border-t border-[var(--su-border)]">
           <div className="min-w-0">
-            <div className="text-xs font-medium text-slate-100 truncate">{activeItem.title}</div>
-            <div className="text-[11px] text-slate-400 truncate">
+            <div className="text-xs font-medium text-[var(--su-text-primary)] truncate">{activeItem.title}</div>
+            <div className="text-[11px] text-[var(--su-text-muted)] truncate">
               {activeItem.channelTitle}
               {activeItem.sectionLabel ? ` · ${activeItem.sectionLabel}` : ""}
               {activeChapter ? ` · Chapter: ${activeChapter.label}` : ""}
@@ -373,10 +373,10 @@ export const YouTubePlaybackBar: React.FC<YouTubePlaybackBarProps> = React.memo(
           <button
             type="button"
             onClick={onToggleCompleted}
-            className={`px-2 py-1 rounded text-[11px] font-medium flex items-center gap-1 shrink-0 border ${
+            className={`px-2 py-1 rounded text-[11px] font-medium flex items-center gap-1 shrink-0 border cursor-pointer transition-colors ${
               activeItem.completed
-                ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
-                : "bg-[#202327] border-[#292C30] text-slate-300 hover:text-white"
+                ? "bg-[var(--su-success-soft)] border-[var(--su-success)]/35 text-[var(--su-success)]"
+                : "bg-[var(--su-glass-bg-control)] border-[var(--su-border)] text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
             }`}
           >
             {activeItem.completed ? <CheckCircle2 size={12} /> : <Circle size={12} />}

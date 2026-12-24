@@ -53,102 +53,97 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[200] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className={`rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl border animate-in fade-in zoom-in-95 ${
-        isDarkMode
-          ? "bg-slate-900 border-slate-800 text-slate-100"
-          : "bg-white border-slate-100 text-slate-900"
-      }`}>
+    <div className="sg-scrim flex items-center justify-center p-4">
+      <div
+        className="foundry-glass-modal rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col border animate-in fade-in zoom-in-95"
+        style={{ color: "var(--su-text-primary)" }}
+      >
         {/* Header */}
-        <div className={`flex items-center justify-between p-5 border-b ${
-          isDarkMode ? "border-slate-800" : "border-slate-100"
-        }`}>
-          <div className="flex items-center gap-2">
-            <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-              isDarkMode ? "bg-amber-950/70 text-amber-400" : "bg-amber-100 text-amber-600"
-            }`}>
+        <div
+          className="flex items-center justify-between p-5 border-b"
+          style={{ borderColor: "var(--su-border)" }}
+        >
+          <div className="flex items-center gap-2.5">
+            <div
+              className="w-8 h-8 rounded-lg flex items-center justify-center border"
+              style={{
+                background: "var(--su-warning-soft)",
+                color: "var(--su-warning)",
+                borderColor: "var(--su-border)",
+              }}
+            >
               <Sparkles size={18} />
             </div>
             <div>
-              <h2 className={`text-base font-bold ${isDarkMode ? "text-slate-100" : "text-slate-900"}`}>
-                Miro Template Library
+              <h2 className="text-base font-bold" style={{ color: "var(--su-text-primary)" }}>
+                Foundry Template Library
               </h2>
-              <p className={`text-xs ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>
+              <p className="text-xs" style={{ color: "var(--su-text-secondary)" }}>
                 Kickstart your board with production layouts
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className={`p-1 rounded-lg transition-colors cursor-pointer ${
-              isDarkMode
-                ? "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
-                : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
-            }`}
+            className="sg-icon-button"
+            aria-label="Close templates modal"
           >
             <X size={18} />
           </button>
         </div>
 
         {/* Template Cards Grid */}
-        <div className="p-5 overflow-y-auto space-y-4 flex-1">
+        <div className="p-5 foundry-scroll-area overflow-y-auto space-y-3 flex-1">
           {BOARD_TEMPLATES.map((tmpl) => (
             <div
               key={tmpl.id}
-              className={`p-4 rounded-xl border transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group ${
-                isDarkMode
-                  ? "bg-slate-950/60 border-slate-800 hover:border-blue-500/60 hover:bg-slate-850 shadow-xs"
-                  : "bg-slate-50/50 border-slate-200 hover:border-blue-400 hover:shadow-md hover:bg-white"
-              }`}
+              className="foundry-glass-raised p-4 rounded-xl border transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group"
             >
               <div className="flex items-start gap-3.5">
-                <div className={`p-2.5 rounded-xl shadow-xs border transition-transform group-hover:scale-105 ${
-                  isDarkMode
-                    ? "bg-slate-800 border-slate-700"
-                    : "bg-white border-slate-200/80"
-                }`}>
+                <div
+                  className="p-2.5 rounded-xl border transition-transform group-hover:scale-105"
+                  style={{
+                    background: "var(--su-bg-panel)",
+                    borderColor: "var(--su-border)",
+                  }}
+                >
                   {getIcon(tmpl.category)}
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className={`font-semibold text-sm ${isDarkMode ? "text-slate-100" : "text-slate-900"}`}>
+                    <h3 className="font-semibold text-sm" style={{ color: "var(--su-text-primary)" }}>
                       {tmpl.name}
                     </h3>
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                      isDarkMode
-                        ? "bg-slate-800 text-slate-300"
-                        : "bg-slate-100 text-slate-600"
-                    }`}>
+                    <span
+                      className="text-[10px] px-2 py-0.5 rounded-md font-medium border"
+                      style={{
+                        background: "var(--su-glass-bg-control)",
+                        color: "var(--su-text-secondary)",
+                        borderColor: "var(--su-border)",
+                      }}
+                    >
                       {tmpl.category}
                     </span>
                   </div>
-                  <p className={`text-xs mt-1 leading-relaxed max-w-md ${
-                    isDarkMode ? "text-slate-400" : "text-slate-500"
-                  }`}>
+                  <p className="text-xs mt-1 leading-relaxed max-w-md" style={{ color: "var(--su-text-secondary)" }}>
                     {tmpl.description}
                   </p>
-                  <span className={`text-[11px] font-medium mt-1 inline-block ${
-                    isDarkMode ? "text-slate-500" : "text-slate-400"
-                  }`}>
+                  <span className="text-[11px] font-medium mt-1 inline-block tabular-nums" style={{ color: "var(--su-text-muted)" }}>
                     {tmpl.elements.length} components included
                   </span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end shrink-0">
                 <button
                   onClick={() => handleSelect(tmpl, "add")}
-                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                    isDarkMode
-                      ? "border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white"
-                      : "border-slate-200 text-slate-700 hover:bg-slate-100"
-                  }`}
+                  className="su-btn text-xs px-3 min-h-[32px]"
                 >
                   Insert on Board
                 </button>
                 <button
                   onClick={() => handleSelect(tmpl, "replace")}
-                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
+                  className="su-btn su-btn--primary text-xs px-3 min-h-[32px]"
                 >
                   <span>Use Template</span>
                   <ArrowRight size={14} />

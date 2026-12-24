@@ -278,16 +278,16 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
       {/* Header Controls */}
-      <div className="p-2.5 border-b border-[#292C30] space-y-2 shrink-0">
+      <div className="p-2.5 border-b border-[var(--su-border)] space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
-            <CheckSquare size={13} className="text-[#BCE5F8]" />
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--su-text-primary)]">
+            <CheckSquare size={13} className="text-[var(--su-accent)]" />
             <span>Learning Tasks</span>
           </div>
           <button
             type="button"
             onClick={() => applicationRegistry.launch("student-command-center")}
-            className="px-2 py-1 rounded bg-[#202327] hover:bg-[#292C30] border border-[#292C30] text-[10px] text-[#BCE5F8] flex items-center gap-1"
+            className="su-btn px-2 py-1 text-[10px] text-[var(--su-accent)] flex items-center gap-1 cursor-pointer"
             title="Open Student Command Center / Planner"
           >
             <ExternalLink size={10} />
@@ -301,18 +301,18 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
             type="button"
             onClick={handleConvertCurriculum}
             disabled={isGeneratingChecklist || !activePlaylist}
-            className="px-2 py-1 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[10px] text-slate-200 flex items-center justify-center gap-1 disabled:opacity-40"
+            className="su-btn px-2 py-1 text-[10px] flex items-center justify-center gap-1 disabled:opacity-40 cursor-pointer"
           >
-            <Sparkles size={10} className="text-[#BCE5F8]" />
+            <Sparkles size={10} className="text-[var(--su-accent)]" />
             <span>{isGeneratingChecklist ? "Building..." : "Curriculum → Tasks"}</span>
           </button>
           <button
             type="button"
             onClick={handleImportGoogleTasks}
             disabled={isImportingGTasks}
-            className="px-2 py-1 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[10px] text-slate-200 flex items-center justify-center gap-1 disabled:opacity-40"
+            className="su-btn px-2 py-1 text-[10px] flex items-center justify-center gap-1 disabled:opacity-40 cursor-pointer"
           >
-            <DownloadCloud size={10} className="text-emerald-300" />
+            <DownloadCloud size={10} className="text-[var(--su-success)]" />
             <span>{isImportingGTasks ? "Importing..." : "Import GTasks"}</span>
           </button>
         </div>
@@ -320,7 +320,7 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
         <button
           type="button"
           onClick={() => setShowScheduler((v) => !v)}
-          className="w-full px-2 py-1 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[10px] text-amber-200 flex items-center justify-center gap-1.5"
+          className="su-btn w-full px-2 py-1 text-[10px] text-[var(--su-warning)] flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <CalendarPlus size={11} />
           <span>{showScheduler ? "Hide Calendar Scheduler" : "Schedule Study Session in Google Calendar"}</span>
@@ -329,27 +329,27 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
         {showScheduler && (
           <form
             onSubmit={handleScheduleCalendar}
-            className="p-2 rounded-md bg-[#111316] border border-[#292C30] space-y-1.5"
+            className="foundry-glass-raised p-2 rounded-lg border border-[var(--su-border)] space-y-1.5"
           >
             <div className="grid grid-cols-2 gap-1.5">
               <input
                 type="date"
                 value={schedDate}
                 onChange={(e) => setSchedDate(e.target.value)}
-                className="bg-[#17191C] text-[10px] text-slate-200 rounded px-1.5 py-1 border border-[#292C30]"
+                className="foundry-glass-input text-[10px] px-1.5 py-1"
               />
               <input
                 type="time"
                 value={schedTime}
                 onChange={(e) => setSchedTime(e.target.value)}
-                className="bg-[#17191C] text-[10px] text-slate-200 rounded px-1.5 py-1 border border-[#292C30]"
+                className="foundry-glass-input text-[10px] px-1.5 py-1"
               />
             </div>
             <div className="flex items-center gap-1.5">
               <select
                 value={schedDuration}
                 onChange={(e) => setSchedDuration(Number(e.target.value))}
-                className="bg-[#17191C] text-[10px] text-slate-200 rounded px-1.5 py-1 border border-[#292C30]"
+                className="foundry-glass-input text-[10px] px-1.5 py-1"
               >
                 <option value={30}>30 min</option>
                 <option value={45}>45 min</option>
@@ -360,7 +360,7 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
                 type="button"
                 onClick={handleCheckCalendarSlots}
                 disabled={isCheckingSlots}
-                className="px-2 py-1 rounded bg-[#17191C] hover:bg-[#202327] border border-[#292C30] text-[10px] text-[#BCE5F8] disabled:opacity-50"
+                className="su-btn px-2 py-1 text-[10px] text-[var(--su-accent)] disabled:opacity-50 cursor-pointer"
                 title="Inspect primary Google Calendar for conflicts and find next open slot"
               >
                 {isCheckingSlots ? "Checking..." : "Check Free Slots"}
@@ -368,13 +368,13 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
               <button
                 type="submit"
                 disabled={isScheduling}
-                className="flex-1 py-1 rounded bg-[#BCE5F8] text-[#111316] text-[10px] font-semibold disabled:opacity-50"
+                className="su-btn su-btn-primary flex-1 py-1 text-[10px] font-semibold disabled:opacity-50 cursor-pointer"
               >
                 {isScheduling ? "Scheduling..." : "Add to Calendar"}
               </button>
             </div>
             {slotStatusMsg && (
-              <div className="text-[10px] text-amber-200/90 leading-snug pt-0.5">
+              <div className="text-[10px] text-[var(--su-warning)] leading-snug pt-0.5">
                 {slotStatusMsg}
               </div>
             )}
@@ -393,11 +393,11 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
                   ? `Task for "${activeItem.title.slice(0, 28)}..."`
                   : "Add study task or deadline..."
               }
-              className="flex-1 bg-[#111316] text-[11px] text-slate-100 rounded px-2 py-1 border border-[#292C30] focus:outline-none focus:border-[#7DD3FC]"
+              className="foundry-glass-input flex-1 text-[11px] px-2 py-1"
             />
             <button
               type="submit"
-              className="px-2 py-1 rounded bg-[#BCE5F8] text-[#111316] text-[11px] font-semibold flex items-center gap-0.5 shrink-0"
+              className="su-btn su-btn-primary px-2 py-1 text-[11px] font-semibold flex items-center gap-0.5 shrink-0 cursor-pointer"
               title="Add learning task"
             >
               <Plus size={12} />
@@ -408,7 +408,7 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
               aria-label="Task priority"
               value={newPriority}
               onChange={(e) => setNewPriority(e.target.value as any)}
-              className="bg-[#111316] text-[10px] text-slate-300 rounded px-1.5 py-0.5 border border-[#292C30]"
+              className="foundry-glass-input text-[10px] px-1.5 py-0.5"
             >
               <option value="low">Low Priority</option>
               <option value="medium">Medium</option>
@@ -419,7 +419,7 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
               aria-label="Task due date"
               value={newDueDate}
               onChange={(e) => setNewDueDate(e.target.value)}
-              className="bg-[#111316] text-[10px] text-slate-300 rounded px-1.5 py-0.5 border border-[#292C30]"
+              className="foundry-glass-input text-[10px] px-1.5 py-0.5"
             />
           </div>
         </form>
@@ -431,10 +431,10 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
               key={mode}
               type="button"
               onClick={() => setFilterMode(mode)}
-              className={`px-2 py-0.5 rounded text-[10px] capitalize transition-colors ${
+              className={`px-2 py-0.5 rounded text-[10px] capitalize transition-colors cursor-pointer ${
                 filterMode === mode
-                  ? "bg-[#202327] text-[#BCE5F8] border border-[#292C30]"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-[var(--su-glass-bg-control)] text-[var(--su-accent)] border border-[var(--su-border)]"
+                  : "text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)]"
               }`}
             >
               {mode} ({mode === "all" ? tasks.length : tasks.filter((t) => (mode === "completed" ? t.status === "completed" : t.status !== "completed")).length})
@@ -444,14 +444,14 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
       </div>
 
       {/* Tasks List */}
-      <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+      <div className="foundry-scroll-area flex-1 overflow-y-auto p-2 space-y-1.5">
         {loading && tasks.length === 0 ? (
-          <div className="flex items-center justify-center py-8 text-xs text-slate-400 gap-1.5">
+          <div className="flex items-center justify-center py-8 text-xs text-[var(--su-text-muted)] gap-1.5">
             <RefreshCw size={12} className="animate-spin" />
             <span>Loading tasks...</span>
           </div>
         ) : filteredTasks.length === 0 ? (
-          <div className="text-center py-8 px-3 text-xs text-slate-400">
+          <div className="text-center py-8 px-3 text-xs text-[var(--su-text-muted)]">
             No {filterMode === "all" ? "" : `${filterMode} `}tasks yet. Add a task above or generate a checklist from your playlist curriculum.
           </div>
         ) : (
@@ -460,17 +460,15 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
             return (
               <div
                 key={task.id}
-                className={`rounded-lg border p-2 transition-colors ${
-                  done
-                    ? "bg-[#14171A] border-[#292C30]/60 opacity-75"
-                    : "bg-[#17191C] border-[#292C30]"
+                className={`foundry-glass-raised rounded-lg border border-[var(--su-border)] p-2 transition-colors ${
+                  done ? "opacity-70" : ""
                 }`}
               >
                 <div className="flex items-start gap-2">
                   <button
                     type="button"
                     onClick={() => void handleToggleTask(task)}
-                    className={`mt-0.5 shrink-0 ${done ? "text-emerald-300" : "text-slate-400 hover:text-[#BCE5F8]"}`}
+                    className={`mt-0.5 shrink-0 cursor-pointer ${done ? "text-[var(--su-success)]" : "text-[var(--su-text-muted)] hover:text-[var(--su-accent)]"}`}
                     aria-label={done ? "Mark task pending" : "Mark task completed"}
                   >
                     {done ? <CheckCircle2 size={14} /> : <Circle size={14} />}
@@ -478,24 +476,24 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
                   <div className="flex-1 min-w-0">
                     <div
                       className={`text-[11px] font-medium leading-snug ${
-                        done ? "line-through text-slate-400" : "text-slate-100"
+                        done ? "line-through text-[var(--su-text-muted)]" : "text-[var(--su-text-primary)]"
                       }`}
                     >
                       {task.title}
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px] text-slate-400">
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px] text-[var(--su-text-muted)]">
                       {task.courseId && (
-                        <span className="px-1 py-0.2 rounded bg-[#202327] text-[#BCE5F8]">
+                        <span className="px-1 py-0.2 rounded bg-[var(--su-glass-bg-control)] text-[var(--su-accent)]">
                           {task.courseId}
                         </span>
                       )}
                       <span
                         className={
                           task.priority === "high"
-                            ? "text-rose-300"
+                            ? "text-[var(--su-error)]"
                             : task.priority === "low"
-                            ? "text-slate-400"
-                            : "text-amber-200"
+                            ? "text-[var(--su-text-muted)]"
+                            : "text-[var(--su-warning)]"
                         }
                       >
                         {task.priority}
@@ -505,12 +503,12 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
                   </div>
                 </div>
 
-                <div className="mt-1.5 pt-1 border-t border-[#292C30]/50 flex items-center justify-end gap-1">
+                <div className="mt-1.5 pt-1 border-t border-[var(--su-border)] flex items-center justify-end gap-1">
                   <button
                     type="button"
                     disabled={syncingId === task.id}
                     onClick={() => void handleSyncToGoogleTasks(task)}
-                    className="px-1.5 py-0.5 rounded bg-[#202327] hover:bg-[#292C30] text-[10px] text-slate-300 hover:text-[#BCE5F8] flex items-center gap-1 disabled:opacity-40"
+                    className="su-btn px-1.5 py-0.5 text-[10px] flex items-center gap-1 disabled:opacity-40 cursor-pointer"
                     title="Sync task to Google Tasks"
                   >
                     <UploadCloud size={10} />
@@ -519,7 +517,7 @@ export const YouTubeTasksTab: React.FC<YouTubeTasksTabProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleDeleteTask(task.id)}
-                    className="p-1 rounded text-slate-500 hover:text-rose-300"
+                    className="p-1 rounded text-[var(--su-text-muted)] hover:text-[var(--su-error)] cursor-pointer"
                     title="Delete task"
                     aria-label="Delete task"
                   >

@@ -237,16 +237,14 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   const getToolBtnClass = (tool: ToolType) => {
     if (activeTool === tool) {
       if (railMode === "draw") {
-        return "bg-[#B87557] text-[#E8EAED] shadow-xs";
+        return "bg-[#B87557] text-white shadow-xs";
       }
       if (railMode === "vector") {
         return "bg-[#39E58C] text-[#0B0D0F] font-bold shadow-xs";
       }
-      return "bg-[#BCE5F8] text-[#0B0D0F] font-bold shadow-xs";
+      return "bg-[var(--su-accent)] text-[var(--su-text-on-accent)] font-bold shadow-xs";
     }
-    return isDarkMode
-      ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]"
-      : "text-[#39433F] hover:bg-stone-100 hover:text-[#0B0D0F]";
+    return "text-[var(--su-text-secondary)] hover:bg-[var(--su-glass-bg-control-hover)] hover:text-[var(--su-text-primary)]";
   };
 
   return (
@@ -257,8 +255,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           onClick={() => setNarrowRailOpen((open) => !open)}
           aria-expanded={narrowRailOpen}
           aria-controls="main-canvas-toolbar"
-          className="pointer-events-auto foundry-control h-9 min-w-[44px] rounded-md border px-2 text-xs font-semibold shadow-sm"
-          style={{ background: isDarkMode ? "#222427" : "#ffffff", color: isDarkMode ? "#E8EAED" : "#0B0D0F", borderColor: isDarkMode ? "#35383C" : "#d6d3d1" }}
+          className="pointer-events-auto foundry-glass foundry-control h-9 min-w-[44px] rounded-[8px] border px-2.5 text-xs font-semibold text-[var(--su-text-primary)]"
         >
           {narrowRailOpen ? "Hide tools" : "Tools"}
         </button>
@@ -266,11 +263,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       {/* 1. Primary Left Rail with Top Mode Switcher (SELECT | DRAW | VECTOR) */}
       <div
         id="main-canvas-toolbar"
-        className={`${railCollapsed ? "!hidden " : ""}foundry-panel foundry-scroll-area sg-float-offset pointer-events-auto flex max-h-[calc(100vh-12.5rem)] flex-col items-center gap-2 overflow-y-auto p-2 rounded-lg transition-colors duration-150 ${
-          isDarkMode
-            ? "sg-surface sg-layer-floating"
-            : "border backdrop-blur-md bg-[#F2EFE7]/95 border-[#C7AE82]/60 shadow-[0_12px_32px_rgba(0,0,0,0.1)]"
-        }`}
+        className={`${railCollapsed ? "!hidden " : ""}foundry-panel foundry-scroll-area sg-surface sg-layer-floating sg-float-offset pointer-events-auto flex max-h-[calc(100vh-12.5rem)] flex-col items-center gap-2 overflow-y-auto p-2 rounded-[14px] text-[var(--su-text-primary)] transition-colors duration-150`}
       >
         {/* UI-STD-001: System Console toggle — very top of the main toolbar, above SELECT | DRAW | VECTOR */}
         {onToggleSystemConsole && (
@@ -279,19 +272,17 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             onClick={onToggleSystemConsole}
             aria-pressed={isSystemConsoleOpen}
             title={isSystemConsoleOpen ? "System Console — collapse" : "System Console — open"}
-            className={`foundry-control w-full h-8 py-1.5 px-1.5 rounded-md flex items-center justify-center transition-colors cursor-pointer border mb-1 ${
+            className={`foundry-control w-full h-8 py-1.5 px-1.5 rounded-[8px] flex items-center justify-center transition-colors cursor-pointer border mb-1 ${
               isSystemConsoleOpen
-                ? "bg-[#BCE5F8] text-[#0B0D0F] border-[#BCE5F8] shadow-xs"
-                : isDarkMode
-                  ? "bg-[#222427] text-[#9CA3AF] border-[#35383C] hover:text-[#E8EAED] hover:bg-[#292C30]"
-                  : "bg-white text-[#39433F] border-stone-200 hover:text-[#0B0D0F] hover:bg-stone-100"
+                ? "bg-[var(--su-accent)] text-[var(--su-text-on-accent)] border-transparent shadow-xs"
+                : "bg-[var(--su-glass-bg-control)] text-[var(--su-text-secondary)] border-[var(--su-border)] hover:text-[var(--su-text-primary)] hover:bg-[var(--su-glass-bg-control-hover)]"
             }`}
           >
             <Terminal size={14} />
           </button>
         )}
         {/* Top 3-Way Mode Switcher: SELECT | DRAW | VECTOR */}
-        <div className="flex flex-col items-center gap-1 p-1 mb-1 rounded-lg bg-[#222427] w-full border border-[#35383C]">
+        <div className="flex flex-col items-center gap-1 p-1 mb-1 rounded-[10px] bg-[var(--su-glass-bg-control)] w-full border border-[var(--su-border)]">
           <button
             onClick={() => {
               setRailMode("select");
@@ -299,10 +290,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 setActiveTool("select");
               }
             }}
-            className={`foundry-control w-full h-8 py-1 px-1.5 rounded-md text-[10px] font-bold tracking-wider uppercase transition-colors cursor-pointer ${
+            className={`foundry-control w-full h-8 py-1 px-1.5 rounded-[8px] text-[10px] font-bold tracking-wider uppercase transition-colors cursor-pointer ${
               railMode === "select"
-                ? "bg-[#BCE5F8] text-[#0B0D0F] shadow-xs"
-                : "text-[#9CA3AF] hover:text-[#E8EAED]"
+                ? "bg-[var(--su-accent)] text-[var(--su-text-on-accent)] shadow-xs"
+                : "text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
             }`}
             title="Whiteboard Selection & Organization Mode"
           >
@@ -313,10 +304,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               setRailMode("draw");
               setActiveTool("draw");
             }}
-            className={`foundry-control w-full h-8 py-1 px-1.5 rounded-md text-[10px] font-bold tracking-wider uppercase transition-colors cursor-pointer ${
+            className={`foundry-control w-full h-8 py-1 px-1.5 rounded-[8px] text-[10px] font-bold tracking-wider uppercase transition-colors cursor-pointer ${
               railMode === "draw"
-                ? "bg-[#B87557] text-[#E8EAED] shadow-xs"
-                : "text-[#9CA3AF] hover:text-[#E8EAED]"
+                ? "bg-[#B87557] text-white shadow-xs"
+                : "text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
             }`}
             title="Whiteboard Freehand Drawing Mode (B)"
           >
@@ -327,10 +318,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               setRailMode("vector");
               setActiveTool("vector-node");
             }}
-            className={`foundry-control w-full h-8 py-1 px-1.5 rounded-md text-[10px] font-bold tracking-wider uppercase transition-colors cursor-pointer ${
+            className={`foundry-control w-full h-8 py-1 px-1.5 rounded-[8px] text-[10px] font-bold tracking-wider uppercase transition-colors cursor-pointer ${
               railMode === "vector"
                 ? "bg-[#39E58C] text-[#0B0D0F] font-bold shadow-xs"
-                : "text-[#9CA3AF] hover:text-[#E8EAED]"
+                : "text-[var(--su-text-secondary)] hover:text-[var(--su-text-primary)]"
             }`}
             title="Precision Vector Mode (P / A)"
           >
@@ -338,7 +329,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           </button>
         </div>
 
-        <div className={`w-8 h-px mb-0.5 ${isDarkMode ? "bg-[#222427]" : "bg-slate-200"}`} />
+        <div className="w-8 h-px mb-0.5 bg-[var(--su-border)]" />
 
         {/* MODE 1: SELECT (Whiteboard Layout & Notes) */}
         {railMode === "select" && (
@@ -380,9 +371,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
               {/* Sticky Color Flyout Submenu */}
               {showStickyMenu && (
-                <div className={`absolute left-12 top-0 foundry-menu backdrop-blur-md rounded-lg shadow-xl border p-2 flex gap-1.5 z-50 animate-in fade-in slide-in-from-left-2 ${
-                  isDarkMode ? "bg-[#17191C]/95 border-[#35383C] shadow-[0_8px_30px_rgba(0,0,0,0.6)]" : "bg-[#F2EFE7]/95 border-[#C7AE82]/60"
-                }`}>
+                <div className="absolute left-12 top-0 foundry-menu rounded-[14px] border p-2 flex gap-1.5 z-50 animate-in fade-in slide-in-from-left-2">
                   {STICKY_COLORS.map(({ color, label }) => (
                     <button
                       key={color}
@@ -391,7 +380,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                         setActiveTool("sticky");
                         setShowStickyMenu(false);
                       }}
-                      className="w-7 h-7 rounded-lg border border-black/15 flex items-center justify-center hover:scale-115 transition-transform cursor-pointer"
+                      className="w-7 h-7 rounded-[8px] border border-black/15 flex items-center justify-center hover:scale-115 transition-transform cursor-pointer"
                       style={{ backgroundColor: color }}
                       title={label}
                     >
@@ -416,9 +405,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               </button>
 
               {showShapeMenu && (
-                <div className={`absolute left-12 top-0 foundry-menu backdrop-blur-md rounded-lg shadow-xl border p-2 grid grid-cols-2 gap-1.5 w-48 z-50 animate-in fade-in slide-in-from-left-2 ${
-                  isDarkMode ? "bg-[#17191C]/95 border-[#35383C] text-[#E8EAED] shadow-[0_8px_30px_rgba(0,0,0,0.6)]" : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 text-[#17191C]"
-                }`}>
+                <div className="absolute left-12 top-0 foundry-menu rounded-[14px] border p-2 grid grid-cols-2 gap-1.5 w-48 z-50 animate-in fade-in slide-in-from-left-2 text-[var(--su-text-primary)]">
                   {SHAPES.map(({ type, label, icon }) => (
                     <button
                       key={type}
@@ -427,14 +414,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                         setActiveTool("shape");
                         setShowShapeMenu(false);
                       }}
-                      className={`p-2 rounded-lg flex items-center gap-2 text-xs font-medium cursor-pointer transition-colors ${
+                      className={`p-2 rounded-[8px] flex items-center gap-2 text-xs font-medium cursor-pointer transition-colors ${
                         selectedShapeType === type
-                          ? isDarkMode
-                            ? "bg-[#557C7B]/30 text-[#557C7B] font-semibold border border-[#557C7B]/60"
-                            : "bg-[#557C7B]/20 text-[#557C7B] font-semibold"
-                          : isDarkMode
-                          ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]"
-                          : "text-[#35383C] hover:bg-stone-200/50"
+                          ? "bg-[var(--su-accent-soft)] text-[var(--su-text-primary)] font-semibold border border-[var(--su-accent)]/40"
+                          : "text-[var(--su-text-secondary)] hover:bg-[var(--su-glass-bg-control-hover)] hover:text-[var(--su-text-primary)]"
                       }`}
                     >
                       {icon}
@@ -531,7 +514,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   <Smile size={18} />
                 </button>
                 {showReactionsPopover && (
-                  <div className="foundry-menu absolute left-14 top-0 flex items-center gap-2 p-2 bg-white dark:bg-[#17191C] border border-slate-200 dark:border-[#35383C] rounded-lg shadow-xl z-50 animate-in fade-in zoom-in-95 duration-150">
+                  <div className="foundry-menu absolute left-14 top-0 flex items-center gap-2 p-2 border rounded-[14px] z-50 animate-in fade-in zoom-in-95 duration-150">
                     {["🎉", "❤️", "🔥", "👏", "🚀", "💡", "💯"].map((emoji) => (
                       <button
                         key={emoji}
@@ -553,9 +536,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {onOpenHtmlUpload && (
               <button
                 onClick={onOpenHtmlUpload}
-                className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
-                  isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
-                }`}
+                className="foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer text-[var(--su-text-secondary)] hover:bg-[var(--su-glass-bg-control-hover)] hover:text-[var(--su-text-primary)]"
                 title="Embed HTML Card"
               >
                 <Code2 size={18} />
@@ -567,7 +548,6 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <div className="relative">
                 <button
                   onClick={(e) => {
-                    // The rail scrolls (overflow clips absolute children), so anchor the menu with fixed positioning.
                     const r = e.currentTarget.getBoundingClientRect();
                     const maxHeight = Math.min(420, window.innerHeight - 16);
                     const top = Math.max(8, Math.min(r.top, window.innerHeight - maxHeight - 8));
@@ -577,8 +557,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   aria-expanded={showAppsMenu}
                   className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                     showAppsMenu
-                      ? "bg-[#BCE5F8] text-[#0B0D0F]"
-                      : isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-100"
+                      ? "bg-[var(--su-accent)] text-[var(--su-text-on-accent)]"
+                      : "text-[var(--su-text-secondary)] hover:bg-[var(--su-glass-bg-control-hover)] hover:text-[var(--su-text-primary)]"
                   }`}
                   title="Embed Interactive App Card"
                 >
@@ -587,10 +567,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 {showAppsMenu && createPortal(
                   <>
                   <div style={{ position: "fixed", inset: 0, zIndex: 1999 }} onMouseDown={() => setShowAppsMenu(false)} />
-                  <div style={{ position: "fixed", zIndex: 2000, left: appsMenuPos.left, top: appsMenuPos.top, maxHeight: appsMenuPos.maxHeight }} className={`foundry-menu overflow-y-auto backdrop-blur-md rounded-lg shadow-xl border p-2 w-56 z-50 ${
-                    isDarkMode ? "bg-[#17191C]/95 border-[#35383C] text-[#E8EAED] shadow-[0_8px_30px_rgba(0,0,0,0.6)]" : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 text-[#17191C]"
-                  }`}>
-                    <div className="px-1.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
+                  <div style={{ position: "fixed", zIndex: 2000, left: appsMenuPos.left, top: appsMenuPos.top, maxHeight: appsMenuPos.maxHeight }} className="foundry-menu overflow-y-auto rounded-[14px] border p-2 w-56 z-50 text-[var(--su-text-primary)]">
+                    <div className="px-1.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--su-text-muted)]">
                       Embed Interactive App Card
                     </div>
                     <div className="flex flex-col gap-1">
@@ -602,9 +580,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                             setShowAppsMenu(false);
                           }}
                           title={app.summary}
-                          className={`px-2 py-1.5 rounded-md text-left text-xs font-medium truncate cursor-pointer transition-colors ${
-                            isDarkMode ? "text-[#9CA3AF] hover:bg-[#292C30] hover:text-[#E8EAED]" : "text-[#35383C] hover:bg-stone-200/50"
-                          }`}
+                          className="px-2 py-1.5 rounded-[8px] text-left text-xs font-medium truncate cursor-pointer transition-colors text-[var(--su-text-secondary)] hover:bg-[var(--su-glass-bg-control-hover)] hover:text-[var(--su-text-primary)]"
                         >
                           {app.name}
                         </button>
@@ -620,9 +596,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {onOpenAiAssistant && (
               <button
                 onClick={onOpenAiAssistant}
-                className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
-                  isDarkMode ? "text-[#BCE5F8] hover:bg-[#292C30]" : "text-[#0B0D0F] hover:bg-stone-100"
-                }`}
+                className="foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer text-[var(--su-accent)] hover:bg-[var(--su-glass-bg-control-hover)]"
                 title="Open Foundry AI Chat"
               >
                 <Wand2 size={18} />
@@ -632,9 +606,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             {/* Workspace Templates */}
             <button
               onClick={onOpenTemplates}
-              className={`foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
-                isDarkMode ? "text-[#C4934B] hover:bg-[#292C30]" : "text-[#C4934B] hover:bg-amber-50"
-              }`}
+              className="foundry-icon-button w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer text-[#C4934B] hover:bg-[var(--su-glass-bg-control-hover)]"
               title="Explore Workspace Templates"
             >
               <Sparkles size={18} />
@@ -846,20 +818,16 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       {railMode === "draw" && (
         <div
           id="contextual-draw-bar"
-          className={`foundry-panel pointer-events-auto w-64 p-3 rounded-lg border backdrop-blur-md shadow-2xl transition-colors duration-150 animate-in fade-in slide-in-from-left-2 space-y-3 text-xs ${
-            isDarkMode
-              ? "bg-[#17191C]/95 border-[#35383C] text-[#E8EAED] shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
-              : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 text-[#17191C] shadow-[0_12px_36px_rgba(0,0,0,0.12)]"
-          }`}
+          className="foundry-panel sg-surface sg-layer-floating pointer-events-auto w-64 p-3 rounded-[14px] border text-[var(--su-text-primary)] transition-colors duration-150 animate-in fade-in slide-in-from-left-2 space-y-3 text-xs"
         >
           {/* Active Brush Label */}
-          <div className="flex items-center justify-between font-bold text-[11px] uppercase tracking-wider pb-1.5 border-b border-[#35383C]/40 dark:border-[#35383C]">
+          <div className="flex items-center justify-between font-bold text-[11px] uppercase tracking-wider pb-1.5 border-b border-[var(--su-border)]">
             <span className="flex items-center gap-1.5 text-[#B87557]">
               <Paintbrush size={14} />
               <span>Drawing: {brush}</span>
             </span>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[#9CA3AF]">{brushSize}px</span>
+              <span className="font-mono text-[var(--su-text-muted)] tabular-nums">{brushSize}px</span>
               <button
                 onClick={() => {
                   setRailMode("select");
@@ -867,7 +835,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                     setActiveTool("select");
                   }
                 }}
-                className="p-0.5 rounded text-[#9CA3AF] hover:text-[#E8EAED] transition-colors cursor-pointer"
+                className="p-0.5 rounded text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] transition-colors cursor-pointer"
                 title="Exit Drawing Mode"
               >
                 <X size={13} />
@@ -877,15 +845,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
           {/* Size presets & slider */}
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[10px] text-[#9CA3AF] uppercase font-bold">
+            <div className="flex items-center justify-between text-[10px] text-[var(--su-text-muted)] uppercase font-bold">
               <span>Size</span>
               <div className="flex items-center gap-1">
                 {[2, 4, 8, 16, 24].map((s) => (
                   <button
                     key={s}
                     onClick={() => setBrushSize(s)}
-                    className={`px-1.5 py-0.2 rounded text-[9px] font-mono cursor-pointer ${
-                      brushSize === s ? "bg-[#B87557] text-[#E8EAED] font-bold" : "bg-[#292C30] text-[#9CA3AF]"
+                    className={`px-1.5 py-0.2 rounded text-[9px] font-mono cursor-pointer tabular-nums ${
+                      brushSize === s ? "bg-[#B87557] text-white font-bold" : "bg-[var(--su-glass-bg-control)] text-[var(--su-text-secondary)]"
                     }`}
                   >
                     {s}
@@ -899,15 +867,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               max={50}
               value={brushSize}
               onChange={(e) => setBrushSize(parseInt(e.target.value, 10))}
-              className="w-full accent-[#B87557] h-1.5 bg-[#292C30] rounded-lg cursor-pointer"
+              className="w-full accent-[#B87557] h-1.5 bg-[var(--su-glass-bg-control)] rounded-lg cursor-pointer"
             />
           </div>
 
           {/* Opacity slider */}
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[10px] text-[#9CA3AF] uppercase font-bold">
+            <div className="flex items-center justify-between text-[10px] text-[var(--su-text-muted)] uppercase font-bold">
               <span>Opacity</span>
-              <span className="font-mono">{Math.round(brushOpacity * 100)}%</span>
+              <span className="font-mono tabular-nums">{Math.round(brushOpacity * 100)}%</span>
             </div>
             <input
               type="range"
@@ -916,15 +884,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               step={0.05}
               value={brushOpacity}
               onChange={(e) => setBrushOpacity(parseFloat(e.target.value))}
-              className="w-full accent-[#B87557] h-1.5 bg-[#292C30] rounded-lg cursor-pointer"
+              className="w-full accent-[#B87557] h-1.5 bg-[var(--su-glass-bg-control)] rounded-lg cursor-pointer"
             />
           </div>
 
           {/* Smooth / Stabilizer */}
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[10px] text-[#9CA3AF] uppercase font-bold">
+            <div className="flex items-center justify-between text-[10px] text-[var(--su-text-muted)] uppercase font-bold">
               <span>Stabilizer / Smooth</span>
-              <span className="font-mono">{Math.round(brushSmooth * 100)}%</span>
+              <span className="font-mono tabular-nums">{Math.round(brushSmooth * 100)}%</span>
             </div>
             <input
               type="range"
@@ -933,17 +901,17 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               step={0.05}
               value={brushSmooth}
               onChange={(e) => setBrushSmooth(parseFloat(e.target.value))}
-              className="w-full accent-[#B87557] h-1.5 bg-[#292C30] rounded-lg cursor-pointer"
+              className="w-full accent-[#B87557] h-1.5 bg-[var(--su-glass-bg-control)] rounded-lg cursor-pointer"
             />
           </div>
 
           {/* Pressure Dynamic Toggle */}
           <div className="flex items-center justify-between pt-1">
-            <span className="font-bold text-[10px] uppercase text-[#9CA3AF]">Simulate Pressure</span>
+            <span className="font-bold text-[10px] uppercase text-[var(--su-text-muted)]">Simulate Pressure</span>
             <button
               onClick={() => setBrushPressure((p) => !p)}
               className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
-                brushPressure ? "bg-[#B87557] text-[#E8EAED]" : "bg-[#292C30] text-[#9CA3AF]"
+                brushPressure ? "bg-[#B87557] text-white" : "bg-[var(--su-glass-bg-control)] text-[var(--su-text-secondary)]"
               }`}
             >
               {brushPressure ? "ON" : "OFF"}
@@ -951,19 +919,19 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           </div>
 
           {/* Color swatches */}
-          <div className="space-y-1 pt-1 border-t border-[#35383C]/40 dark:border-[#35383C]">
-            <span className="font-bold text-[10px] uppercase text-[#9CA3AF]">Ink Color</span>
+          <div className="space-y-1 pt-1 border-t border-[var(--su-border)]">
+            <span className="font-bold text-[10px] uppercase text-[var(--su-text-muted)]">Ink Color</span>
             <div className="flex flex-wrap gap-1">
               {BRUSH_COLORS.map((c) => (
                 <button
                   key={c}
                   onClick={() => setBrushColor(c)}
                   className={`w-6 h-6 rounded-md border flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${
-                    brushColor === c ? "border-[#B87557] ring-2 ring-[#B87557]/40" : "border-black/15 dark:border-white/15"
+                    brushColor === c ? "border-[#B87557] ring-2 ring-[#B87557]/40" : "border-[var(--su-border)]"
                   }`}
                   style={{ backgroundColor: c }}
                 >
-                  {brushColor === c && <Check size={12} className={c === "#F5F5F5" ? "text-[#0B0D0F]" : "text-[#E8EAED]"} />}
+                  {brushColor === c && <Check size={12} className={c === "#F5F5F5" ? "text-[#0B0D0F]" : "text-white"} />}
                 </button>
               ))}
             </div>
@@ -975,20 +943,16 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       {railMode === "vector" && (
         <div
           id="contextual-vector-bar"
-          className={`foundry-panel pointer-events-auto w-68 p-3 rounded-lg border backdrop-blur-md shadow-2xl transition-colors duration-150 animate-in fade-in slide-in-from-left-2 space-y-3 text-xs ${
-            isDarkMode
-              ? "bg-[#17191C]/95 border-[#35383C] text-[#E8EAED] shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
-              : "bg-[#F2EFE7]/95 border-[#C7AE82]/60 text-[#17191C] shadow-[0_12px_36px_rgba(0,0,0,0.12)]"
-          }`}
+          className="foundry-panel sg-surface sg-layer-floating pointer-events-auto w-68 p-3 rounded-[14px] border text-[var(--su-text-primary)] transition-colors duration-150 animate-in fade-in slide-in-from-left-2 space-y-3 text-xs"
         >
           {/* Header */}
-          <div className="flex items-center justify-between font-bold text-[11px] uppercase tracking-wider pb-1.5 border-b border-[#35383C]/40 dark:border-[#35383C]">
+          <div className="flex items-center justify-between font-bold text-[11px] uppercase tracking-wider pb-1.5 border-b border-[var(--su-border)]">
             <span className="flex items-center gap-1.5 text-[#7E9B78]">
               <Compass size={14} />
               <span>Vector: {activeTool.replace("vector-", "")}</span>
             </span>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[#9CA3AF]">{vectorStrokeWidth}px</span>
+              <span className="font-mono text-[var(--su-text-muted)] tabular-nums">{vectorStrokeWidth}px</span>
               <button
                 onClick={() => {
                   setRailMode("select");
@@ -996,7 +960,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                     setActiveTool("select");
                   }
                 }}
-                className="p-0.5 rounded text-[#9CA3AF] hover:text-[#E8EAED] transition-colors cursor-pointer"
+                className="p-0.5 rounded text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] transition-colors cursor-pointer"
                 title="Exit Vector Mode"
               >
                 <X size={13} />
@@ -1065,8 +1029,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 <button
                   key={w}
                   onClick={() => setVectorStrokeWidth(w)}
-                  className={`flex-1 py-0.5 rounded text-[10px] font-mono cursor-pointer transition-colors ${
-                    vectorStrokeWidth === w ? "bg-[#39E58C] text-[#0B0D0F] font-bold" : "bg-[#292C30] text-[#9CA3AF]"
+                  className={`flex-1 py-0.5 rounded text-[10px] font-mono cursor-pointer transition-colors tabular-nums ${
+                    vectorStrokeWidth === w ? "bg-[#39E58C] text-[#0B0D0F] font-bold" : "bg-[var(--su-glass-bg-control)] text-[var(--su-text-secondary)]"
                   }`}
                 >
                   {w}px
@@ -1076,13 +1040,13 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           </div>
 
           {/* Boolean Operations (Union, Subtract, Intersect, Exclude) */}
-          <div className="space-y-1 pt-1 border-t border-[#35383C]/40 dark:border-[#35383C]">
-            <span className="font-bold text-[10px] uppercase text-[#9CA3AF]">Boolean Tools</span>
+          <div className="space-y-1 pt-1 border-t border-[var(--su-border)]">
+            <span className="font-bold text-[10px] uppercase text-[var(--su-text-muted)]">Boolean Tools</span>
             <div className="grid grid-cols-4 gap-1">
               <button
                 onClick={() => onBooleanOp?.("union")}
                 disabled={!canPerformBoolean}
-                className="foundry-control p-1.5 rounded-lg bg-[#292C30] hover:bg-[#35383C] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[#E8EAED]"
+                className="foundry-control p-1.5 rounded-[8px] bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[var(--su-text-primary)]"
                 title="Union (Combine paths)"
               >
                 <Combine size={13} />
@@ -1091,7 +1055,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <button
                 onClick={() => onBooleanOp?.("subtract")}
                 disabled={!canPerformBoolean}
-                className="foundry-control p-1.5 rounded-lg bg-[#292C30] hover:bg-[#35383C] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[#E8EAED]"
+                className="foundry-control p-1.5 rounded-[8px] bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[var(--su-text-primary)]"
                 title="Subtract (Cut top from bottom)"
               >
                 <Scissors size={13} />
@@ -1100,7 +1064,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <button
                 onClick={() => onBooleanOp?.("intersect")}
                 disabled={!canPerformBoolean}
-                className="foundry-control p-1.5 rounded-lg bg-[#292C30] hover:bg-[#35383C] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[#E8EAED]"
+                className="foundry-control p-1.5 rounded-[8px] bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[var(--su-text-primary)]"
                 title="Intersect (Keep overlap)"
               >
                 <Layers size={13} />
@@ -1109,7 +1073,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <button
                 onClick={() => onBooleanOp?.("exclude")}
                 disabled={!canPerformBoolean}
-                className="foundry-control p-1.5 rounded-lg bg-[#292C30] hover:bg-[#35383C] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[#E8EAED]"
+                className="foundry-control p-1.5 rounded-[8px] bg-[var(--su-glass-bg-control)] hover:bg-[var(--su-glass-bg-control-hover)] disabled:opacity-30 disabled:pointer-events-none transition-colors flex flex-col items-center gap-0.5 cursor-pointer text-[var(--su-text-primary)]"
                 title="Exclude (Remove overlap)"
               >
                 <Split size={13} />

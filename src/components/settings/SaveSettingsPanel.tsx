@@ -45,7 +45,7 @@ export const SaveSettingsPanel: React.FC<{ panelProps?: SaveSettingsPanelProps }
 
   if (!(boardId && elements && onSaveNow && onBoardChanged)) {
     return (
-      <div className="text-xs text-[#9CA3AF]">Save state is unavailable until the board is connected.</div>
+      <div className="text-xs text-[var(--su-text-muted)]">Save state is unavailable until the board is connected.</div>
     );
   }
   return (

@@ -1,57 +1,124 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 @source "../../Slate/apps/slate-ai-intelligence-toolkit/src/design-engine";
 
 @theme {
-  --color-foundry-canvas: #0B0D0F;
-  --color-foundry-nav: #17191C;
-  --color-foundry-panels: #222427;
-  --color-foundry-surfaces: #292C30;
+  --color-foundry-canvas: #0B0D10;
+  --color-foundry-nav: #16181D;
+  --color-foundry-panels: #1C1F24;
+  --color-foundry-surfaces: #24272D;
   --color-foundry-borders: #35383C;
-  --color-foundry-primary-text: #E8EAED;
-  --color-foundry-secondary-text: #9CA3AF;
+  --color-foundry-primary-text: #F1F3F6;
+  --color-foundry-secondary-text: #B0B7C2;
   --color-foundry-selection: #BCE5F8;
   --color-foundry-success: #39E58C;
 }
 
 body {
-  background-color: #0B0D0F;
-  color: #E8EAED;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--su-bg-canvas, #0B0D10);
+  color: var(--su-text-primary, #F1F3F6);
+  font-family: var(--su-font-sans, "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   margin: 0;
   padding: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* UI-STD-001 Phase 9 — scoped visual primitives.
-   These classes are intentionally opt-in: canvas geometry, connector paths,
-   dragging and resizing do not inherit animation transitions. */
+/* Unified Glass & Surface Design System */
 :root {
-  /* Phase 6: these now alias the shared student tokens (styles/student-ui.css). Same values as before. */
-  --foundry-ui-bg: var(--su-bg-nav, #17191C);
-  --foundry-ui-panel: var(--su-bg-panel, #222427);
-  --foundry-ui-elevated: var(--su-bg-surface, #292C30);
-  --foundry-ui-border: var(--su-border, #35383C);
-  --foundry-ui-text: var(--su-text-primary, #E8EAED);
-  --foundry-ui-secondary: #9CA3AF;
+  --foundry-ui-bg: var(--su-bg-nav, #16181D);
+  --foundry-ui-panel: var(--su-bg-panel, #1C1F24);
+  --foundry-ui-elevated: var(--su-bg-surface, #24272D);
+  --foundry-ui-border: var(--su-border, rgba(255, 255, 255, 0.10));
+  --foundry-ui-text: var(--su-text-primary, #F1F3F6);
+  --foundry-ui-secondary: var(--su-text-secondary, #B0B7C2);
   --foundry-ui-accent: var(--su-accent, #BCE5F8);
   --foundry-ui-control-height: var(--su-control-h, 32px);
-  --foundry-ui-radius: var(--su-radius-md, 8px);
-  --foundry-ui-control-radius: var(--su-radius-sm, 6px);
+  --foundry-ui-radius: var(--su-radius-lg, 14px);
+  --foundry-ui-control-radius: var(--su-radius-sm, 8px);
   --foundry-ui-transition: 150ms;
 }
 
+/* Reusable Glass Surface Primitives (backed by --su-* and --sg-* tokens) */
+.foundry-glass {
+  --sg-layer-solid: var(--su-bg-nav);
+  background: var(--sg-tint-floating, var(--su-bg-nav));
+  backdrop-filter: blur(var(--sg-blur-floating, 16px)) saturate(var(--sg-backdrop-saturate, 1.35));
+  -webkit-backdrop-filter: blur(var(--sg-blur-floating, 16px)) saturate(var(--sg-backdrop-saturate, 1.35));
+  border-color: var(--su-glass-border, var(--su-border));
+  box-shadow: var(--su-shadow-md);
+}
+
+.foundry-glass-raised {
+  --sg-layer-solid: var(--su-bg-surface);
+  background: var(--sg-tint-raised, var(--su-bg-surface));
+  backdrop-filter: blur(var(--sg-blur-raised, 10px)) saturate(var(--sg-backdrop-saturate, 1.35));
+  -webkit-backdrop-filter: blur(var(--sg-blur-raised, 10px)) saturate(var(--sg-backdrop-saturate, 1.35));
+  border-color: var(--su-glass-border, var(--su-border));
+  box-shadow: var(--su-shadow-sm);
+}
+
+.foundry-glass-popover {
+  --sg-layer-solid: var(--su-bg-elevated);
+  background: var(--sg-tint-popover, var(--su-bg-elevated));
+  backdrop-filter: blur(var(--sg-blur-popover, 20px)) saturate(var(--sg-backdrop-saturate, 1.35));
+  -webkit-backdrop-filter: blur(var(--sg-blur-popover, 20px)) saturate(var(--sg-backdrop-saturate, 1.35));
+  border-color: var(--su-glass-border-strong, var(--su-border-strong));
+  box-shadow: var(--su-shadow-md);
+}
+
+.foundry-glass-modal {
+  --sg-layer-solid: var(--su-bg-panel);
+  background: var(--sg-tint-modal, var(--su-bg-panel));
+  backdrop-filter: blur(var(--sg-blur-modal, 24px)) saturate(var(--sg-backdrop-saturate, 1.35));
+  -webkit-backdrop-filter: blur(var(--sg-blur-modal, 24px)) saturate(var(--sg-backdrop-saturate, 1.35));
+  border-color: var(--su-glass-border-strong, var(--su-border-strong));
+  box-shadow: var(--su-shadow-lg);
+}
+
+.foundry-glass-content {
+  background: var(--su-bg-panel);
+  border-color: var(--su-border);
+  color: var(--su-text-primary);
+}
+
+.foundry-glass-input {
+  background: var(--su-glass-bg-control, var(--su-bg-surface));
+  border: 1px solid var(--su-border);
+  border-radius: var(--foundry-ui-control-radius);
+  color: var(--su-text-primary);
+  transition: border-color var(--foundry-ui-transition) var(--su-ease, ease),
+    background-color var(--foundry-ui-transition) var(--su-ease, ease);
+}
+
+.foundry-glass-input:hover {
+  border-color: var(--su-border-strong);
+}
+
+.foundry-glass-input:focus {
+  border-color: var(--su-focus-ring);
+  outline: none;
+}
+
 .foundry-panel {
+  --sg-layer-solid: var(--su-bg-panel);
   border-radius: var(--foundry-ui-radius);
-  border-color: var(--foundry-ui-border);
+  border-color: var(--su-glass-border, var(--su-border));
+  background: var(--sg-tint-modal, var(--su-bg-panel));
+  backdrop-filter: blur(var(--sg-blur-floating, 16px)) saturate(var(--sg-backdrop-saturate, 1.35));
+  -webkit-backdrop-filter: blur(var(--sg-blur-floating, 16px)) saturate(var(--sg-backdrop-saturate, 1.35));
+  box-shadow: var(--su-shadow-lg);
 }
 
 .foundry-header {
-  border-color: var(--foundry-ui-border);
+  --sg-layer-solid: var(--su-bg-nav);
+  border-color: var(--su-glass-border, var(--su-border));
+  background: var(--sg-tint-floating, var(--su-bg-nav));
+  backdrop-filter: blur(var(--sg-blur-floating, 16px)) saturate(var(--sg-backdrop-saturate, 1.35));
+  -webkit-backdrop-filter: blur(var(--sg-blur-floating, 16px)) saturate(var(--sg-backdrop-saturate, 1.35));
+  box-shadow: var(--su-shadow-sm);
 }
 
-/* Phase 6A: on narrow screens the header wraps onto two rows instead of
-   pushing its right-hand controls off-screen. The canvas inset is measured
-   from the header's real bottom edge (utils/layout.ts), so the canvas moves
-   down with it. Desktop widths keep the single 48 px row. */
 @media (max-width: 760px) {
   #canvas-main-header {
     height: auto;
@@ -72,15 +139,18 @@ body {
 .foundry-panel-header {
   min-height: var(--foundry-ui-control-height);
   border-radius: var(--foundry-ui-radius) var(--foundry-ui-radius) 0 0;
+  background: var(--su-glass-sheen, rgba(255, 255, 255, 0.04));
+  border-color: var(--su-border);
 }
 
 .foundry-control {
   min-height: var(--foundry-ui-control-height);
   border-radius: var(--foundry-ui-control-radius);
-  transition: background-color var(--foundry-ui-transition) ease,
-    color var(--foundry-ui-transition) ease,
-    border-color var(--foundry-ui-transition) ease,
-    box-shadow var(--foundry-ui-transition) ease;
+  transition: background-color var(--foundry-ui-transition) var(--su-ease, ease),
+    color var(--foundry-ui-transition) var(--su-ease, ease),
+    border-color var(--foundry-ui-transition) var(--su-ease, ease),
+    box-shadow var(--foundry-ui-transition) var(--su-ease, ease),
+    transform var(--foundry-ui-transition) var(--su-ease, ease);
 }
 
 .foundry-icon-button {
@@ -92,24 +162,30 @@ body {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: background-color var(--foundry-ui-transition) ease,
-    color var(--foundry-ui-transition) ease,
-    box-shadow var(--foundry-ui-transition) ease;
+  transition: background-color var(--foundry-ui-transition) var(--su-ease, ease),
+    color var(--foundry-ui-transition) var(--su-ease, ease),
+    box-shadow var(--foundry-ui-transition) var(--su-ease, ease),
+    transform var(--foundry-ui-transition) var(--su-ease, ease);
 }
 
 .foundry-menu {
+  --sg-layer-solid: var(--su-bg-elevated);
   border-radius: var(--foundry-ui-radius);
-  border-color: var(--foundry-ui-border);
-  transition: background-color var(--foundry-ui-transition) ease,
-    border-color var(--foundry-ui-transition) ease,
-    box-shadow var(--foundry-ui-transition) ease;
+  border-color: var(--su-glass-border-strong, var(--su-border-strong));
+  background: var(--sg-tint-popover, var(--su-bg-elevated));
+  backdrop-filter: blur(var(--sg-blur-popover, 20px)) saturate(var(--sg-backdrop-saturate, 1.35));
+  -webkit-backdrop-filter: blur(var(--sg-blur-popover, 20px)) saturate(var(--sg-backdrop-saturate, 1.35));
+  box-shadow: var(--su-shadow-md);
+  transition: background-color var(--foundry-ui-transition) var(--su-ease, ease),
+    border-color var(--foundry-ui-transition) var(--su-ease, ease),
+    box-shadow var(--foundry-ui-transition) var(--su-ease, ease);
 }
 
 .foundry-menu-item {
   min-height: var(--foundry-ui-control-height);
   border-radius: var(--foundry-ui-control-radius);
-  transition: background-color var(--foundry-ui-transition) ease,
-    color var(--foundry-ui-transition) ease;
+  transition: background-color var(--foundry-ui-transition) var(--su-ease, ease),
+    color var(--foundry-ui-transition) var(--su-ease, ease);
 }
 
 .foundry-document-card,
@@ -125,21 +201,38 @@ body {
 
 .foundry-scroll-area {
   scrollbar-width: thin;
-  scrollbar-color: var(--foundry-ui-border) transparent;
+  scrollbar-color: var(--su-border-strong) transparent;
 }
 
 .foundry-scroll-area::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 .foundry-scroll-area::-webkit-scrollbar-thumb {
-  background: var(--foundry-ui-border);
-  border-radius: 4px;
+  background: var(--su-border-strong);
+  border-radius: 999px;
 }
 
 .foundry-scroll-area::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* Tabular numerals helper */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle ambient wallpaper drift (GPU compositor transform only, paused on reduced motion) */
+@keyframes foundryAmbientDrift {
+  0% { transform: scale(1.04) translate3d(0, 0, 0); }
+  50% { transform: scale(1.08) translate3d(-1.5%, 1.2%, 0); }
+  100% { transform: scale(1.04) translate3d(0, 0, 0); }
+}
+
+.foundry-ambient-animated {
+  animation: foundryAmbientDrift 32s ease-in-out infinite;
+  will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -149,7 +242,230 @@ body {
   .foundry-menu-item {
     transition: none;
   }
+  .foundry-ambient-animated {
+    animation: none !important;
+  }
+}
+
+:root[data-su-reduce-motion="true"] .foundry-ambient-animated {
+  animation: none !important;
 }
 
 /* While a canvas drag is in progress, embedded app iframes must not capture the pointer. */
 body.foundry-canvas-dragging iframe { pointer-events: none !important; }
+
+/* ==========================================================================================
+ * UI-10 — Unified Panel Frame System
+ * Glass title bar + solid readable body, focus elevation, variants, corner grip & fallbacks.
+ * ========================================================================================== */
+:root {
+  --fp-radius-compact: 12px;
+  --fp-radius-standard: 14px;
+  --fp-radius-large: 18px;
+  --fp-header-h-compact: 36px;
+  --fp-header-h-standard: 42px;
+  --fp-header-h-large: 44px;
+  --fp-border: rgba(255, 255, 255, 0.11);
+  --fp-border-focus: color-mix(in srgb, var(--su-accent, #BCE5F8) 46%, rgba(255, 255, 255, 0.18));
+  --fp-shadow-inactive: 0 10px 28px rgba(0, 0, 0, 0.32), 0 1px 0 rgba(255, 255, 255, 0.05) inset;
+  --fp-shadow-focus: 0 20px 52px rgba(0, 0, 0, 0.52), 0 0 0 1px color-mix(in srgb, var(--su-accent, #BCE5F8) 28%, transparent), 0 1px 0 rgba(255, 255, 255, 0.1) inset;
+  --fp-header-bg: color-mix(in srgb, var(--su-bg-nav, #16181D) 80%, transparent);
+  --fp-header-bg-focus: color-mix(in srgb, var(--su-bg-nav, #16181D) 86%, var(--su-accent, #BCE5F8) 6%);
+  --fp-header-bg-solid: var(--su-bg-nav, #16181D);
+  --fp-header-blur: blur(16px) saturate(1.35);
+  --fp-body-bg: var(--su-bg-panel, #1C1F24);
+  --fp-divider: var(--su-border, rgba(255, 255, 255, 0.09));
+}
+
+.foundry-frame {
+  --fp-radius: var(--fp-radius-standard);
+  --fp-header-h: var(--fp-header-h-standard);
+  border-radius: var(--fp-radius);
+  border: 1px solid var(--fp-border);
+  background: var(--fp-body-bg);
+  box-shadow: var(--fp-shadow-inactive);
+  color: var(--su-text-primary, #F1F3F6);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition:
+    border-color var(--foundry-ui-transition, 150ms) var(--su-ease, ease),
+    box-shadow var(--foundry-ui-transition, 150ms) var(--su-ease, ease);
+}
+
+.foundry-frame[data-fp-variant="compact"] {
+  --fp-radius: var(--fp-radius-compact);
+  --fp-header-h: var(--fp-header-h-compact);
+}
+
+.foundry-frame[data-fp-variant="standard"] {
+  --fp-radius: var(--fp-radius-standard);
+  --fp-header-h: var(--fp-header-h-standard);
+}
+
+.foundry-frame[data-fp-variant="large"] {
+  --fp-radius: var(--fp-radius-large);
+  --fp-header-h: var(--fp-header-h-large);
+}
+
+.foundry-frame[data-fp-variant="frameless"] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.foundry-frame[data-fp-focused="true"],
+.foundry-frame:not([data-fp-focused="false"]):focus-within {
+  border-color: var(--fp-border-focus);
+  box-shadow: var(--fp-shadow-focus);
+}
+
+.foundry-frame[data-fp-variant="frameless"][data-fp-focused="true"],
+.foundry-frame[data-fp-variant="frameless"]:focus-within {
+  border: 0;
+  box-shadow: none;
+}
+
+.foundry-frame__header {
+  height: var(--fp-header-h);
+  min-height: var(--fp-header-h);
+  border-radius: calc(var(--fp-radius) - 1px) calc(var(--fp-radius) - 1px) 0 0;
+  background: var(--fp-header-bg);
+  -webkit-backdrop-filter: blur(16px) saturate(1.35);
+  backdrop-filter: blur(16px) saturate(1.35);
+  border-bottom: 1px solid var(--fp-divider);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: background-color var(--foundry-ui-transition, 150ms) var(--su-ease, ease);
+}
+
+.foundry-frame[data-fp-minimized="true"] .foundry-frame__header {
+  border-radius: calc(var(--fp-radius) - 1px);
+  border-bottom-color: transparent;
+}
+
+.foundry-frame[data-fp-focused="true"] .foundry-frame__header {
+  background: var(--fp-header-bg-focus);
+}
+
+.foundry-frame__body {
+  background: var(--fp-body-bg);
+  color: var(--su-text-primary, #F1F3F6);
+  border-radius: 0 0 calc(var(--fp-radius) - 1px) calc(var(--fp-radius) - 1px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.foundry-frame__control {
+  width: 28px;
+  height: 26px;
+  min-width: 28px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--su-text-secondary, #B0B7C2);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.foundry-frame__control:hover {
+  background: var(--su-glass-bg-control-hover, rgba(255, 255, 255, 0.09));
+  color: var(--su-text-primary, #F1F3F6);
+}
+
+.foundry-frame__control:focus-visible {
+  outline: 2px solid var(--su-focus-ring, var(--su-accent, #BCE5F8));
+  outline-offset: 1px;
+}
+
+.foundry-frame__control--close:hover {
+  background: rgba(239, 68, 68, 0.85);
+  color: #fff;
+}
+
+/* Subtle bottom-right diagonal corner resize grip */
+.foundry-frame__grip {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  opacity: 0.45;
+  background: linear-gradient(
+    135deg,
+    transparent 45%,
+    var(--su-text-muted, #8A93A2) 45%,
+    var(--su-text-muted, #8A93A2) 55%,
+    transparent 55%,
+    transparent 70%,
+    var(--su-text-muted, #8A93A2) 70%,
+    var(--su-text-muted, #8A93A2) 80%,
+    transparent 80%
+  );
+  transition: opacity 140ms ease;
+}
+
+.foundry-frame__resize-se:hover .foundry-frame__grip,
+.foundry-frame__resize-se:focus-visible .foundry-frame__grip {
+  opacity: 0.95;
+}
+
+.foundry-frame__resize-se:focus-visible {
+  outline: 2px solid var(--su-focus-ring, var(--su-accent, #BCE5F8));
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+/* Unified loading / error / empty state inside panel bodies */
+.foundry-frame__state {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  background: var(--fp-body-bg);
+  color: var(--su-text-secondary, #B0B7C2);
+}
+
+/* Reduced transparency & solid-surface fallback */
+@media (prefers-reduced-transparency: reduce) {
+  .foundry-frame__header {
+    background: var(--fp-header-bg-solid) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+html[data-sg-reduce-transparency="true"] .foundry-frame__header,
+:root[data-sg-reduce-transparency="true"] .foundry-frame__header {
+  background: var(--fp-header-bg-solid) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .foundry-frame,
+  .foundry-frame__header,
+  .foundry-frame__control,
+  .foundry-frame__grip {
+    transition: none !important;
+  }
+}
+
+:root[data-su-reduce-motion="true"] .foundry-frame,
+:root[data-su-reduce-motion="true"] .foundry-frame__header,
+:root[data-su-reduce-motion="true"] .foundry-frame__control,
+:root[data-su-reduce-motion="true"] .foundry-frame__grip {
+  transition: none !important;
+}
+

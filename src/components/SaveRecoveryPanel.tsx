@@ -114,13 +114,13 @@ export const SaveRecoveryPanel: React.FC<SaveRecoveryPanelProps> = ({
   };
 
   const preferenceToggle = (key: keyof FoundrySettings["saveRecovery"], label: string) => (
-    <label className="flex items-center justify-between gap-3 text-xs text-[#E8EAED] cursor-pointer">
+    <label className="flex items-center justify-between gap-3 text-xs text-[var(--su-text-primary)] cursor-pointer">
       <span>{label}</span>
       <input
         type="checkbox"
         checked={Boolean(settings.saveRecovery[key])}
         onChange={(event) => updatePreferences({ [key]: event.target.checked } as Partial<FoundrySettings["saveRecovery"]>)}
-        className="accent-[#BCE5F8]"
+        style={{ accentColor: "var(--su-accent)" }}
       />
     </label>
   );
@@ -136,86 +136,86 @@ export const SaveRecoveryPanel: React.FC<SaveRecoveryPanelProps> = ({
         {preferenceToggle("automaticCheckpoints", "Automatic checkpoints")}
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <label className="text-[11px] text-[#9CA3AF]">
+        <label className="text-[11px] text-[var(--su-text-secondary)]">
           Save interval
           <select
             value={settings.saveRecovery.saveIntervalSeconds}
             onChange={(event) => updatePreferences({ saveIntervalSeconds: Number(event.target.value) })}
-            className="foundry-control mt-1 w-full bg-[#17191C] border border-[#35383C] rounded-lg px-2 py-1.5 text-xs text-[#E8EAED]"
+            className="foundry-glass-input mt-1 w-full px-2 py-1.5 text-xs text-[var(--su-text-primary)]"
           >
-            {[5, 10, 30, 60].map((value) => <option key={value} value={value}>{value}s</option>)}
+            {[5, 10, 30, 60].map((value) => <option key={value} value={value} className="bg-[var(--su-bg-panel)]">{value}s</option>)}
           </select>
         </label>
-        <label className="text-[11px] text-[#9CA3AF]">
+        <label className="text-[11px] text-[var(--su-text-secondary)]">
           Checkpoint interval
           <select
             value={settings.saveRecovery.checkpointIntervalMinutes}
             onChange={(event) => updatePreferences({ checkpointIntervalMinutes: Number(event.target.value) })}
-            className="foundry-control mt-1 w-full bg-[#17191C] border border-[#35383C] rounded-lg px-2 py-1.5 text-xs text-[#E8EAED]"
+            className="foundry-glass-input mt-1 w-full px-2 py-1.5 text-xs text-[var(--su-text-primary)]"
           >
-            {[5, 15, 30, 60].map((value) => <option key={value} value={value}>{value}m</option>)}
+            {[5, 15, 30, 60].map((value) => <option key={value} value={value} className="bg-[var(--su-bg-panel)]">{value}m</option>)}
           </select>
         </label>
-        <label className="text-[11px] text-[#9CA3AF]">
+        <label className="text-[11px] text-[var(--su-text-secondary)]">
           Checkpoint retention
           <select
             value={settings.saveRecovery.checkpointRetention}
             onChange={(event) => updatePreferences({ checkpointRetention: Number(event.target.value) })}
-            className="foundry-control mt-1 w-full bg-[#17191C] border border-[#35383C] rounded-lg px-2 py-1.5 text-xs text-[#E8EAED]"
+            className="foundry-glass-input mt-1 w-full px-2 py-1.5 text-xs text-[var(--su-text-primary)]"
           >
-            {[10, 20, 50, 100].map((value) => <option key={value} value={value}>{value} versions</option>)}
+            {[10, 20, 50, 100].map((value) => <option key={value} value={value} className="bg-[var(--su-bg-panel)]">{value} versions</option>)}
           </select>
         </label>
       </div>
 
-      <div className="rounded-lg border border-[#35383C] bg-[#17191C] p-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
-        <div><div className="font-mono text-[#E8EAED]">{diagnostics?.revision ?? boardRevision}</div><div className="text-[10px] text-[#9CA3AF] uppercase">Board revision</div></div>
-        <div><div className="font-mono text-[#E8EAED]">{diagnostics?.pendingOperations ?? pendingSaveCount}</div><div className="text-[10px] text-[#9CA3AF] uppercase">Pending operations</div></div>
-        <div><div className="font-mono text-[#E8EAED]">{diagnostics?.failedOperations ?? saveErrors}</div><div className="text-[10px] text-[#9CA3AF] uppercase">Failed operations</div></div>
-        <div><div className="font-mono text-[#E8EAED]">{drafts.length}</div><div className="text-[10px] text-[#9CA3AF] uppercase">Recovery drafts</div></div>
-        <div className="col-span-2 md:col-span-4 text-[11px] text-[#9CA3AF]">
-          Last confirmed save: <span className="text-[#E8EAED]">{formatTime(lastSavedAt || diagnostics?.lastSavedAt)}</span>
-          {lastSaveError || diagnostics?.lastSaveError ? <span className="text-[#F87171] ml-2">{lastSaveError || diagnostics?.lastSaveError}</span> : null}
+      <div className="rounded-lg border border-[var(--su-border)] bg-[var(--su-glass-bg-control)] p-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
+        <div><div className="font-mono tabular-nums text-[var(--su-text-primary)]">{diagnostics?.revision ?? boardRevision}</div><div className="text-[10px] text-[var(--su-text-muted)] uppercase">Board revision</div></div>
+        <div><div className="font-mono tabular-nums text-[var(--su-text-primary)]">{diagnostics?.pendingOperations ?? pendingSaveCount}</div><div className="text-[10px] text-[var(--su-text-muted)] uppercase">Pending operations</div></div>
+        <div><div className="font-mono tabular-nums text-[var(--su-text-primary)]">{diagnostics?.failedOperations ?? saveErrors}</div><div className="text-[10px] text-[var(--su-text-muted)] uppercase">Failed operations</div></div>
+        <div><div className="font-mono tabular-nums text-[var(--su-text-primary)]">{drafts.length}</div><div className="text-[10px] text-[var(--su-text-muted)] uppercase">Recovery drafts</div></div>
+        <div className="col-span-2 md:col-span-4 text-[11px] text-[var(--su-text-secondary)]">
+          Last confirmed save: <span className="text-[var(--su-text-primary)] tabular-nums">{formatTime(lastSavedAt || diagnostics?.lastSavedAt)}</span>
+          {lastSaveError || diagnostics?.lastSaveError ? <span className="text-[var(--su-error)] ml-2">{lastSaveError || diagnostics?.lastSaveError}</span> : null}
         </div>
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button disabled={busy} onClick={() => void run(onSaveNow, "Save confirmed")} className="foundry-control px-3 py-1.5 rounded-lg text-xs bg-[#BCE5F8] text-[#0B0D0F] disabled:opacity-40 cursor-pointer">
-          <Save size={13} className="inline mr-1.5" />Save Now
+        <button disabled={busy} onClick={() => void run(onSaveNow, "Save confirmed")} className="su-btn su-btn--primary !text-xs">
+          <Save size={13} className="inline mr-1" />Save Now
         </button>
-        <button disabled={busy} onClick={() => void run(() => saveStateManager.createCheckpoint(boardId, checkpointName, "manual", settings.saveRecovery.checkpointRetention), "Checkpoint created")} className="foundry-control px-3 py-1.5 rounded-lg text-xs bg-[#292C30] text-[#E8EAED] border border-[#35383C] disabled:opacity-40 cursor-pointer">
+        <button disabled={busy} onClick={() => void run(() => saveStateManager.createCheckpoint(boardId, checkpointName, "manual", settings.saveRecovery.checkpointRetention), "Checkpoint created")} className="su-btn !text-xs">
           Create Checkpoint
         </button>
-        <button onClick={() => setView("history")} className="foundry-control px-3 py-1.5 rounded-lg text-xs bg-[#292C30] text-[#E8EAED] border border-[#35383C] cursor-pointer">
-          <History size={13} className="inline mr-1.5" />Version History
+        <button onClick={() => setView("history")} className="su-btn !text-xs">
+          <History size={13} className="inline mr-1" />Version History
         </button>
-        <button onClick={() => setView("recovery")} className="foundry-control px-3 py-1.5 rounded-lg text-xs bg-[#292C30] text-[#E8EAED] border border-[#35383C] cursor-pointer">
-          <ShieldCheck size={13} className="inline mr-1.5" />Recovery
+        <button onClick={() => setView("recovery")} className="su-btn !text-xs">
+          <ShieldCheck size={13} className="inline mr-1" />Recovery
         </button>
       </div>
-      <input value={checkpointName} onChange={(event) => setCheckpointName(event.target.value)} placeholder="Optional checkpoint name" className="foundry-control w-full bg-[#17191C] border border-[#35383C] rounded-lg px-3 py-1.5 text-xs text-[#E8EAED] outline-none focus:border-[#BCE5F8]" />
+      <input value={checkpointName} onChange={(event) => setCheckpointName(event.target.value)} placeholder="Optional checkpoint name" className="foundry-glass-input w-full px-3 py-1.5 text-xs outline-none" />
     </div>
   );
 
   const renderHistory = () => (
     <div className="space-y-2">
-      <button onClick={() => setView("settings")} className="text-[11px] text-[#BCE5F8] cursor-pointer">← Save & Recovery settings</button>
-      {checkpoints.length === 0 && <div className="text-xs text-[#9CA3AF] p-3">No checkpoints yet. Create one or enable automatic checkpoints.</div>}
+      <button onClick={() => setView("settings")} className="text-[11px] text-[var(--su-text-link)] cursor-pointer">← Save & Recovery settings</button>
+      {checkpoints.length === 0 && <div className="text-xs text-[var(--su-text-muted)] p-3">No checkpoints yet. Create one or enable automatic checkpoints.</div>}
       {checkpoints.map((checkpoint) => (
-        <div key={checkpoint.checkpointId} className="rounded-lg border border-[#35383C] bg-[#17191C] p-3">
+        <div key={checkpoint.checkpointId} className="rounded-lg border border-[var(--su-border)] bg-[var(--su-glass-bg-control)] p-3">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="text-xs font-medium text-[#E8EAED]">{checkpoint.name}</div>
-              <div className="text-[10px] text-[#9CA3AF] mt-1">
+              <div className="text-xs font-medium text-[var(--su-text-primary)]">{checkpoint.name}</div>
+              <div className="text-[10px] text-[var(--su-text-muted)] mt-1 tabular-nums">
                 {formatTime(checkpoint.createdAt)} · revision {checkpoint.revision} · {checkpoint.elementCount} elements · {checkpoint.relationshipCount} relationships
               </div>
             </div>
-            <span className="text-[10px] text-[#9CA3AF] uppercase">{checkpoint.reason}</span>
+            <span className="text-[10px] text-[var(--su-text-muted)] uppercase">{checkpoint.reason}</span>
           </div>
           <div className="flex flex-wrap gap-1.5 mt-2">
-            <button onClick={() => void run(() => saveStateManager.getCheckpoint(boardId, checkpoint.checkpointId).then((result) => { setPreview({ kind: "checkpoint", data: result.checkpoint }); return result; }), "Preview ready")} className="foundry-control px-2 py-1 rounded-md text-[11px] bg-[#292C30] text-[#BCE5F8] border border-[#35383C] cursor-pointer"><Eye size={12} className="inline mr-1" />Preview</button>
-            <button disabled={busy} onClick={() => void runRecovery(() => saveStateManager.restoreCheckpoint(boardId, checkpoint.checkpointId), "Checkpoint restored; current state was preserved").then((result) => { if (result) onBoardChanged(); })} className="foundry-control px-2 py-1 rounded-md text-[11px] bg-[#292C30] text-[#E8EAED] border border-[#35383C] disabled:opacity-40 cursor-pointer"><RotateCcw size={12} className="inline mr-1" />Restore</button>
-            <button disabled={busy} onClick={() => void run(() => saveStateManager.saveCheckpointAs(boardId, checkpoint.checkpointId), "Independent board created").then((result) => { if (!result) return; if (result?.board?.id) onOpenBoard?.(result.board.id); else onBoardChanged(); })} className="foundry-control px-2 py-1 rounded-md text-[11px] bg-[#292C30] text-[#E8EAED] border border-[#35383C] disabled:opacity-40 cursor-pointer"><Copy size={12} className="inline mr-1" />Save As</button>
+            <button onClick={() => void run(() => saveStateManager.getCheckpoint(boardId, checkpoint.checkpointId).then((result) => { setPreview({ kind: "checkpoint", data: result.checkpoint }); return result; }), "Preview ready")} className="su-btn !min-h-7 !px-2 !text-[11px] text-[var(--su-text-link)]"><Eye size={12} className="inline mr-1" />Preview</button>
+            <button disabled={busy} onClick={() => void runRecovery(() => saveStateManager.restoreCheckpoint(boardId, checkpoint.checkpointId), "Checkpoint restored; current state was preserved").then((result) => { if (result) onBoardChanged(); })} className="su-btn !min-h-7 !px-2 !text-[11px]"><RotateCcw size={12} className="inline mr-1" />Restore</button>
+            <button disabled={busy} onClick={() => void run(() => saveStateManager.saveCheckpointAs(boardId, checkpoint.checkpointId), "Independent board created").then((result) => { if (!result) return; if (result?.board?.id) onOpenBoard?.(result.board.id); else onBoardChanged(); })} className="su-btn !min-h-7 !px-2 !text-[11px]"><Copy size={12} className="inline mr-1" />Save As</button>
           </div>
         </div>
       ))}
@@ -224,18 +224,18 @@ export const SaveRecoveryPanel: React.FC<SaveRecoveryPanelProps> = ({
 
   const renderRecovery = () => (
     <div className="space-y-2">
-      <button onClick={() => setView("settings")} className="text-[11px] text-[#BCE5F8] cursor-pointer">← Save & Recovery settings</button>
-      {drafts.length === 0 && <div className="text-xs text-[#9CA3AF] p-3">No recovery drafts for this session. Pending work is retained when a save cannot be confirmed.</div>}
+      <button onClick={() => setView("settings")} className="text-[11px] text-[var(--su-text-link)] cursor-pointer">← Save & Recovery settings</button>
+      {drafts.length === 0 && <div className="text-xs text-[var(--su-text-muted)] p-3">No recovery drafts for this session. Pending work is retained when a save cannot be confirmed.</div>}
       {drafts.map((draft) => (
-        <div key={draft.draftId} className="rounded-lg border border-amber-500/30 bg-[#17191C] p-3">
-          <div className="text-xs font-medium text-[#E8EAED]">Recovery draft · {draft.elementCount} elements</div>
-          <div className="text-[10px] text-[#9CA3AF] mt-1">
+        <div key={draft.draftId} className="rounded-lg border border-[var(--su-warning)] bg-[var(--su-warning-soft)] p-3">
+          <div className="text-xs font-medium text-[var(--su-text-primary)]">Recovery draft · {draft.elementCount} elements</div>
+          <div className="text-[10px] text-[var(--su-text-secondary)] mt-1 tabular-nums">
             Updated {formatTime(draft.updatedAt)} · base revision {draft.baseRevision} · current revision {diagnostics?.revision ?? boardRevision} · {draft.pendingCount} pending
           </div>
           <div className="flex flex-wrap gap-1.5 mt-2">
-            <button onClick={() => void run(() => saveStateManager.getRecoveryDraft(boardId, draft.draftId).then((result) => { setPreview({ kind: "draft", data: result.draft }); return result; }), "Recovery preview ready")} className="foundry-control px-2 py-1 rounded-md text-[11px] bg-[#292C30] text-[#BCE5F8] border border-[#35383C] cursor-pointer"><Eye size={12} className="inline mr-1" />Preview</button>
-            <button disabled={busy} onClick={() => void runRecovery(() => saveStateManager.recoverRecoveryDraft(boardId, draft.draftId), "Recovery complete; prior state was checkpointed").then((result) => { if (result) onBoardChanged(); })} className="foundry-control px-2 py-1 rounded-md text-[11px] bg-[#292C30] text-[#E8EAED] border border-[#35383C] disabled:opacity-40 cursor-pointer"><ShieldCheck size={12} className="inline mr-1" />Recover</button>
-            <button disabled={busy} onClick={() => void run(() => saveStateManager.discardRecoveryDraft(boardId, draft.draftId), "Recovery draft discarded")} className="foundry-control px-2 py-1 rounded-md text-[11px] bg-[#292C30] text-[#F87171] border border-[#35383C] disabled:opacity-40 cursor-pointer"><Trash2 size={12} className="inline mr-1" />Discard</button>
+            <button onClick={() => void run(() => saveStateManager.getRecoveryDraft(boardId, draft.draftId).then((result) => { setPreview({ kind: "draft", data: result.draft }); return result; }), "Recovery preview ready")} className="su-btn !min-h-7 !px-2 !text-[11px] text-[var(--su-text-link)]"><Eye size={12} className="inline mr-1" />Preview</button>
+            <button disabled={busy} onClick={() => void runRecovery(() => saveStateManager.recoverRecoveryDraft(boardId, draft.draftId), "Recovery complete; prior state was checkpointed").then((result) => { if (result) onBoardChanged(); })} className="su-btn !min-h-7 !px-2 !text-[11px]"><ShieldCheck size={12} className="inline mr-1" />Recover</button>
+            <button disabled={busy} onClick={() => void run(() => saveStateManager.discardRecoveryDraft(boardId, draft.draftId), "Recovery draft discarded")} className="su-btn su-btn--danger !min-h-7 !px-2 !text-[11px]"><Trash2 size={12} className="inline mr-1" />Discard</button>
           </div>
         </div>
       ))}
@@ -244,46 +244,46 @@ export const SaveRecoveryPanel: React.FC<SaveRecoveryPanelProps> = ({
 
   const previewElements = preview?.data?.elements || [];
   return (
-    <div className="space-y-4 foundry-panel" id="save-recovery-panel">
-      <div className="foundry-panel-header flex items-center justify-between border-b border-[#35383C] pb-3">
+    <div className="space-y-4 foundry-panel p-4 border border-[var(--su-border)] text-[var(--su-text-primary)]" id="save-recovery-panel">
+      <div className="foundry-panel-header flex items-center justify-between border-b border-[var(--su-border)] pb-3 -mx-4 px-4 -mt-4 pt-3">
         <div>
-          <h3 className="text-sm font-semibold text-[#E8EAED]">Save & Recovery</h3>
-          <p className="text-xs text-[#9CA3AF] mt-0.5">Board {boardId} · {elements.length} loaded elements · connection {connectionStatus}</p>
+          <h3 className="text-sm font-semibold text-[var(--su-text-primary)]">Save & Recovery</h3>
+          <p className="text-xs text-[var(--su-text-secondary)] mt-0.5 tabular-nums">Board {boardId} · {elements.length} loaded elements · connection {connectionStatus}</p>
         </div>
-        <span className="text-[10px] font-mono px-2 py-1 rounded-full border border-[#35383C]" style={{ color: statusColor(saveStatus) }}>{saveStatus.toUpperCase()}</span>
+        <span className="text-[10px] font-mono px-2 py-1 rounded-md border border-[var(--su-border)]" style={{ color: statusColor(saveStatus) }}>{saveStatus.toUpperCase()}</span>
       </div>
-      {feedback && <div className={`text-xs rounded-lg p-2 flex items-center gap-2 ${feedback.error ? "text-[#F87171] bg-[#F87171]/10" : "text-[#39E58C] bg-[#39E58C]/10"}`}>{feedback.error ? <AlertTriangle size={13} /> : <CheckCircle2 size={13} />}{feedback.text}</div>}
+      {feedback && <div className={`text-xs rounded-lg p-2 flex items-center gap-2 ${feedback.error ? "text-[var(--su-error)] bg-[var(--su-error-soft)]" : "text-[var(--su-success)] bg-[var(--su-success-soft)]"}`}>{feedback.error ? <AlertTriangle size={13} /> : <CheckCircle2 size={13} />}{feedback.text}</div>}
       {view === "settings" ? renderSettings() : view === "history" ? renderHistory() : renderRecovery()}
 
-      <div className="rounded-lg border border-[#35383C] p-3 text-[11px] text-[#9CA3AF] space-y-1">
-        <div className="font-semibold text-[#E8EAED] uppercase tracking-wide">Diagnostics</div>
-        <div>Board ID: <span className="font-mono text-[#E8EAED]">{boardId}</span></div>
-        <div>Current revision: <span className="font-mono text-[#E8EAED]">{diagnostics?.revision ?? boardRevision}</span></div>
-        <div>Last acknowledgment: <span className="font-mono text-[#E8EAED]">{formatTime(lastSavedAt || diagnostics?.lastSavedAt)}</span></div>
-        <div>Last save error: <span className={lastSaveError || diagnostics?.lastSaveError ? "text-[#F87171]" : ""}>{lastSaveError || diagnostics?.lastSaveError || "None"}</span></div>
-        <div>Recovery availability: <span className="text-[#E8EAED]">{drafts.length > 0 ? `${drafts.length} draft(s)` : "No pending draft"}</span></div>
-        <div>Checkpoint storage: <span className="text-[#E8EAED]">{checkpoints.length} retained version(s)</span></div>
-        <div>Connection: <span className="text-[#E8EAED]">{connectionStatus}</span></div>
+      <div className="rounded-lg border border-[var(--su-border)] p-3 text-[11px] text-[var(--su-text-secondary)] space-y-1">
+        <div className="font-semibold text-[var(--su-text-primary)] uppercase tracking-wide">Diagnostics</div>
+        <div>Board ID: <span className="font-mono text-[var(--su-text-primary)]">{boardId}</span></div>
+        <div>Current revision: <span className="font-mono tabular-nums text-[var(--su-text-primary)]">{diagnostics?.revision ?? boardRevision}</span></div>
+        <div>Last acknowledgment: <span className="font-mono tabular-nums text-[var(--su-text-primary)]">{formatTime(lastSavedAt || diagnostics?.lastSavedAt)}</span></div>
+        <div>Last save error: <span className={lastSaveError || diagnostics?.lastSaveError ? "text-[var(--su-error)]" : ""}>{lastSaveError || diagnostics?.lastSaveError || "None"}</span></div>
+        <div>Recovery availability: <span className="text-[var(--su-text-primary)]">{drafts.length > 0 ? `${drafts.length} draft(s)` : "No pending draft"}</span></div>
+        <div>Checkpoint storage: <span className="text-[var(--su-text-primary)]">{checkpoints.length} retained version(s)</span></div>
+        <div>Connection: <span className="text-[var(--su-text-primary)]">{connectionStatus}</span></div>
       </div>
 
       {preview && (
-        <div className="fixed inset-0 z-[220] flex items-center justify-center p-4 bg-black/60">
-          <div className="foundry-panel foundry-menu foundry-scroll-area w-full max-w-2xl max-h-[80vh] overflow-auto rounded-lg border border-[#39433F] bg-[#222427] p-5 text-[#E8EAED]">
+        <div className="sg-scrim flex items-center justify-center p-4" style={{ zIndex: 220 }}>
+          <div className="foundry-glass-modal foundry-scroll-area w-full max-w-2xl max-h-[80vh] overflow-auto rounded-2xl border p-5 text-[var(--su-text-primary)]">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-semibold">Read-only {preview.kind} preview</h4>
-              <button onClick={() => setPreview(null)} className="p-1 text-[#9CA3AF] cursor-pointer"><X size={16} /></button>
+              <button onClick={() => setPreview(null)} className="sg-icon-button"><X size={16} /></button>
             </div>
-            <p className="text-xs text-[#9CA3AF] mt-2">Preview does not change the current board. Restore or Recover is a separate explicit action.</p>
+            <p className="text-xs text-[var(--su-text-secondary)] mt-2">Preview does not change the current board. Restore or Recover is a separate explicit action.</p>
             <div className="grid grid-cols-3 gap-2 my-4 text-center">
-              <div className="rounded-lg bg-[#17191C] p-2"><div className="font-mono">{previewElements.length}</div><div className="text-[10px] text-[#9CA3AF]">elements</div></div>
-              <div className="rounded-lg bg-[#17191C] p-2"><div className="font-mono">{preview.data?.revision ?? "—"}</div><div className="text-[10px] text-[#9CA3AF]">revision</div></div>
-              <div className="rounded-lg bg-[#17191C] p-2"><div className="font-mono">{preview.data?.pendingOperations?.length ?? 0}</div><div className="text-[10px] text-[#9CA3AF]">pending</div></div>
+              <div className="rounded-lg bg-[var(--su-glass-bg-control)] border border-[var(--su-border)] p-2"><div className="font-mono tabular-nums">{previewElements.length}</div><div className="text-[10px] text-[var(--su-text-muted)]">elements</div></div>
+              <div className="rounded-lg bg-[var(--su-glass-bg-control)] border border-[var(--su-border)] p-2"><div className="font-mono tabular-nums">{preview.data?.revision ?? "—"}</div><div className="text-[10px] text-[var(--su-text-muted)]">revision</div></div>
+              <div className="rounded-lg bg-[var(--su-glass-bg-control)] border border-[var(--su-border)] p-2"><div className="font-mono tabular-nums">{preview.data?.pendingOperations?.length ?? 0}</div><div className="text-[10px] text-[var(--su-text-muted)]">pending</div></div>
             </div>
             <div className="foundry-scroll-area max-h-64 overflow-auto space-y-1">
               {previewElements.slice(0, 100).map((element: BoardElement) => (
-                <div key={element.id} className="flex justify-between gap-2 text-[11px] rounded bg-[#17191C] px-2 py-1">
+                <div key={element.id} className="flex justify-between gap-2 text-[11px] rounded bg-[var(--su-glass-bg-control)] px-2 py-1">
                   <span className="truncate">{element.title || element.content || element.type}</span>
-                  <span className="text-[#9CA3AF] shrink-0">{element.type} · {Math.round(element.x)}, {Math.round(element.y)}</span>
+                  <span className="text-[var(--su-text-muted)] shrink-0 tabular-nums">{element.type} · {Math.round(element.x)}, {Math.round(element.y)}</span>
                 </div>
               ))}
             </div>

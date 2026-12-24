@@ -153,27 +153,19 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   const isElementMenu = targetElement !== null || selectedElements.length > 0;
   const isLocked = targetElement?.locked || selectedElements.every((el) => el.locked);
 
-  const itemClass = `w-full px-3 py-1.5 flex items-center justify-between text-xs rounded-lg transition-colors cursor-pointer text-left ${
-    isDarkMode
-      ? "text-[#E7E2D8] hover:bg-[#192126] hover:text-white"
-      : "text-[#121A1F] hover:bg-[#E7E2D8]"
-  }`;
+  const itemClass =
+    "foundry-menu-item w-full px-3 py-1.5 flex items-center justify-between text-xs rounded-lg transition-colors cursor-pointer text-left text-[var(--su-text-primary)]";
 
-  const kbdClass = `font-mono text-[10px] px-1.5 py-0.5 rounded border ${
-    isDarkMode
-      ? "bg-[#192126] border-[#39433F] text-[#9A9D93]"
-      : "bg-[#E7E2D8] border-[#C7AE82]/50 text-[#121A1F]"
-  }`;
+  const kbdClass =
+    "font-mono text-[10px] px-1.5 py-0.5 rounded border bg-[var(--su-bg-control)] border-[var(--su-glass-border)] text-[var(--su-text-secondary)] tabular-nums";
+
+  const dividerClass = "my-1 h-px bg-[var(--su-glass-border)]";
 
   return (
     <div
       ref={menuRef}
       style={{ left: safeX, top: safeY, zIndex: FOUNDRY_Z_LAYERS.contextualTools }}
-      className={`fixed w-60 rounded-2xl p-1.5 border shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95 select-none ${
-        isDarkMode
-          ? "bg-[#121A1F]/95 border-[#39433F] shadow-[0_16px_40px_rgba(0,0,0,0.6)] text-[#E7E2D8]"
-          : "bg-[#F2EFE7]/95 border-[#C7AE82] shadow-[0_12px_32px_rgba(0,0,0,0.14)] text-[#121A1F]"
-      }`}
+      className="foundry-menu fixed w-60 rounded-2xl p-1.5 animate-in fade-in zoom-in-95 select-none text-[var(--su-text-primary)]"
     >
       {isElementMenu ? (
         <>
@@ -234,7 +226,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                   ))}
                 </div>
               )}
-              <div className={`my-1 h-px ${isDarkMode ? "bg-[#39433F]" : "bg-[#C7AE82]/40"}`} />
+              <div className={dividerClass} />
             </>
           )}
 
@@ -316,7 +308,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             <kbd className={kbdClass}>⌘L</kbd>
           </button>
 
-          <div className={`my-1 h-px ${isDarkMode ? "bg-[#39433F]" : "bg-[#C7AE82]/40"}`} />
+          <div className={dividerClass} />
 
           {/* Layer Arrangement */}
           <button
@@ -378,7 +370,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           {(targetElement?.type === "freehand" || targetElement?.type === "shape") &&
             (onConvertToVector || onConvertToPath) && (
               <>
-                <div className={`my-1 h-px ${isDarkMode ? "bg-[#39433F]" : "bg-[#C7AE82]/40"}`} />
+                <div className={dividerClass} />
                 <button
                   onClick={() => {
                     (onConvertToVector || onConvertToPath)?.(targetElement.id);
@@ -396,7 +388,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 
           {targetElement?.type === "vectorPath" && onEditNodes && (
             <>
-              <div className={`my-1 h-px ${isDarkMode ? "bg-[#39433F]" : "bg-[#C7AE82]/40"}`} />
+              <div className={dividerClass} />
               <button
                 onClick={() => {
                   onEditNodes(targetElement.id);
@@ -428,7 +420,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             </button>
           )}
 
-          <div className={`my-1 h-px ${isDarkMode ? "bg-[#39433F]" : "bg-[#C7AE82]/40"}`} />
+          <div className={dividerClass} />
 
           {/* Delete */}
           <button
@@ -463,7 +455,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             <kbd className={kbdClass}>⌘V</kbd>
           </button>
 
-          <div className={`my-1 h-px ${isDarkMode ? "bg-[#39433F]" : "bg-[#C7AE82]/40"}`} />
+          <div className={dividerClass} />
 
           <button
             onClick={() => {
@@ -535,7 +527,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             </button>
           )}
 
-          <div className={`my-1 h-px ${isDarkMode ? "bg-[#39433F]" : "bg-[#C7AE82]/40"}`} />
+          <div className={dividerClass} />
 
           <button
             onClick={() => {
