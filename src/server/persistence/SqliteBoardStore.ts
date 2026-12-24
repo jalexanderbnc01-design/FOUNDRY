@@ -957,7 +957,9 @@ export class SqliteBoardStore implements BoardStore {
     const rows = this.requireDb().prepare(`
       SELECT status, error, acknowledged_at, updated_at FROM save_operation_receipts WHERE board_id = ?
     `).all(boardId) as any[];
-    const pendingOperations = rows.filter((row) => row.status !== "confirmed").length;
+    // Pending means genuinely in flight: a receipt still in 'processing'. Failed and conflict receipts are
+    // rejected saves that the client may retry; they are counted once, as failures, not as pending.
+    const pendingOperations = rows.filter((row) => row.status === "processing").length;
     const failedOperations = rows.filter((row) => row.status === "failed" || row.status === "conflict").length;
     const acknowledged = rows.filter((row) => row.acknowledged_at).map((row) => Number(row.acknowledged_at));
     const errors = rows.filter((row) => row.error).sort((a, b) => Number(b.updated_at) - Number(a.updated_at));

@@ -24,7 +24,7 @@ import { classifyPresentationCaller, requirePresentationPermission, requireWrite
 import { BoardAccessRepository } from "./src/server/security/boardAccessRepository";
 import { mountViewInspectorMcp } from "./src/server/inspector/mcp/mcpHttp";
 import { createBrowserCapture } from "./src/server/inspector/mcp/browserCapture";
-import { authorizeSocketBoard, claimBoardForRequester, enforceBoardAccess, enforceBoardRead, filterReadableBoards, gateConfigFromEnv, requireSignedIn, type BoardAccessLevel, type BoardReadGateConfig } from "./src/server/security/boardReadGate";
+import { authorizeSocketBoard, claimBoardForRequester, enforceBoardAccess, enforceBoardRead, filterReadableBoards, gateConfigFromEnv, principalFromRequest, requireSignedIn, type BoardAccessLevel, type BoardReadGateConfig } from "./src/server/security/boardReadGate";
 import type { IncomingMessage } from "http";
 import { registerStudentAuthRoutes } from "./src/server/security/studentAuthRoutes";
 import { registerBoardShareRoutes } from "./src/server/security/boardShareRoutes";
@@ -207,22 +207,47 @@ app.get("/api/academic/delegations/:delegationId/rendering", (req, res) => {
 // are deployment-owned env facts, exactly like packageActor; client-supplied
 // student/institution/role claims are never consulted. Only applied revisions
 // of enrolled packages are reachable.
+// One shared access repository for session-revocation checks on the academic routes. It is opened lazily and does not
+// depend on FOUNDRY_VIEW_INSPECTOR_ENFORCE, so a logged-out session is refused even when board enforcement is off.
+let studentSessionRepoCache: BoardAccessRepository | null | undefined;
+function studentSessionPrincipal(req: express.Request) {
+  const secret = String(process.env.FOUNDRY_STUDENT_TOKEN_SECRET || "").trim();
+  if (!secret) return { kind: "anonymous" as const };
+  if (studentSessionRepoCache === undefined) {
+    studentSessionRepoCache = new BoardAccessRepository(path.join(process.cwd(), "data", "whiteboard", "whiteboard.sqlite"));
+  }
+  return principalFromRequest(req, secret, Date.now(), studentSessionRepoCache ?? undefined);
+}
+
 function studentActor(req: express.Request, res: express.Response): StudentActor | null {
   const caller = classifyPresentationCaller(req);
   if (caller === "anonymous") {
     res.status(401).json({ ok: false, code: "UNAUTHENTICATED", error: "Authentication is required." });
     return null;
   }
-  const studentId = String(process.env.FOUNDRY_STUDENT_ID || "").trim();
-  if (!studentId) {
+  const configuredStudentId = String(process.env.FOUNDRY_STUDENT_ID || "").trim();
+  const institutionId = String(process.env.FOUNDRY_INSTITUTION_ID || "local-foundry");
+  if (!configuredStudentId) {
     res.status(403).json({ ok: false, code: "STUDENT_IDENTITY_NOT_CONFIGURED", error: "No student identity is configured for this deployment." });
     return null;
   }
-  return {
-    studentId,
-    institutionId: String(process.env.FOUNDRY_INSTITUTION_ID || "local-foundry"),
-    caller,
-  };
+  if (caller === "slate-ai") {
+    // Service-to-service: the education bridge token is the authentication, and the deployment's configured student is the identity.
+    return { studentId: configuredStudentId, institutionId, caller };
+  }
+  // foundry-ui: a same-origin request is not an identity. The browser must present a verified local student session (Phase 9B),
+  // and that student must be the one mapped to this deployment. Anything else is refused, and no data is returned.
+  // Not tied to FOUNDRY_VIEW_INSPECTOR_ENFORCE: the feed must refuse anonymous callers even when board enforcement is off.
+  const principal = studentSessionPrincipal(req);
+  if (principal.kind !== "student") {
+    res.status(401).json({ ok: false, code: "UNAUTHENTICATED", error: "Sign in as a student to use this area." });
+    return null;
+  }
+  if (principal.studentId !== configuredStudentId) {
+    res.status(403).json({ ok: false, code: "STUDENT_NOT_MAPPED", error: "The signed-in student is not the student enrolled on this deployment." });
+    return null;
+  }
+  return { studentId: configuredStudentId, institutionId, caller };
 }
 
 /**

@@ -140,6 +140,17 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
   return { env, isError: Boolean(res.isError), image: image ? { mimeType: image.mimeType, data: image.data as string } : null };
 }
 
+async function academic(route: string, cookie: string | null, headers: Record<string, string>) {
+  const res = await fetch(`${BASE}${route}`, { headers: { ...headers, ...(cookie ? { Cookie: `foundry_student=${cookie}` } : {}) } });
+  let json: any = null;
+  try {
+    json = await res.json();
+  } catch {
+    json = null;
+  }
+  return { status: res.status, json };
+}
+
 async function api(method: string, route: string, cookie: string | null, body?: unknown) {
   const res = await fetch(`${BASE}${route}`, {
     method,
@@ -180,6 +191,7 @@ async function main(): Promise<void> {
         FOUNDRY_VIEW_INSPECTOR_CAPTURE_BANNER: BANNER,
         FOUNDRY_STUDENT_TOKEN_SECRET: SECRET,
         FOUNDRY_EDUCATION_BRIDGE_TOKEN: EDU_TOKEN,
+        FOUNDRY_STUDENT_ID: "student-a",
         FOUNDRY_SHARED_DB_PATH: path.join(temp, "shared.sqlite"),
         FOUNDRY_EXPORT_DIR: path.join(temp, "exports"),
       },
@@ -370,6 +382,32 @@ async function main(): Promise<void> {
       const listedRes = await api("GET", "/api/boards/e2e-board-a/shares", cookieA);
       const pageRow = (listedRes.json?.shares ?? []).find((s: any) => s.grantId === grantPage);
       check("resource: the share list names the page and shows it revoked", pageRow?.state === "revoked" && pageRow?.resource?.kind === "page" && pageRow?.resource?.id === "page-1", JSON.stringify(pageRow?.resource ?? null));
+      // ---- Academic student routes (Phase 9E stabilization): a browser needs a verified 9B session for the mapped student ----
+      const academicRoute = "/api/academic/student/packages";
+      const sameOrigin = { "sec-fetch-site": "same-origin" };
+      const aNoCookie = await academic(academicRoute, null, sameOrigin);
+      check("academic: a same-origin request without a session is refused (401)", aNoCookie.status === 401, `status ${aNoCookie.status}`);
+      const aAnon = await academic(academicRoute, null, {});
+      check("academic: an anonymous request is refused (401)", aAnon.status === 401, `status ${aAnon.status}`);
+      const aA = await academic(academicRoute, cookieA, sameOrigin);
+      check("academic: the mapped student with a 9B session gets the feed (200)", aA.status === 200 && aA.json?.ok !== false, `status ${aA.status}`);
+      const aB = await academic(academicRoute, cookieB, sameOrigin);
+      check("academic: a different signed-in student is refused (403 STUDENT_NOT_MAPPED)", aB.status === 403 && aB.json?.code === "STUDENT_NOT_MAPPED", `status ${aB.status} ${aB.json?.code ?? ""}`);
+      const aD = await academic(academicRoute, cookieD, sameOrigin);
+      check("academic: another signed-in student with a page grant is refused (403)", aD.status === 403 && aD.json?.code === "STUDENT_NOT_MAPPED", `status ${aD.status}`);
+      const bridgeOk = await academic(academicRoute, null, { "x-education-bridge-token": EDU_TOKEN });
+      check("academic: the Slate bridge with the shared token gets the feed (200)", bridgeOk.status === 200, `status ${bridgeOk.status}`);
+      const bridgeBad = await academic(academicRoute, null, { "x-education-bridge-token": "wrong-token-synthetic" });
+      check("academic: a wrong bridge token is refused (401)", bridgeBad.status === 401, `status ${bridgeBad.status}`);
+      const artifactsA = await academic("/api/academic/student/artifacts", cookieA, sameOrigin);
+      check("academic: the student's own artifact list works through the same gate (200)", artifactsA.status === 200, `status ${artifactsA.status}`);
+      const artifactsB = await academic("/api/academic/student/artifacts", cookieB, sameOrigin);
+      check("academic: artifact routes refuse a different student (403)", artifactsB.status === 403, `status ${artifactsB.status}`);
+      const relogin = await login("student-a");
+      const logout = await fetch(`${BASE}/api/auth/student/logout`, { method: "POST", headers: { Cookie: `foundry_student=${relogin}` } });
+      check("academic: logout succeeds", logout.status === 200, `status ${logout.status}`);
+      const afterLogout = await academic(academicRoute, relogin, sameOrigin);
+      check("academic: a logged-out session is refused (401)", afterLogout.status === 401, `status ${afterLogout.status}`);
     } finally {
       await anon.close();
       await clientA.close();
