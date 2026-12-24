@@ -35,8 +35,8 @@ function describeFailure(status: number, body: any, fallback: string): string {
 }
 
 function scopeText(resource: { kind: string; id: string }): string {
-  if (resource.kind === "board") return "Whole board";
-  return `${resource.kind === "page" ? "Page" : "Component"}: ${resource.id}`;
+  if (resource.kind === "board") return "Board (read-only)";
+  return `${resource.kind === "page" ? "Page" : "Component"}: ${resource.id} (View Inspector, read-only)`;
 }
 
 function stateText(state: ShareState): string {
@@ -159,7 +159,10 @@ export const BoardSharePanel: React.FC<{ boardId: string }> = ({ boardId }) => {
   return (
     <div className="space-y-3">
       <p className="text-[11px] text-[var(--su-text-muted)]">
-        Read-only: named students can view. Only you can edit.
+        <span className="block">Board: read-only access to the board.</span>
+        <span className="block">Page: read-only inspection of the authorised page through View Inspector.</span>
+        <span className="block">Component: read-only inspection of the authorised component through View Inspector.</span>
+        <span className="block">Only you can edit.</span>
       </p>
 
       <div className="space-y-2">
@@ -211,9 +214,9 @@ export const BoardSharePanel: React.FC<{ boardId: string }> = ({ boardId }) => {
               onChange={(e) => setScope(e.target.value as "board" | "page" | "component")}
               className="mt-1 w-full px-2 py-1 rounded text-xs foundry-glass-input outline-hidden"
             >
-              <option value="board">Whole board</option>
-              <option value="page">One page</option>
-              <option value="component">One component</option>
+              <option value="board">Board (read-only)</option>
+              <option value="page">Page (View Inspector, read-only)</option>
+              <option value="component">Component (View Inspector, read-only)</option>
             </select>
           </label>
           <label className="block text-[11px] font-semibold text-[var(--su-text-secondary)]">

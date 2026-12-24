@@ -53,7 +53,10 @@ test.afterAll(async () => {
 test('owner sees the owner-only sharing panel with no static Anyone-with-link row', async () => {
   await openBoard(owner, BOARD_A);
   await openShare(owner);
-  await expect(owner.getByText('Read-only: named students can view. Only you can edit.')).toBeVisible();
+  await expect(owner.getByText('Board: read-only access to the board.')).toBeVisible();
+  await expect(owner.getByText('Page: read-only inspection of the authorised page through View Inspector.')).toBeVisible();
+  await expect(owner.getByText('Component: read-only inspection of the authorised component through View Inspector.')).toBeVisible();
+  await expect(owner.getByText('Only you can edit.', { exact: true })).toBeVisible();
   await expect(owner.getByText('Anyone with the link')).toHaveCount(0);
   await expect(owner.getByText('No students have access yet.')).toBeVisible();
 });
@@ -62,7 +65,7 @@ test('owner grants whole-board access to student-b with no expiry', async () => 
   await owner.locator('label:has-text("Student ID") input').fill('student-b');
   await owner.getByRole('button', { name: 'Share access' }).click();
   await expect(owner.getByText('Shared with student-b.')).toBeVisible();
-  const row = owner.locator('div').filter({ hasText: /^student-b/ }).filter({ hasText: 'Whole board' }).first();
+  const row = owner.locator('div').filter({ hasText: /^student-b/ }).filter({ hasText: 'Board (read-only)' }).first();
   await expect(row).toContainText('No expiry');
   await expect(row).toContainText('Active');
 });
