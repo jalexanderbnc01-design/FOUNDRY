@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { BASE } from './helpers';
 
 test.describe('UI-02: Sticky Notes Toolbar Button & Unified Panel Frame', () => {
   test('verifies Sticky Notes button placement, styling, opening, focus, frame, and persistence', async ({ page }) => {
-    // Navigate to running application on port 3000
+    // Navigate to the managed FOUNDRY runtime (shared BASE from helpers.ts)
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('http://localhost:3000', { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1500);
 
     // Dismiss guest login modal if present

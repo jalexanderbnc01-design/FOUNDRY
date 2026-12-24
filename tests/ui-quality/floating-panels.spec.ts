@@ -58,7 +58,7 @@ const box = async (page: Page, id: string) => {
   return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) };
 };
 const header = async (page: Page, id: string) => {
-  const b = await page.locator(`${sel(id)} .foundry-panel-header`).first().boundingBox();
+  const b = await page.locator(`${sel(id)} .foundry-frame__header`).first().boundingBox();
   if (!b) throw new Error(`${id} header missing`);
   return { x: b.x + 50, y: b.y + b.height / 2 };
 };
@@ -114,7 +114,7 @@ for (const def of PANELS) {
 
       // touch-type pointer drag
       const moved = await panel.evaluate((el) => {
-        const hd = el.querySelector('.foundry-panel-header') as HTMLElement;
+        const hd = el.querySelector('.foundry-frame__header') as HTMLElement;
         const b = hd.getBoundingClientRect();
         const before = el.getBoundingClientRect().left;
         const mk = (t: string, dx: number) => new PointerEvent(t, { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: b.left + 40 + dx, clientY: b.top + 20, bubbles: true, cancelable: true });
@@ -176,9 +176,9 @@ test('clicking a panel raises it above another open panel', async ({ page }) => 
     const z = (id: string) => page.locator(sel(id)).evaluate((el) => Number(getComputedStyle(el).zIndex));
     // separate them so a header click lands on the intended panel
     await dragBy(page, await header(page, 'sticky-notes'), -500, 120);
-    await page.locator(`${sel('slate-notes-library')} .foundry-panel-header`).first().click({ position: { x: 20, y: 10 } });
+    await page.locator(`${sel('slate-notes-library')} .foundry-frame__header`).first().click({ position: { x: 20, y: 10 } });
     expect(await z('slate-notes-library')).toBeGreaterThan(await z('sticky-notes'));
-    await page.locator(`${sel('sticky-notes')} .foundry-panel-header`).first().click({ position: { x: 20, y: 10 } });
+    await page.locator(`${sel('sticky-notes')} .foundry-frame__header`).first().click({ position: { x: 20, y: 10 } });
     expect(await z('sticky-notes')).toBeGreaterThan(await z('slate-notes-library'));
   } finally {
     await deleteDisposableBoard(boardId);

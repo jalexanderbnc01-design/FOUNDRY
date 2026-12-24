@@ -11,6 +11,7 @@
  * Refreshing a card never recreates it or resets position/connections.
  */
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import {
   ExternalLink,
   FileText,
@@ -132,6 +133,9 @@ export const DocumentCardView: React.FC<{
 }> = ({ element, isDarkMode = true, isSelected = false, onUpdateElement, onDeleteElement, onDuplicateElement, onBeginWorkflowConnection }) => {
   const [openState, setOpenState] = useState<"idle" | "opening" | "failed">("idle");
   const [menuOpen, setMenuOpen] = useState(false);
+  // The options menu is drawn through a portal at a screen position, so the card's overflow:hidden cannot clip it.
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const menuAnchorRef = useRef<HTMLButtonElement | null>(null);
   const [content, setContent] = useState<DocumentContentResult | null>(null);
   const ref = element.slateDocument;
   const mode: DocumentDisplayMode = element.documentDisplayMode || "compact";
@@ -340,18 +344,24 @@ export const DocumentCardView: React.FC<{
         </button>
         <div className="relative">
           <button
-            onClick={() => setMenuOpen((v) => !v)}
+            ref={menuAnchorRef}
+            onClick={() => {
+              if (menuOpen) { setMenuOpen(false); return; }
+              const r = menuAnchorRef.current?.getBoundingClientRect();
+              if (r) setMenuPos({ top: r.bottom + 4, right: Math.max(0, window.innerWidth - r.right) });
+              setMenuOpen(true);
+            }}
             className="p-1 rounded hover:bg-[var(--su-glass-bg-control-hover)] text-[var(--su-text-muted)] hover:text-[var(--su-text-primary)] cursor-pointer shrink-0 transition-colors"
             title="Document options"
           >
             <MoreHorizontal size={16} />
           </button>
-          {menuOpen && (
+          {menuOpen && menuPos && createPortal(
             <>
               <div className="fixed inset-0" style={{ zIndex: FOUNDRY_Z_LAYERS.dialog }} onClick={() => setMenuOpen(false)} />
               <div
-                className="foundry-menu sg-surface sg-layer-popover absolute right-0 top-6 w-44 rounded-lg border border-[var(--su-border)] text-[var(--su-text-primary)] py-1 text-[11px]"
-                style={{ zIndex: FOUNDRY_Z_LAYERS.dialog + 1 }}
+                className="foundry-menu sg-surface sg-layer-popover w-44 rounded-lg border border-[var(--su-border)] text-[var(--su-text-primary)] py-1 text-[11px]"
+                style={{ position: "fixed", top: menuPos.top, right: menuPos.right, zIndex: FOUNDRY_Z_LAYERS.dialog + 1 }}
               >
                 <div className="px-3 py-1 text-[9px] font-bold uppercase tracking-wider text-[var(--su-text-muted)]">Display Mode</div>
                 {DISPLAY_MODES.map((m) => (
@@ -392,7 +402,8 @@ export const DocumentCardView: React.FC<{
                   <Trash2 size={16} /> Remove from Board
                 </button>
               </div>
-            </>
+            </>,
+            document.body
           )}
         </div>
       </div>
