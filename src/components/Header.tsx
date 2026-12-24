@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { BoardSharePanel } from "./BoardSharePanel";
 import { UserPresence, ViewMode, ToolType, ShapeType, BoardElement, BoardMetadata } from "../types";
 import { Logo } from "./Logo";
 import { workspaceArrangementEngine } from "../services/workspace/WorkspaceArrangementEngine";
@@ -1989,24 +1990,16 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
               </div>
 
-              <div>
-                <span className="font-semibold block mb-1 text-[var(--su-text-secondary)]">
-                  Board Permissions
-                </span>
-                <div
-                  className="p-3 rounded-[10px] border border-[var(--su-border)] bg-[var(--su-bg-panel)] space-y-2"
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="font-semibold block">Anyone with the link</span>
-                      <span className="text-[11px] text-[var(--su-text-muted)]">Can edit and add notes in real-time</span>
-                    </div>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#39E58C]/15 text-[#39E58C]">
-                      Editor
-                    </span>
+              {boardId ? (
+                <div>
+                  <span className="font-semibold block mb-1 text-[var(--su-text-secondary)]">
+                    Sharing
+                  </span>
+                  <div className="p-3 rounded-[10px] border border-[var(--su-border)] bg-[var(--su-bg-panel)] max-h-[50vh] overflow-y-auto">
+                    <BoardSharePanel boardId={boardId} />
                   </div>
                 </div>
-              </div>
+              ) : null}
             </div>
 
             <div className="mt-5 flex justify-end">

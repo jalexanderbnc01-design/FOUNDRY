@@ -227,6 +227,7 @@ export default function App() {
 
   // Keep per-page undo/redo stacks and new-element tagging aligned with the active page.
   useEffect(() => {
+    if (urlPageAwaitingLoad()) return;
     setHistoryPage(resolvedActivePageId);
     if (resolvedActivePageId !== activePageId) {
       setActivePageId(resolvedActivePageId);
@@ -243,6 +244,22 @@ export default function App() {
   }, [boardPages]);
 
   // Reset/restore active page when switching boards.
+  // Phase 9F: a page named at startup (?page= or the saved page) is applied once the board's pages are known.
+  // Until then the default page is only a placeholder, so page-dependent effects wait for the board to load.
+  const pendingStartPageRef = React.useRef<string | null>(null);
+  const urlPageConsumedRef = React.useRef(false);
+  const urlPageAwaitingLoad = (): boolean => {
+    const pending = pendingStartPageRef.current;
+    if (pending === null) return false;
+    if (boardPages.some((p) => p.id === pending)) {
+      pendingStartPageRef.current = null;
+      return false;
+    }
+    if (allBoardElements.length === 0) return true;
+    // Loaded, and the named page does not exist: fall back to the first page.
+    pendingStartPageRef.current = null;
+    return false;
+  };
   useEffect(() => {
     if (!boardId) return;
     pageViewportsRef.current.clear();
@@ -251,6 +268,14 @@ export default function App() {
       const saved = sessionStorage.getItem(`foundry.activePage.${boardId}`);
       if (saved && saved.trim()) restored = saved.trim();
     } catch {}
+    if (!urlPageConsumedRef.current) {
+      urlPageConsumedRef.current = true;
+      try {
+        const urlPage = new URLSearchParams(window.location.search).get("page");
+        if (urlPage && urlPage.trim()) restored = urlPage.trim();
+      } catch {}
+    }
+    pendingStartPageRef.current = restored === DEFAULT_PAGE_ID ? null : restored;
     setActivePageId(restored);
     setHistoryPage(restored);
   }, [boardId, setHistoryPage]);
@@ -258,10 +283,23 @@ export default function App() {
   // Persist active page selection per tab session for seamless reload recovery.
   useEffect(() => {
     if (!boardId || !resolvedActivePageId) return;
+    if (urlPageAwaitingLoad()) return;
     try {
       sessionStorage.setItem(`foundry.activePage.${boardId}`, resolvedActivePageId);
     } catch {}
   }, [boardId, resolvedActivePageId]);
+
+  // Phase 9F: keep ?page= in the URL in step with the active page, so the address can be shared. The first page keeps a clean URL.
+  useEffect(() => {
+    if (!boardId || boardPages.length === 0 || !resolvedActivePageId) return;
+    if (urlPageAwaitingLoad()) return;
+    try {
+      const url = new URL(window.location.href);
+      if (resolvedActivePageId === boardPages[0]?.id) url.searchParams.delete("page");
+      else url.searchParams.set("page", resolvedActivePageId);
+      if (url.toString() !== window.location.href) window.history.replaceState(window.history.state, "", url.toString());
+    } catch {}
+  }, [boardId, boardPages, resolvedActivePageId]);
 
   // Navigation & Viewport camera
   const [viewport, setViewport] = useState<Viewport>({
