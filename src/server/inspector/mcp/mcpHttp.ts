@@ -5,15 +5,17 @@
  *   - the endpoint answers only connections from the loopback address. This does not replace network security:
  *     the server still listens on all interfaces, so the endpoint must stay disabled outside isolated tests until
  *     that is resolved (see the 9D evidence document).
- *   - the caller's identity comes from the Phase 9B student session (Bearer token or HttpOnly cookie), read the
- *     same way as the HTTP board gate. Anonymous callers can list tool names but every tool refuses them.
+ *   - the caller's identity comes from either a dedicated assistant credential (`Authorization: Bearer fia_...`,
+ *     Phase 9H) or the student web session cookie. A student session token in a Bearer header is refused here.
+ *     Anonymous callers can list tool names but every tool refuses them.
  *   - the server is stateless: one McpServer and transport per request, so no identity is kept between calls.
  */
 import express, { type Express, type Request, type Response } from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
-import { principalFromRequest, sessionTokenFromRequest, writeAudit } from "../../security/boardReadGate";
+import { writeAudit } from "../../security/boardReadGate";
+import { mcpPrincipalFromRequest, studentSessionCookieFor } from "../../security/assistantCredentials";
 import type { Principal } from "../../security/viewInspectorAccess";
 import { NOTICE, runTool, TOOL_NAMES, type Outcome, type ToolArgs, type ToolName, type ViewToolDeps } from "./viewTools";
 
@@ -108,9 +110,9 @@ function resultFor(tool: ToolName, outcome: Outcome, nowMs: number) {
   return { content, isError: !outcome.ok };
 }
 
-function buildServer(deps: ViewToolDeps, principal: Principal, sessionCookie: string | null): McpServer {
-  const server = new McpServer({ name: "foundry-view-inspector", version: "9d" });
-  const scope = { deps, principal, sessionCookie };
+function buildServer(deps: ViewToolDeps, principal: Principal, sessionCookie: string | null, credentialFailure: string | null): McpServer {
+  const server = new McpServer({ name: "foundry-view-inspector", version: "9h" });
+  const scope = { deps, principal, sessionCookie, credentialFailure };
   for (const tool of TOOL_NAMES) {
     const spec = TOOL_SPECS[tool];
     server.registerTool(tool, { description: spec.description, inputSchema: spec.shape } as any, async (args: ToolArgs) => {
@@ -149,8 +151,8 @@ export function mountViewInspectorMcp(app: Express, opts: McpMountOptions): void
     }
 
     try {
-      const principal = principalFromRequest(req, opts.secret, nowMs, opts.deps.repo);
-      const server = buildServer(opts.deps, principal, sessionTokenFromRequest(req));
+      const auth = mcpPrincipalFromRequest(req, opts.secret, nowMs, opts.deps.repo);
+      const server = buildServer(opts.deps, auth.principal, studentSessionCookieFor(req, auth.principal), auth.credentialFailure);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on("close", () => {
         void transport.close();

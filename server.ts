@@ -28,6 +28,7 @@ import { authorizeSocketBoard, claimBoardForRequester, enforceBoardAccess, enfor
 import type { IncomingMessage } from "http";
 import { registerStudentAuthRoutes } from "./src/server/security/studentAuthRoutes";
 import { registerBoardShareRoutes } from "./src/server/security/boardShareRoutes";
+import { registerAssistantCredentialRoutes } from "./src/server/security/assistantCredentialRoutes";
 import { academicPackageService, PackageServiceError, type PackageActor } from "./src/server/academicPackage/AcademicPackageService";
 import { delegationService } from "./src/server/delegation/DelegationService";
 import { studentPackageService, type StudentActor } from "./src/server/academicPackage/StudentPackageService";
@@ -810,6 +811,7 @@ function boardReadGate(): BoardReadGateConfig | null {
 }
 registerStudentAuthRoutes(app, boardReadGate);
 registerBoardShareRoutes(app, boardReadGate);
+registerAssistantCredentialRoutes(app, boardReadGate);
 // View Inspector MCP (Phase 9D). Off unless FOUNDRY_VIEW_INSPECTOR_MCP=1 AND the board gate is enforced.
 // The endpoint answers loopback connections only (src/server/inspector/mcp/mcpHttp.ts). Keep it off until
 // network security is resolved; it is not an external integration.

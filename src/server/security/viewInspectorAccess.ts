@@ -13,7 +13,37 @@
 import { createHmac, timingSafeEqual } from "crypto";
 
 export type StudentPrincipal = { kind: "student"; studentId: string };
-export type Principal = StudentPrincipal | { kind: "anonymous" };
+
+/** The assistant products that hold individual credentials (Phase 9H). */
+export type AssistantKind = "claude" | "codex" | "slate-ai";
+
+/** One resource an assistant credential may read: a whole board (resource null), or one page or component. */
+export interface AssistantScope {
+  boardId: string;
+  resource: ResourceRef | null;
+}
+
+/**
+ * An assistant credential, resolved on each request (Phase 9H). Its access comes only from its own scopes; it never
+ * inherits the issuing student's access. Revocation and expiry are checked before a principal is built.
+ */
+export interface AssistantPrincipal {
+  kind: "assistant";
+  credentialId: string;
+  assistantKind: AssistantKind;
+  /** The student who issued the credential. Access ends if this student no longer owns the board. */
+  ownerStudentId: string;
+  scopes: ReadonlyArray<AssistantScope>;
+}
+
+export type Principal = StudentPrincipal | AssistantPrincipal | { kind: "anonymous" };
+
+/** Identifier-only label for audit lines. Never contains a token. */
+export function principalLabelOf(principal: Principal): string {
+  if (principal.kind === "student") return `student:${principal.studentId}`;
+  if (principal.kind === "assistant") return `assistant:${principal.assistantKind}:${principal.credentialId}`;
+  return "anonymous";
+}
 
 export type TokenFailure = "MALFORMED" | "BAD_SIGNATURE" | "EXPIRED" | "BAD_SECRET";
 
@@ -41,7 +71,8 @@ export type AccessReason =
   | "GRANT_REVOKED"
   | "GRANT_EXPIRED"
   | "NOT_PERMITTED"
-  | "RESOURCE_GRANT";
+  | "RESOURCE_GRANT"
+  | "ASSISTANT_RECORDS_DENIED";
 
 export interface AccessDecision {
   allowed: boolean;
@@ -129,6 +160,7 @@ export function decideBoardRead(
   grants: ReadonlyArray<BoardGrant>,
   nowMs: number
 ): AccessDecision {
+  if (principal.kind === "assistant") return decideAssistantBoardRead(principal, board);
   if (principal.kind !== "student") return { allowed: false, reason: "UNAUTHENTICATED" };
   if (board.ownerStudentId === null) return { allowed: false, reason: "NO_OWNER" };
   if (board.ownerStudentId === principal.studentId) return { allowed: true, reason: "OWNER" };
@@ -166,6 +198,31 @@ export interface ResourceGrant extends ResourceRef {
  * Board access (owner or an active board grant) covers every resource on the board. Otherwise an active,
  * unexpired resource grant for exactly this resource allows it. Anything else is refused with the board reason.
  */
+/** Assistant board read: owner still matches the issuing student, and a whole-board scope exists. Deny by default. */
+export function decideAssistantBoardRead(principal: AssistantPrincipal, board: BoardRecord): AccessDecision {
+  if (board.ownerStudentId === null) return { allowed: false, reason: "NO_OWNER" };
+  if (board.ownerStudentId !== principal.ownerStudentId) return { allowed: false, reason: "NOT_PERMITTED" };
+  if (principal.scopes.some((s) => s.boardId === board.id && s.resource === null)) {
+    return { allowed: true, reason: "GRANT" };
+  }
+  return { allowed: false, reason: "NOT_PERMITTED" };
+}
+
+/** Assistant resource read: a whole-board scope, or a scope naming exactly this page or component. */
+export function decideAssistantResourceRead(
+  principal: AssistantPrincipal,
+  board: BoardRecord,
+  resource: ResourceRef
+): AccessDecision {
+  const onBoard = decideAssistantBoardRead(principal, board);
+  if (onBoard.allowed) return onBoard;
+  const named = principal.scopes.some(
+    (s) => s.boardId === board.id && s.resource !== null && s.resource.kind === resource.kind && s.resource.id === resource.id
+  );
+  if (named && board.ownerStudentId === principal.ownerStudentId) return { allowed: true, reason: "RESOURCE_GRANT" };
+  return onBoard;
+}
+
 export function decideResourceRead(
   principal: Principal,
   board: BoardRecord,
@@ -174,6 +231,7 @@ export function decideResourceRead(
   resourceGrants: ReadonlyArray<ResourceGrant>,
   nowMs: number
 ): AccessDecision {
+  if (principal.kind === "assistant") return decideAssistantResourceRead(principal, board, resource);
   const onBoard = decideBoardRead(principal, board, boardGrants, nowMs);
   if (onBoard.allowed || principal.kind !== "student" || board.ownerStudentId === null) return onBoard;
   const matching = resourceGrants.filter(
@@ -209,7 +267,7 @@ export function buildAuditRecord(
   return {
     at: new Date(nowMs).toISOString(),
     action,
-    principal: principal.kind === "student" ? `student:${principal.studentId}` : "anonymous",
+    principal: principalLabelOf(principal),
     boardId,
     allowed: decision.allowed,
     reason: decision.reason,

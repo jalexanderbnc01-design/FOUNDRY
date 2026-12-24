@@ -10,7 +10,7 @@
  */
 import type { BoardAccessRepository } from "../security/boardAccessRepository";
 import { writeAudit } from "../security/boardReadGate";
-import { decideBoardRead, type AccessDecision, type Principal } from "../security/viewInspectorAccess";
+import { decideBoardRead, principalLabelOf, type AccessDecision, type Principal } from "../security/viewInspectorAccess";
 
 export type InspectionLayer = "visual" | "structural" | "board" | "app-state";
 
@@ -34,7 +34,7 @@ export interface InspectionDecision {
 }
 
 export function principalLabel(principal: Principal): string {
-  return principal.kind === "student" ? `student:${principal.studentId}` : "anonymous";
+  return principalLabelOf(principal);
 }
 
 /** Writes one audit line. Returns false when the line could not be written; callers must then withhold the data. */
@@ -72,6 +72,8 @@ export function recordDecision(
   tableName: string,
   recordId: string
 ): AccessDecision {
+  // Assistant credentials never read application records in Phase 9H (deny by default).
+  if (principal.kind === "assistant") return { allowed: false, reason: "ASSISTANT_RECORDS_DENIED" };
   if (principal.kind !== "student") return { allowed: false, reason: "UNAUTHENTICATED" };
   const owner = owners.getRecordOwner(tableName, recordId);
   if (owner === null) return { allowed: false, reason: "NO_OWNER" };

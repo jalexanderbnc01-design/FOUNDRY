@@ -390,10 +390,12 @@ async function main(): Promise<void> {
     const expiredRead = await callTool(expiredClient, "read_board", { boardId: "g-board-a" });
     check("tokens: an expired token is treated as anonymous", expiredRead.env.code === "UNAUTHENTICATED", expiredRead.env.code ?? "");
     const bBearer = await mcpClient({ bearer: cookie["student-b"] });
+    // Phase 9H: a student session token is no longer accepted as a Bearer token on /mcp. Assistants use their own
+    // credential (see the 9H suite). The student's cookie session still works (checked above).
     const bBearerRead = await callTool(bBearer, "get_view_state", { viewId: "board:g-board-b" });
-    check("external assistant style: a Bearer session token for B reads B's own board", bBearerRead.env.ok === true && bBearerRead.env.view?.access === "OWNER", bBearerRead.env.code ?? "");
+    check("9H: a student session token sent as Bearer is refused on /mcp", bBearerRead.env.code === "UNAUTHENTICATED", bBearerRead.env.code ?? "");
     const bBearerOther = await callTool(bBearer, "read_board", { boardId: "g-board-a" });
-    check("external assistant style: the same token cannot read A (B's grant was revoked)", bBearerOther.env.code === "VIEW_NOT_AVAILABLE", bBearerOther.env.code ?? "");
+    check("9H: the same student token cannot read board A over /mcp either", bBearerOther.env.code === "UNAUTHENTICATED", bBearerOther.env.code ?? "");
     const eLogin = await login("student-e");
     const logout = await api("POST", "/api/auth/student/logout", eLogin);
     const loggedOut = await mcpClient({ cookie: eLogin });

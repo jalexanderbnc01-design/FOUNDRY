@@ -37,7 +37,37 @@ CREATE TABLE IF NOT EXISTS student_accounts (
   created_at INTEGER NOT NULL,
   disabled_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS assistant_credentials (
+  credential_id TEXT PRIMARY KEY,
+  assistant_kind TEXT NOT NULL,
+  label TEXT NOT NULL,
+  owner_student_id TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  revoked_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS assistant_scopes (
+  scope_id TEXT PRIMARY KEY,
+  credential_id TEXT NOT NULL,
+  board_id TEXT NOT NULL,
+  resource_kind TEXT NOT NULL,
+  resource_id TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_assistant_scopes_credential ON assistant_scopes(credential_id);
 `;
+
+export interface AssistantCredentialRecord {
+  credentialId: string;
+  assistantKind: string;
+  label: string;
+  ownerStudentId: string;
+  tokenHash: string;
+  createdAt: number;
+  expiresAt: number;
+  revokedAt: number | null;
+}
 
 export interface StudentAccountRecord {
   studentId: string;
@@ -204,6 +234,96 @@ export class BoardAccessRepository {
       passwordSalt: String(row.password_salt),
       passwordHash: String(row.password_hash),
       disabledAt: row.disabled_at === null || row.disabled_at === undefined ? null : Number(row.disabled_at),
+    };
+  }
+
+  /**
+   * Phase 9H: stores an assistant credential and its scopes in one transaction. Only the token hash is stored.
+   */
+  createAssistantCredential(input: {
+    credentialId: string;
+    assistantKind: string;
+    label: string;
+    ownerStudentId: string;
+    tokenHash: string;
+    createdAt: number;
+    expiresAt: number;
+    scopes: ReadonlyArray<{ boardId: string; resource: { kind: "page" | "component"; id: string } | null }>;
+  }): void {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db
+        .prepare(
+          "INSERT INTO assistant_credentials (credential_id, assistant_kind, label, owner_student_id, token_hash, created_at, expires_at, revoked_at) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, NULL)"
+        )
+        .run(input.credentialId, input.assistantKind, input.label, input.ownerStudentId, input.tokenHash, input.createdAt, input.expiresAt);
+      const insertScope = this.db.prepare(
+        "INSERT INTO assistant_scopes (scope_id, credential_id, board_id, resource_kind, resource_id, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+      );
+      input.scopes.forEach((scope, index) => {
+        insertScope.run(
+          `${input.credentialId}:${index}`,
+          input.credentialId,
+          scope.boardId,
+          scope.resource ? scope.resource.kind : "board",
+          scope.resource ? scope.resource.id : "",
+          input.createdAt
+        );
+      });
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+
+  assistantCredentialByTokenHash(tokenHash: string): AssistantCredentialRecord | null {
+    const row = this.db.prepare("SELECT * FROM assistant_credentials WHERE token_hash = ?").get(tokenHash) as Record<string, unknown> | undefined;
+    return row ? this.mapCredential(row) : null;
+  }
+
+  assistantCredential(credentialId: string): AssistantCredentialRecord | null {
+    const row = this.db.prepare("SELECT * FROM assistant_credentials WHERE credential_id = ?").get(credentialId) as Record<string, unknown> | undefined;
+    return row ? this.mapCredential(row) : null;
+  }
+
+  assistantCredentialsForOwner(ownerStudentId: string): AssistantCredentialRecord[] {
+    const rows = this.db
+      .prepare("SELECT * FROM assistant_credentials WHERE owner_student_id = ? ORDER BY created_at DESC")
+      .all(ownerStudentId) as Array<Record<string, unknown>>;
+    return rows.map((row) => this.mapCredential(row));
+  }
+
+  /** Scopes of one credential. Each is a whole board (resource null) or one named page or component. */
+  scopesForAssistantCredential(credentialId: string): Array<{ boardId: string; resource: { kind: "page" | "component"; id: string } | null }> {
+    const rows = this.db
+      .prepare("SELECT board_id, resource_kind, resource_id FROM assistant_scopes WHERE credential_id = ? ORDER BY scope_id")
+      .all(credentialId) as Array<Record<string, unknown>>;
+    return rows.map((row) => ({
+      boardId: String(row.board_id),
+      resource: row.resource_kind === "board" ? null : { kind: String(row.resource_kind) as "page" | "component", id: String(row.resource_id) },
+    }));
+  }
+
+  /** Revokes one assistant credential. Immediate: the next request with its token is refused. */
+  revokeAssistantCredential(credentialId: string, nowMs: number): boolean {
+    const result = this.db
+      .prepare("UPDATE assistant_credentials SET revoked_at = ? WHERE credential_id = ? AND revoked_at IS NULL")
+      .run(nowMs, credentialId);
+    return Number(result.changes) > 0;
+  }
+
+  private mapCredential(row: Record<string, unknown>): AssistantCredentialRecord {
+    return {
+      credentialId: String(row.credential_id),
+      assistantKind: String(row.assistant_kind),
+      label: String(row.label),
+      ownerStudentId: String(row.owner_student_id),
+      tokenHash: String(row.token_hash),
+      createdAt: Number(row.created_at),
+      expiresAt: Number(row.expires_at),
+      revokedAt: row.revoked_at === null || row.revoked_at === undefined ? null : Number(row.revoked_at),
     };
   }
 

@@ -91,8 +91,15 @@ export interface ViewToolDeps {
 export interface CallScope {
   deps: ViewToolDeps;
   principal: Principal;
-  /** The caller's own session token, if any. Used only to run a capture as the caller. */
+  /** The caller's own student session cookie, if any. Used only to run a capture as that student. Never for an assistant. */
   sessionCookie?: string | null;
+  /** Why a presented credential was refused (Phase 9H). Becomes the audit reason of a refused call. */
+  credentialFailure?: string | null;
+}
+
+/** Audit reason for a call from an anonymous caller: the credential failure when there was one. */
+function anonymousReason(scope: CallScope): string {
+  return scope.credentialFailure ?? "UNAUTHENTICATED";
 }
 
 export type Outcome =
@@ -168,8 +175,8 @@ function audit(scope: CallScope, tool: ToolName, resource: string, allowed: bool
 /** Board gate. Returns null when the caller may read the board, otherwise the outcome to send. */
 function gateBoard(scope: CallScope, tool: ToolName, boardId: string): Outcome | null {
   const resource = `board:${boardId}`;
-  if (scope.principal.kind !== "student") {
-    return audit(scope, tool, resource, false, "UNAUTHENTICATED") ? UNAUTH : AUDIT_DOWN;
+  if (scope.principal.kind === "anonymous") {
+    return audit(scope, tool, resource, false, anonymousReason(scope)) ? UNAUTH : AUDIT_DOWN;
   }
   const decision = boardDecision(scope.deps.repo, scope.principal, boardId, scope.deps.now());
   if (!audit(scope, tool, resource, decision.allowed, decision.reason)) return AUDIT_DOWN;
@@ -189,7 +196,7 @@ async function resourceGate(
   staticRefs: ResourceRef[],
   elementRefs?: (elements: InspectedElement[]) => ResourceRef[]
 ): Promise<{ denied: Outcome | null; elements: InspectedElement[] | null }> {
-  if (scope.principal.kind !== "student") return { denied: gateBoard(scope, tool, boardId), elements: null };
+  if (scope.principal.kind === "anonymous") return { denied: gateBoard(scope, tool, boardId), elements: null };
   const repo = scope.deps.repo;
   const nowMs = scope.deps.now();
   const onBoard = boardDecision(repo, scope.principal, boardId, nowMs);
@@ -226,8 +233,12 @@ async function resourceGate(
 /** Application-record gate. Records are filtered to the caller's own rows by the 9C adapter. */
 function gateApp(scope: CallScope, tool: ToolName, section: string): Outcome | null {
   const resource = `app:${section}`;
-  if (scope.principal.kind !== "student") {
-    return audit(scope, tool, resource, false, "UNAUTHENTICATED") ? UNAUTH : AUDIT_DOWN;
+  if (scope.principal.kind === "anonymous") {
+    return audit(scope, tool, resource, false, anonymousReason(scope)) ? UNAUTH : AUDIT_DOWN;
+  }
+  // Phase 9H: assistant credentials never read application records. Deny by default.
+  if (scope.principal.kind === "assistant") {
+    return audit(scope, tool, resource, false, "ASSISTANT_RECORDS_DENIED") ? NOT_AVAILABLE : AUDIT_DOWN;
   }
   return audit(scope, tool, resource, true, "OWNER_FILTERED") ? null : AUDIT_DOWN;
 }
@@ -333,8 +344,8 @@ export interface ToolArgs {
 }
 
 async function listViews(scope: CallScope, args: ToolArgs): Promise<Outcome> {
-  if (scope.principal.kind !== "student") {
-    return audit(scope, "list_views", "views", false, "UNAUTHENTICATED") ? UNAUTH : AUDIT_DOWN;
+  if (scope.principal.kind === "anonymous") {
+    return audit(scope, "list_views", "views", false, anonymousReason(scope)) ? UNAUTH : AUDIT_DOWN;
   }
   if (!audit(scope, "list_views", "views", true, "LIST_FILTERED")) return AUDIT_DOWN;
 
@@ -343,12 +354,15 @@ async function listViews(scope: CallScope, args: ToolArgs): Promise<Outcome> {
   for (const board of readable.boards) {
     boards.push({ ...boardHeader(board, await boardUpdatedAt(scope, board.id), accessOf(scope, board.id)), viewId: `board:${board.id}` });
   }
-  const appViews = (["courses", "assignments", "documents"] as const).map((section) => ({
-    viewId: `app:${section}`,
-    kind: "app-state",
-    section,
-    ownerOnly: true,
-  }));
+  // Assistant credentials are not offered application views (Phase 9H).
+  const appViews = scope.principal.kind === "student"
+    ? (["courses", "assignments", "documents"] as const).map((section) => ({
+        viewId: `app:${section}`,
+        kind: "app-state",
+        section,
+        ownerOnly: true,
+      }))
+    : [];
   const all = [...appViews, ...boards];
   const result = paged(all, "list_views", 0, args.cursor, args.limit);
   if ("code" in result) return cursorError(result.code);
@@ -402,6 +416,15 @@ async function captureView(scope: CallScope, args: ToolArgs): Promise<Outcome> {
   if (ref.kind !== "board") return { ok: false, code: "INVALID_ARGUMENT", message: "Only board views can be captured." };
   const denied = gateBoard(scope, "capture_view", ref.boardId);
   if (denied) return denied;
+  // Phase 9H: a capture runs in a browser as the requesting student. An assistant has no student session to use.
+  if (scope.principal.kind === "assistant") {
+    audit(scope, "capture_view", `board:${ref.boardId}`, false, "ASSISTANT_CAPTURE_DENIED");
+    return {
+      ok: false,
+      code: "CAPTURE_UNAVAILABLE",
+      message: "Visual capture runs as a student session and is not available to assistant credentials.",
+    };
+  }
   if (!scope.deps.capture) {
     return {
       ok: false,
