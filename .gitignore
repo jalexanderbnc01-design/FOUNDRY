@@ -48,5 +48,3 @@ service-account*.json
 
 # Generated verification evidence (test outputs; never published)
 evidence/
-# Deployment-specific Firebase config (retired; values now come from .env)
-.env (VITE_FIREBASE_* variables)
