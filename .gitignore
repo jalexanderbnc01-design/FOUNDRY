@@ -12,3 +12,36 @@ data/whiteboard/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+
+# --- Runtime data: live databases, sidecars, uploads, audit logs (never commit) ---
+data/foundry_education.db
+data/foundry_education.db-wal
+data/foundry_education.db-shm
+foundry-server/data/foundry_education.db
+foundry-server/data/foundry_education.db-wal
+foundry-server/data/foundry_education.db-shm
+*.db-wal
+*.db-shm
+foundry-server/data/uploads/
+data/view-inspector/
+data/whiteboard/
+
+# --- Credentials and private keys ---
+.env
+.env.*
+!.env.example
+!foundry-server/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+service-account*.json
+
+# --- Generated build, test and scratch output ---
+/.build-tmp/
+/.tmp-build/
+/tmp/
+/test-results/
+/.playwright-cli/
+/public/media/
