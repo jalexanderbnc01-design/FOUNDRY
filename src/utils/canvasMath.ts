@@ -475,18 +475,30 @@ const SIDE_NORMAL: Record<EdgeSide, Point> = {
 /** Bezier control points. With known sides each end leaves perpendicular to its card edge (so the
  *  arrowhead lands square on the edge); strength scales with distance and is capped, which avoids the
  *  huge S-bends of the old always-horizontal curve. */
-export function getConnectorCurveControls(start: Point, end: Point, startSide?: EdgeSide, endSide?: EdgeSide): [Point, Point] {
+export function getConnectorCurveControls(
+  start: Point,
+  end: Point,
+  startSide?: EdgeSide,
+  endSide?: EdgeSide,
+  controlOffset = 0
+): [Point, Point] {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
   if (!startSide && !endSide) {
-    return [{ x: start.x + dx * 0.5, y: start.y }, { x: start.x + dx * 0.5, y: end.y }];
+    return [
+      { x: start.x + dx * 0.5 + nx * controlOffset, y: start.y + ny * controlOffset },
+      { x: start.x + dx * 0.5 + nx * controlOffset, y: end.y + ny * controlOffset },
+    ];
   }
   const k = Math.min(160, Math.max(24, Math.hypot(dx, dy) * 0.45));
   const sn = startSide ? SIDE_NORMAL[startSide] : Math.abs(dx) >= Math.abs(dy) ? { x: Math.sign(dx) || 1, y: 0 } : { x: 0, y: Math.sign(dy) || 1 };
   const en = endSide ? SIDE_NORMAL[endSide] : Math.abs(dx) >= Math.abs(dy) ? { x: -(Math.sign(dx) || 1), y: 0 } : { x: 0, y: -(Math.sign(dy) || 1) };
   return [
-    { x: start.x + sn.x * k, y: start.y + sn.y * k },
-    { x: end.x + en.x * k, y: end.y + en.y * k },
+    { x: start.x + sn.x * k + nx * controlOffset, y: start.y + sn.y * k + ny * controlOffset },
+    { x: end.x + en.x * k + nx * controlOffset, y: end.y + en.y * k + ny * controlOffset },
   ];
 }
 
@@ -518,19 +530,20 @@ export function getConnectorPath(
   end: Point,
   style: "straight" | "curved" | "orthogonal" = "curved",
   startSide?: EdgeSide,
-  endSide?: EdgeSide
+  endSide?: EdgeSide,
+  controlOffset?: number
 ): string {
   if (style === "straight") {
     return `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
   }
 
   if (style === "orthogonal") {
-    const midX = (start.x + end.x) / 2;
+    const midX = (start.x + end.x) / 2 + (controlOffset || 0);
     return `M ${start.x} ${start.y} L ${midX} ${start.y} L ${midX} ${end.y} L ${end.x} ${end.y}`;
   }
 
-  // Curved (smooth Bezier) — edge-aware when the sides are known.
-  const [c1, c2] = getConnectorCurveControls(start, end, startSide, endSide);
+  // Curved (smooth Bezier) — edge-aware when the sides are known, shifted by optional controlOffset.
+  const [c1, c2] = getConnectorCurveControls(start, end, startSide, endSide, controlOffset || 0);
   return `M ${start.x} ${start.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${end.x} ${end.y}`;
 }
 

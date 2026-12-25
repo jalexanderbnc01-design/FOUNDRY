@@ -109,9 +109,20 @@ export const AISelectionToolbar: React.FC<AISelectionToolbarProps> = ({
       obstacles.push({ x: propertyBar.left, y: propertyBar.top, width: propertyBar.width, height: propertyBar.height });
     }
     const insets = getInterfaceInsets();
+    const reserveRotateHandle =
+      selectedElements.length === 1 &&
+      !selectedElements[0].locked &&
+      selectedElements[0].type !== "connector";
+    const targetBounds = reserveRotateHandle
+      ? {
+          ...screenBounds,
+          y: screenBounds.y - 34,
+          height: screenBounds.height + 34,
+        }
+      : screenBounds;
     return {
       placement: placeContextualControls(
-        screenBounds,
+        targetBounds,
         toolbarSize,
         insets,
         [...obstacles, ...getFloatingPanelObstacles(["ai-selection-toolbar"])],

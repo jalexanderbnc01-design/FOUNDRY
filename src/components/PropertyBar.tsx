@@ -170,8 +170,19 @@ export const PropertyBar: React.FC<PropertyBarProps> = ({
   const contextualObstacles = aiToolbarRect && aiToolbarRect.width > 0 && aiToolbarRect.height > 0
     ? [{ x: aiToolbarRect.left, y: aiToolbarRect.top, width: aiToolbarRect.width, height: aiToolbarRect.height }]
     : [];
+  const reserveRotateHandle =
+    selectedElements.length === 1 &&
+    !selectedElements[0].locked &&
+    selectedElements[0].type !== "connector";
+  const targetBounds = reserveRotateHandle
+    ? {
+        ...screenBounds,
+        y: screenBounds.y - 34,
+        height: screenBounds.height + 34,
+      }
+    : screenBounds;
   const placement = placeContextualControls(
-    screenBounds,
+    targetBounds,
     barSize,
     insets,
     [...obstacleBounds, ...contextualObstacles, ...getFloatingPanelObstacles(["canvas-property-bar"])],

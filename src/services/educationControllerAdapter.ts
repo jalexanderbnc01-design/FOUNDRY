@@ -9,6 +9,7 @@ import { windowManager } from "./WindowManager";
 import { sharedContextManager } from "./SharedContextManager";
 import { settingsManager } from "./SettingsManager";
 import { FOUNDRY_Z_LAYERS } from "../theme";
+import { canonicalAppsCoordinator, isCanonicalFloatingAppId } from "./apps/CanonicalAppsCoordinator";
 
 export interface EducationControllerInstance {
   show: () => void;
@@ -422,6 +423,19 @@ class EducationControllerAdapterService {
   }
 
   openApp(appId: string, ctx?: { artifactId?: string; courseId?: string }): { ok: boolean; error?: string } {
+    if (isCanonicalFloatingAppId(appId)) {
+      return canonicalAppsCoordinator.openApp(appId, ctx);
+    }
+    if (appId === "youtube-learning-studio") {
+      windowManager.open("youtube-learning-studio");
+      windowManager.focus("youtube-learning-studio");
+      return { ok: true };
+    }
+    if (appId === "sticky-notes") {
+      windowManager.open("sticky-notes");
+      windowManager.focus("sticky-notes");
+      return { ok: true };
+    }
     const result = this.openAppInner(appId);
     if (result.ok) this.focusArtifact(ctx);
     return result;
@@ -429,15 +443,7 @@ class EducationControllerAdapterService {
 
   /** Survey Engine → Choice Board: deliver a survey summary to the Choice Board app (and open it). */
   sendSurveySummary(summary: Record<string, unknown>): { ok: boolean; error?: string } {
-    const opened = this.openApp("choice-board");
-    const apply = () => {
-      const win = this.controller?.getFrame?.()?.contentWindow as any;
-      try { win?.foundrySurveySummary?.(summary); } catch { /* controller not ready */ }
-    };
-    apply();
-    window.setTimeout(apply, 600);
-    window.setTimeout(apply, 2000);
-    return opened;
+    return canonicalAppsCoordinator.sendSurveySummary(summary);
   }
 
   private openAppInner(appId: string): { ok: boolean; error?: string } {
@@ -507,6 +513,13 @@ class EducationControllerAdapterService {
   }
 
   closeApp(appId: string): { ok: boolean; error?: string } {
+    if (isCanonicalFloatingAppId(appId)) {
+      return canonicalAppsCoordinator.closeApp(appId);
+    }
+    if (appId === "youtube-learning-studio" || appId === "sticky-notes") {
+      windowManager.close(appId);
+      return { ok: true };
+    }
     if (!this.controller) {
       return { ok: false, error: "Education Controller is not mounted" };
     }
@@ -555,6 +568,14 @@ class EducationControllerAdapterService {
   }
 
   focusApp(appId: string): { ok: boolean; error?: string } {
+    if (isCanonicalFloatingAppId(appId)) {
+      return canonicalAppsCoordinator.focusApp(appId);
+    }
+    if (appId === "youtube-learning-studio" || appId === "sticky-notes") {
+      windowManager.restore(appId);
+      windowManager.focus(appId);
+      return { ok: true };
+    }
     const state = this.getAppRuntimeStatus(appId);
     if (state === "hidden" || state === "installed") {
       return this.openApp(appId);
@@ -584,6 +605,14 @@ class EducationControllerAdapterService {
   }
 
   getAppRuntimeStatus(appId: string): "running" | "hidden" | "installed" | "error" {
+    if (isCanonicalFloatingAppId(appId)) {
+      return canonicalAppsCoordinator.getRuntimeStatus(appId);
+    }
+    if (appId === "youtube-learning-studio" || appId === "sticky-notes") {
+      const w = windowManager.getWindow(appId);
+      if (!w || !w.visible) return "installed";
+      return w.state === "minimized" ? "hidden" : "running";
+    }
     if (!this.controller) return "installed";
     const s = this.getState() as any;
     if (!s) return "installed";

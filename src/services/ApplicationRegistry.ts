@@ -10,6 +10,10 @@ import {
   MAIN_CONTROLLER_WINDOW_ID,
 } from "./educationControllerAdapter";
 import { sharedContextManager } from "./SharedContextManager";
+import {
+  canonicalAppsCoordinator,
+  isCanonicalFloatingAppId,
+} from "./apps/CanonicalAppsCoordinator";
 
 export type ApplicationStatus =
   | "not_installed"
@@ -110,15 +114,15 @@ const DEFAULT_STAGE1_MANIFESTS: ApplicationManifest[] = [
     description: "Course notes, reference library, and structured study files viewer.",
     category: "education",
     version: "1.0.0",
-    host: "education-controller",
+    host: "foundry-host",
     status: "installed",
     enabled: true,
-    displayModes: ["embedded"],
-    defaultWindow: { width: 560, height: 540, resizable: true, draggable: false },
-    capabilities: ["open", "close", "focus"],
+    displayModes: ["floating", "canvas_object"],
+    defaultWindow: { width: 580, height: 560, resizable: true, draggable: true },
+    capabilities: ["open", "close", "focus", "drag", "resize", "embed_on_canvas"],
     plannedCapabilities: ["semantic_search", "canvas_citation_insert", "rag_indexing"],
     ai: { enabled: false, connected: false },
-    dependencies: ["education-controller"],
+    dependencies: [],
   },
   {
     id: "choice-board",
@@ -126,15 +130,15 @@ const DEFAULT_STAGE1_MANIFESTS: ApplicationManifest[] = [
     description: "Interactive learning choice grid and assignment option builder.",
     category: "education",
     version: "1.0.0",
-    host: "education-controller",
+    host: "foundry-host",
     status: "installed",
     enabled: true,
-    displayModes: ["companion"],
-    defaultWindow: { width: 300, height: 620, resizable: true, draggable: false },
-    capabilities: ["open", "close", "focus"],
+    displayModes: ["floating", "canvas_object"],
+    defaultWindow: { width: 620, height: 560, resizable: true, draggable: true },
+    capabilities: ["open", "close", "focus", "drag", "resize", "embed_on_canvas"],
     plannedCapabilities: ["export_to_canvas", "assign_to_course"],
     ai: { enabled: false, connected: false },
-    dependencies: ["education-controller"],
+    dependencies: [],
   },
   {
     id: "essay-to-slides",
@@ -142,31 +146,31 @@ const DEFAULT_STAGE1_MANIFESTS: ApplicationManifest[] = [
     description: "Structured outline and slide companion from academic essays.",
     category: "education",
     version: "1.0.0",
-    host: "education-controller",
+    host: "foundry-host",
     status: "installed",
     enabled: true,
-    displayModes: ["companion"],
-    defaultWindow: { width: 300, height: 620, resizable: true, draggable: false },
-    capabilities: ["open", "close", "focus"],
+    displayModes: ["floating", "canvas_object"],
+    defaultWindow: { width: 680, height: 600, resizable: true, draggable: true },
+    capabilities: ["open", "close", "focus", "drag", "resize", "embed_on_canvas"],
     plannedCapabilities: ["generate_presentation_frames", "ai_slide_outline"],
     ai: { enabled: false, connected: false },
-    dependencies: ["education-controller"],
+    dependencies: [],
   },
   {
     id: "countdown",
     name: "Countdown",
-    description: "Compact floating exam and assignment countdown timer.",
+    description: "Floating and canvas exam and assignment countdown timer.",
     category: "education",
     version: "1.0.0",
-    host: "education-controller",
+    host: "foundry-host",
     status: "installed",
     enabled: true,
-    displayModes: ["companion"],
-    defaultWindow: { width: 300, height: 215, resizable: true, draggable: false },
-    capabilities: ["open", "close", "focus"],
+    displayModes: ["floating", "canvas_object"],
+    defaultWindow: { width: 380, height: 290, resizable: true, draggable: true },
+    capabilities: ["open", "close", "focus", "drag", "resize", "embed_on_canvas"],
     plannedCapabilities: ["sync_calendar_deadlines"],
     ai: { enabled: false, connected: false },
-    dependencies: ["education-controller"],
+    dependencies: [],
   },
   {
     id: "finals-study-guide",
@@ -174,15 +178,15 @@ const DEFAULT_STAGE1_MANIFESTS: ApplicationManifest[] = [
     description: "Exam readiness checklist, topic weighting, and review synthesizer.",
     category: "education",
     version: "1.0.0",
-    host: "education-controller",
+    host: "foundry-host",
     status: "installed",
     enabled: true,
-    displayModes: ["companion"],
-    defaultWindow: { width: 300, height: 620, resizable: true, draggable: false },
-    capabilities: ["open", "close", "focus"],
+    displayModes: ["floating", "canvas_object"],
+    defaultWindow: { width: 820, height: 600, resizable: true, draggable: true },
+    capabilities: ["open", "close", "focus", "drag", "resize", "embed_on_canvas"],
     plannedCapabilities: ["generate_study_plan", "export_study_sheet"],
     ai: { enabled: false, connected: false },
-    dependencies: ["education-controller"],
+    dependencies: [],
   },
   {
     id: "digital-flashcards",
@@ -190,15 +194,15 @@ const DEFAULT_STAGE1_MANIFESTS: ApplicationManifest[] = [
     description: "Course flashcards, quizzes and study analytics.",
     category: "education",
     version: "1.0.0",
-    host: "education-controller",
+    host: "foundry-host",
     status: "installed",
     enabled: true,
-    displayModes: ["companion"],
-    defaultWindow: { width: 300, height: 620, resizable: true, draggable: false },
-    capabilities: ["open", "close", "focus"],
-    plannedCapabilities: ["create_deck", "import_material", "start_study", "start_quiz"],
+    displayModes: ["floating", "canvas_object"],
+    defaultWindow: { width: 700, height: 560, resizable: true, draggable: true },
+    capabilities: ["open", "close", "focus", "drag", "resize", "create_deck", "start_study", "embed_on_canvas"],
+    plannedCapabilities: ["import_material", "start_quiz"],
     ai: { enabled: false, connected: false },
-    dependencies: ["education-controller"],
+    dependencies: [],
   },
   {
     id: "lesson-notebook",
@@ -241,7 +245,7 @@ const DEFAULT_STAGE1_MANIFESTS: ApplicationManifest[] = [
     host: "foundry-host",
     status: "installed",
     enabled: true,
-    displayModes: ["floating"],
+    displayModes: ["floating", "canvas_object"],
     defaultWindow: { width: 880, height: 610, resizable: true, draggable: true },
     capabilities: [
       "open",
@@ -251,6 +255,7 @@ const DEFAULT_STAGE1_MANIFESTS: ApplicationManifest[] = [
       "restore",
       "drag",
       "resize",
+      "embed_on_canvas",
       "youtube_playlist_generator",
       "youtube_player",
     ],
@@ -264,15 +269,15 @@ const DEFAULT_STAGE1_MANIFESTS: ApplicationManifest[] = [
     description: "Course overview, task queue, and academic schedule companion panel.",
     category: "education",
     version: "1.0.0",
-    host: "education-controller",
+    host: "foundry-host",
     status: "installed",
     enabled: true,
-    displayModes: ["companion"],
-    defaultWindow: { width: 560, height: 620, resizable: true, draggable: false },
-    capabilities: ["open", "close", "focus"],
+    displayModes: ["floating", "canvas_object"],
+    defaultWindow: { width: 580, height: 580, resizable: true, draggable: true },
+    capabilities: ["open", "close", "focus", "drag", "resize", "embed_on_canvas"],
     plannedCapabilities: ["lms_grade_sync", "ai_daily_briefing"],
     ai: { enabled: false, connected: false },
-    dependencies: ["education-controller"],
+    dependencies: [],
   },
   {
     id: "udl-lesson-planner",
@@ -280,31 +285,47 @@ const DEFAULT_STAGE1_MANIFESTS: ApplicationManifest[] = [
     description: "UDL lesson planning calendar and instructional accessibility companion.",
     category: "education",
     version: "1.0.0",
-    host: "education-controller",
+    host: "foundry-host",
     status: "installed",
     enabled: true,
-    displayModes: ["companion"],
-    defaultWindow: { width: 300, height: 620, resizable: true, draggable: false },
-    capabilities: ["open", "close", "focus"],
+    displayModes: ["floating", "canvas_object"],
+    defaultWindow: { width: 560, height: 580, resizable: true, draggable: true },
+    capabilities: ["open", "close", "focus", "drag", "resize", "embed_on_canvas"],
     plannedCapabilities: ["curriculum_alignment", "export_lesson_frame"],
     ai: { enabled: false, connected: false },
-    dependencies: ["education-controller"],
+    dependencies: [],
   },
   {
     id: "session-timer",
     name: "Session Timer and Projects",
-    description: "External profile timer, active focus tracker, and student project drawer.",
+    description: "Focus Pomodoro timer, stopwatch, and study session log tracker.",
     category: "education",
     version: "1.0.0",
-    host: "education-controller",
+    host: "foundry-host",
     status: "installed",
     enabled: true,
-    displayModes: ["companion"],
-    defaultWindow: { width: 410, height: 340, resizable: false, draggable: false },
-    capabilities: ["open", "close", "focus"],
+    displayModes: ["floating", "canvas_object"],
+    defaultWindow: { width: 400, height: 350, resizable: true, draggable: true },
+    capabilities: ["open", "close", "focus", "drag", "resize", "embed_on_canvas"],
     plannedCapabilities: ["pomodoro_telemetry_export"],
     ai: { enabled: false, connected: false },
-    dependencies: ["education-controller"],
+    dependencies: [],
+  },
+  {
+    id: "survey-engine",
+    name: "Survey Engine Panel",
+    description: "Survey flow builder with branching logic and adaptive Choice Board transfer.",
+    category: "education",
+    version: "1.0.0",
+    host: "foundry-host",
+    status: "installed",
+    enabled: true,
+    displayModes: ["floating", "canvas_object"],
+    defaultWindow: { width: 640, height: 660, resizable: true, draggable: true },
+    capabilities: ["open", "close", "focus", "drag", "resize", "embed_on_canvas"],
+    plannedCapabilities: [],
+    ai: { enabled: false, connected: false },
+    dependencies: [],
   },
   {
     id: "education-settings",
@@ -499,6 +520,10 @@ class ApplicationRegistryService {
     if (!app.enabled) return "disabled";
     if (app.recentErrors && app.recentErrors.length > 0 && app.status === "error") return "error";
 
+    if (isCanonicalFloatingAppId(app.id)) {
+      return canonicalAppsCoordinator.getRuntimeStatus(app.id);
+    }
+
     if (app.host === "education-controller" || app.id === "education-controller") {
       if (!educationControllerAdapter.isMounted()) {
         return app.status === "disabled" ? "disabled" : "installed";
@@ -575,6 +600,26 @@ class ApplicationRegistryService {
       }
     }
 
+    if (isCanonicalFloatingAppId(appId)) {
+      const res = canonicalAppsCoordinator.openApp(appId, _options as any);
+      if (!res.ok) {
+        this.recordError(appId, res.error || "Failed to launch canonical floating app");
+        return {
+          success: false,
+          appId,
+          status: "error",
+          error: res.error || "Failed to launch application",
+        };
+      }
+      this.notify();
+      return {
+        success: true,
+        appId,
+        status: "running",
+        windowId: res.windowId || null,
+      };
+    }
+
     if (app.host === "education-controller" || app.id === "education-controller") {
       if (!educationControllerAdapter.isMounted()) {
         const err = "Education Controller is not currently mounted";
@@ -617,6 +662,7 @@ class ApplicationRegistryService {
       if (windowMatch) {
         const opened = windowManager.open(windowMatch.windowId);
         if (opened) {
+          windowManager.focus(opened.windowId);
           this.notify();
           return {
             success: true,
@@ -645,6 +691,17 @@ class ApplicationRegistryService {
         appId,
         status: "not_installed",
         error: `Application "${appId}" is not registered`,
+      };
+    }
+
+    if (isCanonicalFloatingAppId(appId)) {
+      const res = canonicalAppsCoordinator.closeApp(appId);
+      this.notify();
+      return {
+        success: res.ok,
+        appId,
+        status: this.computeLiveStatus(app),
+        error: res.error,
       };
     }
 
@@ -699,6 +756,17 @@ class ApplicationRegistryService {
         appId,
         status: "not_installed",
         error: `Application "${appId}" is not installed`,
+      };
+    }
+
+    if (isCanonicalFloatingAppId(appId)) {
+      const res = canonicalAppsCoordinator.focusApp(appId);
+      this.notify();
+      return {
+        success: res.ok,
+        appId,
+        status: this.computeLiveStatus(app),
+        error: res.error,
       };
     }
 

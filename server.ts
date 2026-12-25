@@ -569,6 +569,7 @@ export interface BoardElement {
     | "circle"
     | "diamond"
     | "triangle"
+    | "polygon"
     | "star"
     | "cloud"
     | "cylinder";
@@ -578,7 +579,14 @@ export interface BoardElement {
   strokeWidth?: number;
   strokeStyle?: "solid" | "dashed" | "dotted"; // UI-STD-001 Phase 5: dotted dash pattern
   fontSize?: number;
+  fontFamily?: "sans" | "serif" | "mono" | "display";
+  fontWeight?: "normal" | "bold";
+  fontStyle?: "normal" | "italic";
+  textDecoration?: "none" | "underline";
+  textRole?: "body" | "heading";
   textAlign?: "left" | "center" | "right";
+  stickyStyle?: "classic" | "lined" | "minimal" | "bordered";
+  arrowHeadStyle?: "arrow" | "triangle" | "diamond" | "circle" | "none";
   points?: { x: number; y: number }[];
   startBinding?: {
     elementId: string;
@@ -594,6 +602,7 @@ export interface BoardElement {
   arrowEnd?: boolean;
   lineStyle?: "straight" | "curved" | "orthogonal";
   routing?: "direct" | "avoid"; // UI-STD-001 Phase 4: obstacle-aware routing mode
+  controlOffset?: number; // UI-06B: manual bend/elbow offset for connectors
   title?: string;
   locked?: boolean;
   // UI-STD-001 Phase 7 — per-display-mode dimensions and layout locks.

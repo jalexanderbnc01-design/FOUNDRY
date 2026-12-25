@@ -19,6 +19,12 @@ import {
   LaserPoint,
   ReactionBurst,
   SlateDocumentReference,
+  SelectionMode,
+  ArrowHeadStyle,
+  StickyStyle,
+  StickySizePreset,
+  FontFamilyPreset,
+  LineStyle,
 } from "../types";
 import {
   createOperationId,
@@ -30,6 +36,7 @@ import {
   getNearestAnchor,
   getAnchorPoint,
   getConnectorEndpoint,
+  getConnectorPath,
   getElementCenter,
   resolveConnectorEndpoints,
   computeConnectorSlots,
@@ -48,6 +55,19 @@ import {
   shapeToVectorNodes,
   computeVectorBounds,
 } from "../utils/vectorMath";
+import {
+  type AlignmentGuide,
+  hitTestFreehandStroke,
+  hitTestVectorPath,
+  findClosestVectorSegment,
+  insertVectorNodeAt,
+  snapPointToGrid,
+  computeSnapResult,
+  computeConstrainedBox,
+  computeRotatedResize,
+  getConnectorMidpointHandle,
+  computeControlOffsetFromDrag,
+} from "../utils/geometryTools";
 import { ElementView, ConnectorView } from "./ElementView";
 import { HtmlSourceModal } from "./HtmlSourceModal";
 import { ContextMenu } from "./ContextMenu";
@@ -70,8 +90,27 @@ interface CanvasProps {
   setViewport: React.Dispatch<React.SetStateAction<Viewport>>;
   activeTool: ToolType;
   setActiveTool: (tool: ToolType) => void;
+  selectionMode?: SelectionMode;
   selectedShapeType: ShapeType;
+  setSelectedShapeType?: (shape: ShapeType) => void;
   selectedStickyColor: string;
+  selectedStickySize?: StickySizePreset;
+  selectedStickyStyle?: StickyStyle;
+  selectedConnectorLineStyle?: LineStyle;
+  selectedConnectorStrokeStyle?: "solid" | "dashed" | "dotted";
+  selectedConnectorStrokeWidth?: number;
+  selectedConnectorArrowStart?: boolean;
+  selectedConnectorArrowEnd?: boolean;
+  selectedConnectorArrowHead?: ArrowHeadStyle;
+  selectedConnectorColor?: string;
+  selectedTextRole?: "body" | "heading";
+  selectedTextFontFamily?: FontFamilyPreset;
+  selectedTextFontSize?: number;
+  selectedTextBold?: boolean;
+  selectedTextItalic?: boolean;
+  selectedTextUnderline?: boolean;
+  selectedTextAlign?: "left" | "center" | "right";
+  selectedTextColor?: string;
   selectedIds: string[];
   setSelectedIds: React.Dispatch<React.SetStateAction<string[]>>;
   editingId: string | null;
@@ -144,6 +183,11 @@ type DragMode =
   | "marquee_select"
   | "create_connector"
   | "move_connector_endpoint"
+  | "move_connector_midpoint"
+  | "create_shape"
+  | "create_frame"
+  | "create_text"
+  | "resize_corner_radius"
   | "freehand_draw"
   | "eraser"
   | "laser"
@@ -160,8 +204,27 @@ export const Canvas: React.FC<CanvasProps> = ({
   setViewport,
   activeTool,
   setActiveTool,
+  selectionMode = "single" as SelectionMode,
   selectedShapeType,
+  setSelectedShapeType,
   selectedStickyColor,
+  selectedStickySize = "standard" as StickySizePreset,
+  selectedStickyStyle = "classic" as StickyStyle,
+  selectedConnectorLineStyle = "curved" as LineStyle,
+  selectedConnectorStrokeStyle = "solid" as "solid" | "dashed" | "dotted",
+  selectedConnectorStrokeWidth = 2,
+  selectedConnectorArrowStart = false,
+  selectedConnectorArrowEnd = true,
+  selectedConnectorArrowHead = "triangle" as ArrowHeadStyle,
+  selectedConnectorColor = "#64748b",
+  selectedTextRole = "body" as "body" | "heading",
+  selectedTextFontFamily = "sans" as FontFamilyPreset,
+  selectedTextFontSize = 16,
+  selectedTextBold = false,
+  selectedTextItalic = false,
+  selectedTextUnderline = false,
+  selectedTextAlign = "left" as "left" | "center" | "right",
+  selectedTextColor,
   selectedIds,
   setSelectedIds,
   editingId,
@@ -820,19 +883,81 @@ export const Canvas: React.FC<CanvasProps> = ({
     []
   );
 
+  // UI-06B: Container-relative screen->world helper (accurate at every zoom & layout offset)
+  const getWorldPointFromClient = useCallback(
+    (clientX: number, clientY: number): Point => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      const sx = rect ? clientX - rect.left : clientX;
+      const sy = rect ? clientY - rect.top : clientY;
+      return screenToWorld(sx, sy, viewport);
+    },
+    [viewport]
+  );
+
+  // UI-06B: Alignment guides shown during snap moves/resizes/draws
+  const [alignmentGuides, setAlignmentGuides] = useState<AlignmentGuide[]>([]);
+
   // Marquee selection box
   const [marqueeBox, setMarqueeBox] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const marqueeInitialSelectionRef = useRef<string[]>([]);
 
   // Freehand drawing in progress
   const [drawingPoints, setDrawingPoints] = useState<Point[]>([]);
   const [drawingStrokePoints, setDrawingStrokePoints] = useState<StrokePoint[]>([]);
+
+  // UI-06B: Drag-to-size shape / frame / text drafts
+  const [shapeDraft, setShapeDraft] = useState<{
+    start: Point;
+    current: Point;
+    shapeType: ShapeType;
+    preserveAspect: boolean;
+  } | null>(null);
+  const [frameDraft, setFrameDraft] = useState<{
+    start: Point;
+    current: Point;
+    preserveAspect: boolean;
+  } | null>(null);
+  const [textDraft, setTextDraft] = useState<{
+    start: Point;
+    current: Point;
+  } | null>(null);
 
   // Vector shape draft (Line, Rect, Ellipse, Star, Polygon)
   const [vectorShapeDraft, setVectorShapeDraft] = useState<{
     start: Point;
     current: Point;
     shape: string;
+    preserveAspect?: boolean;
   } | null>(null);
+
+  // UI-06B: Vector Pen active open path session (distinct from object selection)
+  const [activePenPathId, setActivePenPathId] = useState<string | null>(null);
+  const [penHoverWorld, setPenHoverWorld] = useState<Point | null>(null);
+  const [segmentInsertHover, setSegmentInsertHover] = useState<{
+    elementId: string;
+    segIndex: number;
+    t: number;
+    point: Point;
+  } | null>(null);
+
+  // Clear activePenPathId when leaving vector-pen mode
+  useEffect(() => {
+    if (activeTool !== "vector-pen") {
+      setActivePenPathId(null);
+      setPenHoverWorld(null);
+    }
+    if (activeTool !== "vector-node") {
+      setSegmentInsertHover(null);
+    }
+  }, [activeTool]);
+
+  // UI-06B: Connector midpoint & shape corner radius drag states
+  const midpointDragRef = useRef<{ connectorId: string; before: BoardElement } | null>(null);
+  const [cornerRadiusDrag, setCornerRadiusDrag] = useState<{
+    elementId: string;
+    radius: number;
+  } | null>(null);
+  const cornerRadiusDragRef = useRef<{ elementId: string; before: BoardElement } | null>(null);
 
   // Vector node editing tracking
   const activeNodeDrag = useRef<{
@@ -843,6 +968,16 @@ export const Canvas: React.FC<CanvasProps> = ({
   const [internalSelectedNode, setInternalSelectedNode] = useState<number | null>(null);
   const activeNodeIdx = selectedNodeIndex !== undefined ? selectedNodeIndex : internalSelectedNode;
   const setActiveNodeIdx = setSelectedNodeIndex || setInternalSelectedNode;
+
+  // UI-06B: Double-clicking a vectorPath enters Node Edit mode directly
+  const handleEnterVectorNodeEdit = useCallback(
+    (id: string) => {
+      setSelectedIds([id]);
+      setActiveNodeIdx(0);
+      setActiveTool("vector-node");
+    },
+    [setSelectedIds, setActiveNodeIdx, setActiveTool]
+  );
 
   // Connector drawing in progress
   const [connectorDraft, setConnectorDraft] = useState<{
@@ -1069,7 +1204,14 @@ export const Canvas: React.FC<CanvasProps> = ({
       const isContentEditable = activeEl?.isContentEditable;
       const isInsideLiveHtmlCard = activeEl?.closest(".interactive-live-dom");
 
-      if (activeTag === "textarea" || activeTag === "input" || isContentEditable || isInsideLiveHtmlCard) {
+      if (
+        activeTag === "textarea" ||
+        activeTag === "input" ||
+        activeTag === "select" ||
+        isContentEditable ||
+        activeEl?.getAttribute("role") === "textbox" ||
+        isInsideLiveHtmlCard
+      ) {
         if (e.key === "Escape") {
           setEditingId(null);
           activeEl?.blur();
@@ -1129,8 +1271,10 @@ export const Canvas: React.FC<CanvasProps> = ({
       } else if ((e.key === "n" || e.key === "N" || e.key === "s" || e.key === "S") && !e.ctrlKey && !e.metaKey) {
         setActiveTool("sticky");
       } else if ((e.key === "r" || e.key === "R") && !e.ctrlKey && !e.metaKey) {
+        setSelectedShapeType?.("rect");
         setActiveTool("shape");
       } else if ((e.key === "o" || e.key === "O") && !e.ctrlKey && !e.metaKey) {
+        setSelectedShapeType?.("circle");
         setActiveTool("shape");
       } else if (e.key === "c" || e.key === "C") {
         if (!e.ctrlKey && !e.metaKey) {
@@ -1216,27 +1360,67 @@ export const Canvas: React.FC<CanvasProps> = ({
           }
         }
       } else if (e.key === "Enter") {
-        if (activeTool === "vector-pen" || activeTool === "vector-node") {
+        if (activeTool === "vector-pen") {
+          e.preventDefault();
+          // UI-06B confirmed choice: finish open path and stay in Vector Pen for a new path
+          setActivePenPathId(null);
+          setPenHoverWorld(null);
+          setActiveNodeIdx(null);
+          setSelectedIds([]);
+          showToast("Finished open path — click to start a new path");
+        } else if (activeTool === "vector-node") {
           e.preventDefault();
           setActiveNodeIdx(null);
           setActiveTool("select");
-          showToast("Finished vector path");
+          showToast("Finished editing vector nodes");
         }
       } else if (e.key === "Escape") {
+        // UI-06B tiered Escape cancel order:
+        // 1. Cancel active in-progress drag / draft
+        if (dragMode !== "none") {
+          activeTransformsRef.current.clear();
+          setActiveTransforms(new Map());
+          setDragMode("none");
+          setVectorShapeDraft(null);
+          setShapeDraft(null);
+          setFrameDraft(null);
+          setTextDraft(null);
+          setConnectorDraft(null);
+          setEndpointDrag(null);
+          setMarqueeBox(null);
+          setDrawingPoints([]);
+          setDrawingStrokePoints([]);
+          setAlignmentGuides([]);
+          midpointDragRef.current = null;
+          cornerRadiusDragRef.current = null;
+          setCornerRadiusDrag(null);
+          showToast("Canceled operation");
+          return;
+        }
+        // 2. Finish open Pen path while staying in Pen mode
+        if (activeTool === "vector-pen" && activePenPathId) {
+          setActivePenPathId(null);
+          setPenHoverWorld(null);
+          setActiveNodeIdx(null);
+          setSelectedIds([]);
+          showToast("Finished open path — click to start a new path");
+          return;
+        }
+        // 3. Exit active text editing
+        if (editingId) {
+          setEditingId(null);
+          return;
+        }
+        // 4. Dismiss overlays / clear selection
         activeTransformsRef.current.clear();
         setActiveTransforms(new Map());
-        setDragMode("none");
+        setAlignmentGuides([]);
         setSelectedIds([]);
-        setEditingId(null);
         setActiveNodeIdx(null);
-        setVectorShapeDraft(null);
-        setConnectorDraft(null);
-        setDrawingPoints([]);
-        setDrawingStrokePoints([]);
         setRadialMenu((prev) => ({ ...prev, isOpen: false }));
         setContextMenu((prev) => ({ ...prev, isOpen: false }));
         setFollowingUserId(null);
-        if (activeTool === "vector-node" || activeTool === "vector-pen" || activeTool === "eyedropper") {
+        if (activeTool === "eyedropper") {
           setActiveTool("select");
         }
       } else if (e.key === "k" || e.key === "K") {
@@ -1304,29 +1488,33 @@ export const Canvas: React.FC<CanvasProps> = ({
             e.preventDefault();
             const newNodes = target.nodes.filter((_, idx) => idx !== activeNodeIdx);
             const bounds = computeVectorBounds(newNodes);
-            onUpdateElement(target.id, {
-              nodes: newNodes,
-              x: bounds.x,
-              y: bounds.y,
-              width: bounds.width,
-              height: bounds.height,
-            });
-            setActiveNodeIdx(null);
-            showToast("Deleted vector node");
-            return;
+              onUpdateElement(
+                target.id,
+                {
+                  nodes: newNodes,
+                  x: bounds.x,
+                  y: bounds.y,
+                  width: bounds.width,
+                  height: bounds.height,
+                },
+                true
+              );
+              setActiveNodeIdx(null);
+              showToast("Deleted vector node");
+              return;
+            }
+          }
+          if (selectedIds.length > 0) {
+            onDeleteElements(selectedIds);
+            setSelectedIds([]);
           }
         }
-        if (selectedIds.length > 0) {
-          onDeleteElements(selectedIds);
-          setSelectedIds([]);
-        }
-      }
-    };
+      };
 
     const handleKeyUp = (e: KeyboardEvent) => {
       if (e.code === "Space") {
         setIsSpacePressed(false);
-      } else if (e.key === "e" || e.key === "E") {
+      } else if ((e.key === "e" || e.key === "E") && !e.ctrlKey && !e.metaKey) {
         // Revert temporary eraser tool
         if (isHoldingEraser.current) {
           isHoldingEraser.current = false;
@@ -1335,14 +1523,27 @@ export const Canvas: React.FC<CanvasProps> = ({
       }
     };
 
+    const handleWindowBlur = () => {
+      setIsSpacePressed(false);
+      if (isHoldingEraser.current) {
+        isHoldingEraser.current = false;
+        setActiveTool(prevToolBeforeEraser.current);
+      }
+    };
+
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("blur", handleWindowBlur);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("blur", handleWindowBlur);
     };
   }, [
     isSpacePressed,
+    dragMode,
+    activePenPathId,
+    editingId,
     selectedIds,
     elements,
     brush,
@@ -1355,6 +1556,7 @@ export const Canvas: React.FC<CanvasProps> = ({
     onGroupElements,
     onUngroupElements,
     setActiveTool,
+    setSelectedShapeType,
     setEditingId,
     setSelectedIds,
     setBrush,
@@ -1391,26 +1593,17 @@ export const Canvas: React.FC<CanvasProps> = ({
           ...prev,
           x: prev.x - delta,
         }));
-      } else if (e.ctrlKey || e.metaKey) {
-        // Ctrl/Cmd + Wheel: precision zoom
-        const zoomFactor = e.deltaY < 0 ? 1.03 : 0.97;
-        setViewport((prev) => {
-          const newZoom = Math.max(0.08, Math.min(6.0, prev.zoom * zoomFactor));
-          const mouseScreenX = e.clientX;
-          const mouseScreenY = e.clientY;
-          return {
-            zoom: newZoom,
-            x: mouseScreenX - (mouseScreenX - prev.x) * (newZoom / prev.zoom),
-            y: mouseScreenY - (mouseScreenY - prev.y) * (newZoom / prev.zoom),
-          };
-        });
       } else {
-        // Standard wheel: spatial zoom toward cursor
-        const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
+        // Standard wheel (8%) or Ctrl/Cmd + Wheel (3% precision): spatial zoom toward cursor
+        const zoomFactor =
+          e.ctrlKey || e.metaKey
+            ? e.deltaY < 0 ? 1.03 : 0.97
+            : e.deltaY < 0 ? 1.08 : 0.92;
+        const rect = containerRef.current?.getBoundingClientRect();
+        const mouseScreenX = rect ? e.clientX - rect.left : e.clientX;
+        const mouseScreenY = rect ? e.clientY - rect.top : e.clientY;
         setViewport((prev) => {
           const newZoom = Math.max(0.08, Math.min(6.0, prev.zoom * zoomFactor));
-          const mouseScreenX = e.clientX;
-          const mouseScreenY = e.clientY;
           return {
             zoom: newZoom,
             x: mouseScreenX - (mouseScreenX - prev.x) * (newZoom / prev.zoom),
@@ -1436,7 +1629,7 @@ export const Canvas: React.FC<CanvasProps> = ({
     if (e.button !== 0 && e.button !== 1) return;
 
     const screenPos = { x: e.clientX, y: e.clientY };
-    const worldPos = screenToWorld(screenPos.x, screenPos.y, viewport);
+    const worldPos = getWorldPointFromClient(screenPos.x, screenPos.y);
 
     dragStartScreen.current = screenPos;
     dragStartWorld.current = worldPos;
@@ -1518,15 +1711,22 @@ export const Canvas: React.FC<CanvasProps> = ({
 
     // 1. Tool: Sticky Note Creation
     if (activeTool === "sticky") {
+      const sizeDims =
+        selectedStickySize === "compact"
+          ? { width: 140, height: 140 }
+          : selectedStickySize === "wide"
+          ? { width: 260, height: 180 }
+          : { width: 180, height: 180 };
       const newSticky: BoardElement = {
         id: generateId(),
         type: "sticky",
-        x: worldPos.x - 90,
-        y: worldPos.y - 90,
-        width: 180,
-        height: 180,
+        x: worldPos.x - sizeDims.width / 2,
+        y: worldPos.y - sizeDims.height / 2,
+        width: sizeDims.width,
+        height: sizeDims.height,
         content: "",
         color: selectedStickyColor,
+        stickyStyle: selectedStickyStyle,
         zIndex: 10,
         authorName: currentUser.name,
       };
@@ -1537,105 +1737,99 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // 2. Tool: Shape Creation
+    // 2. Tool: Shape Creation (UI-06B: click drops default size, drag sizes freely with Shift 1:1)
     if (activeTool === "shape") {
-      const newShape: BoardElement = {
-        id: generateId(),
-        type: "shape",
+      const snappedStart = snapPointToGrid(worldPos, dotSpacing, snapEnabled && effectiveGridEnabled && !e.altKey);
+      dragStartWorld.current = snappedStart;
+      setShapeDraft({
+        start: snappedStart,
+        current: snappedStart,
         shapeType: selectedShapeType,
-        x: worldPos.x - 70,
-        y: worldPos.y - 50,
-        width: 140,
-        height: 100,
-        content: "New Shape",
-        fillColor: "#ffffff",
-        strokeColor: "#334155",
-        strokeWidth: 2,
-        zIndex: 10,
-      };
-      onCreateElement(newShape);
-      setSelectedIds([newShape.id]);
-      setEditingId(newShape.id);
-      setActiveTool("select");
+        preserveAspect: e.shiftKey,
+      });
+      setDragMode("create_shape");
       return;
     }
 
-    // 3. Tool: Text Box Creation
+    // 3. Tool: Text Box Creation (UI-06B: click drops default box, drag defines custom box width/height)
     if (activeTool === "text") {
-      const newText: BoardElement = {
-        id: generateId(),
-        type: "text",
-        x: worldPos.x - 60,
-        y: worldPos.y - 25,
-        width: 160,
-        height: 50,
-        content: "",
-        fontSize: 16,
-        color: "#0f172a",
-        zIndex: 20,
-      };
-      onCreateElement(newText);
-      setSelectedIds([newText.id]);
-      setEditingId(newText.id);
-      setActiveTool("select");
+      const snappedStart = snapPointToGrid(worldPos, dotSpacing, snapEnabled && effectiveGridEnabled && !e.altKey);
+      dragStartWorld.current = snappedStart;
+      setTextDraft({ start: snappedStart, current: snappedStart });
+      setDragMode("create_text");
       return;
     }
 
-    // 4. Tool: Frame Creation
+    // 4. Tool: Frame Creation (UI-06B: click drops default 400×300, drag sizes freely with Shift 1:1)
     if (activeTool === "frame") {
-      const newFrame: BoardElement = {
-        id: generateId(),
-        type: "frame",
-        x: worldPos.x - 200,
-        y: worldPos.y - 150,
-        width: 400,
-        height: 300,
-        title: "Frame 1",
-        fillColor: "#ffffff",
-        strokeColor: "#94a3b8",
-        zIndex: 1,
-      };
-      onCreateElement(newFrame);
-      setSelectedIds([newFrame.id]);
-      setActiveTool("select");
+      const snappedStart = snapPointToGrid(worldPos, dotSpacing, snapEnabled && effectiveGridEnabled && !e.altKey);
+      dragStartWorld.current = snappedStart;
+      setFrameDraft({
+        start: snappedStart,
+        current: snappedStart,
+        preserveAspect: e.shiftKey,
+      });
+      setDragMode("create_frame");
       return;
     }
 
-    // 5. Tool: Eraser
+    // 5. Tool: Eraser (UI-06B: removes whole freehand strokes AND vector paths via segment/curve hit-test)
     if (activeTool === "eraser" || (activeTool === "draw" && brush === "eraser")) {
       setDragMode("eraser");
-      const strokeToErase = elements.slice().reverse().find((el) => {
+      const hitThreshold = 14 / Math.max(0.2, viewport.zoom);
+      const hitToErase = elements.slice().reverse().find((el) => {
+        if (el.locked) return false;
         if (el.type === "freehand" || el.type === "draw") {
-          const pts = el.strokePoints || el.points || [];
-          return pts.some((p) => Math.hypot(p.x - worldPos.x, p.y - worldPos.y) <= Math.max(18, (el.strokeWidth || 3) * 2));
+          return hitTestFreehandStroke(el, worldPos, hitThreshold);
+        }
+        if (el.type === "vectorPath") {
+          return hitTestVectorPath(el, worldPos, hitThreshold);
         }
         return false;
       });
-      if (strokeToErase) {
-        onDeleteElements([strokeToErase.id]);
+      if (hitToErase) {
+        onDeleteElements([hitToErase.id]);
       }
       return;
     }
 
-    // 6. Tool: Vector Pen / Bezier
+    // 6. Tool: Vector Pen / Bezier (UI-06B: click-to-place, drag-to-curve, close on start anchor, stay in Pen)
     if (activeTool === "vector-pen") {
-      const selectedVec = selectedIds.length === 1 ? elements.find((el) => el.id === selectedIds[0]) : null;
-      if (selectedVec && selectedVec.type === "vectorPath" && selectedVec.nodes) {
-        const newNodes = [
-          ...selectedVec.nodes,
-          { x: Math.round(worldPos.x), y: Math.round(worldPos.y), in: { x: 0, y: 0 }, out: { x: 0, y: 0 } },
+      const snappedPos = snapPointToGrid(worldPos, dotSpacing, snapEnabled && effectiveGridEnabled && !e.altKey);
+      const penVec = activePenPathId ? elements.find((el) => el.id === activePenPathId && el.type === "vectorPath") : null;
+      if (penVec && penVec.nodes && !penVec.closed) {
+        // Close path when clicking within 12px/zoom of starting anchor node[0]
+        const first = penVec.nodes[0];
+        const closeRadius = 12 / Math.max(0.2, viewport.zoom);
+        if (penVec.nodes.length >= 3 && Math.hypot(worldPos.x - first.x, worldPos.y - first.y) <= closeRadius) {
+          onUpdateElement(penVec.id, { closed: true }, true);
+          setActivePenPathId(null);
+          setPenHoverWorld(null);
+          setActiveNodeIdx(null);
+          showToast("Closed vector path — click to start a new path");
+          return;
+        }
+        const beforeSnap = JSON.parse(JSON.stringify(penVec));
+        const newNodes: VectorNode[] = [
+          ...penVec.nodes,
+          { x: Math.round(snappedPos.x), y: Math.round(snappedPos.y), in: { x: 0, y: 0 }, out: { x: 0, y: 0 }, nodeType: "corner" },
         ];
         const bounds = computeVectorBounds(newNodes);
-        onUpdateElement(selectedVec.id, {
-          nodes: newNodes,
-          x: bounds.x,
-          y: bounds.y,
-          width: bounds.width,
-          height: bounds.height,
-        });
+        onUpdateElement(
+          penVec.id,
+          {
+            nodes: newNodes,
+            x: bounds.x,
+            y: bounds.y,
+            width: bounds.width,
+            height: bounds.height,
+          },
+          false
+        );
+        dragStartElementSnapshots.current = new Map([[penVec.id, beforeSnap]]);
         setActiveNodeIdx(newNodes.length - 1);
         activeNodeDrag.current = {
-          elementId: selectedVec.id,
+          elementId: penVec.id,
           nodeIndex: newNodes.length - 1,
           handle: "out",
         };
@@ -1644,29 +1838,31 @@ export const Canvas: React.FC<CanvasProps> = ({
         const newVec: BoardElement = {
           id: generateId("vec"),
           type: "vectorPath",
-          x: Math.round(worldPos.x),
-          y: Math.round(worldPos.y),
+          x: Math.round(snappedPos.x),
+          y: Math.round(snappedPos.y),
           width: 20,
           height: 20,
           closed: false,
           nodes: [
-            { x: Math.round(worldPos.x), y: Math.round(worldPos.y), in: { x: 0, y: 0 }, out: { x: 0, y: 0 } },
+            { x: Math.round(snappedPos.x), y: Math.round(snappedPos.y), in: { x: 0, y: 0 }, out: { x: 0, y: 0 }, nodeType: "corner" },
           ],
           vectorStyle: {
             fill: vectorFillColor || null,
-            stroke: vectorStrokeColor || "#0f172a",
+            stroke: vectorStrokeColor || (isDarkMode ? "#f8fafc" : "#0f172a"),
             strokeWidth: vectorStrokeWidth || 2,
             strokeCap: (vectorStrokeCap as "round" | "butt" | "square") || "round",
             strokeJoin: (vectorStrokeJoin as "round" | "miter" | "bevel") || "round",
             opacity: 1,
           },
-          strokeColor: vectorStrokeColor || "#0f172a",
+          strokeColor: vectorStrokeColor || (isDarkMode ? "#f8fafc" : "#0f172a"),
           strokeWidth: vectorStrokeWidth || 2,
           zIndex: 15,
         };
         onCreateElement(newVec);
         setSelectedIds([newVec.id]);
+        setActivePenPathId(newVec.id);
         setActiveNodeIdx(0);
+        dragStartElementSnapshots.current = new Map([[newVec.id, JSON.parse(JSON.stringify(newVec))]]);
         activeNodeDrag.current = {
           elementId: newVec.id,
           nodeIndex: 0,
@@ -1685,12 +1881,14 @@ export const Canvas: React.FC<CanvasProps> = ({
       activeTool === "vector-star" ||
       activeTool === "vector-polygon"
     ) {
+      const snappedStart = snapPointToGrid(worldPos, dotSpacing, snapEnabled && effectiveGridEnabled && !e.altKey);
       const shapeTypeStr = activeTool.replace("vector-", "");
       setDragMode("vector_draw_shape");
       setVectorShapeDraft({
-        start: worldPos,
-        current: worldPos,
+        start: snappedStart,
+        current: snappedStart,
         shape: shapeTypeStr,
+        preserveAspect: e.shiftKey,
       });
       return;
     }
@@ -1707,7 +1905,6 @@ export const Canvas: React.FC<CanvasProps> = ({
     // 9. Tool: Connector / Arrow
     if (activeTool === "connector") {
       setDragMode("create_connector");
-      // Check if clicking near any existing shape anchor
       const clickedEl = elements
         .slice()
         .reverse()
@@ -1721,7 +1918,7 @@ export const Canvas: React.FC<CanvasProps> = ({
         );
 
       let startBinding: any = undefined;
-      let startPoint = worldPos;
+      let startPoint = snapPointToGrid(worldPos, dotSpacing, snapEnabled && effectiveGridEnabled && !e.altKey);
 
       if (clickedEl) {
         const nearest = getNearestAnchor(clickedEl, worldPos);
@@ -1731,13 +1928,15 @@ export const Canvas: React.FC<CanvasProps> = ({
 
       setConnectorDraft({
         start: startPoint,
-        current: worldPos,
+        current: startPoint,
         startBinding,
       });
       return;
     }
 
-    // 7. Select Tool on empty canvas: Marquee Selection
+    // 10. Select Tool on empty canvas: Marquee Selection (Shift / Multi preserves prior selection)
+    marqueeInitialSelectionRef.current =
+      e.shiftKey || selectionMode === "multi" ? [...selectedIds] : [];
     setDragMode("marquee_select");
     setMarqueeBox({
       x: worldPos.x,
@@ -1745,7 +1944,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       width: 0,
       height: 0,
     });
-    if (!e.shiftKey) {
+    if (!e.shiftKey && selectionMode !== "multi") {
       setSelectedIds([]);
     }
     setEditingId(null);
@@ -1760,7 +1959,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
     const screenPos = { x: e.clientX, y: e.clientY };
-    const worldPos = screenToWorld(screenPos.x, screenPos.y, viewport);
+    const worldPos = getWorldPointFromClient(screenPos.x, screenPos.y);
 
     lastMouseWorld.current = worldPos;
     lastMouseScreen.current = screenPos;
@@ -1768,7 +1967,31 @@ export const Canvas: React.FC<CanvasProps> = ({
     // Send cursor position to peers via WebSocket / BroadcastChannel
     onSendCursor(worldPos, selectedIds);
 
-    if (dragMode === "none") return;
+    // UI-06B: idle hover tracking for Pen rubber-band preview & Node Edit segment insertion indicator
+    if (dragMode === "none") {
+      if (activeTool === "vector-pen" && activePenPathId) {
+        const snappedHover = snapPointToGrid(worldPos, dotSpacing, snapEnabled && effectiveGridEnabled && !e.altKey);
+        setPenHoverWorld(snappedHover);
+      } else if (activeTool === "vector-node" && selectedIds.length === 1) {
+        const selVec = elementById.get(selectedIds[0]);
+        if (selVec && selVec.type === "vectorPath" && selVec.nodes && selVec.nodes.length >= 2) {
+          const hit = findClosestVectorSegment(
+            selVec.nodes,
+            Boolean(selVec.closed),
+            worldPos,
+            10 / Math.max(0.2, viewport.zoom)
+          );
+          if (hit) {
+            setSegmentInsertHover({ elementId: selVec.id, segIndex: hit.segIndex, t: hit.t, point: hit.point });
+          } else {
+            setSegmentInsertHover(null);
+          }
+        } else if (segmentInsertHover) {
+          setSegmentInsertHover(null);
+        }
+      }
+      return;
+    }
 
     // Pan canvas
     if (dragMode === "pan") {
@@ -1790,17 +2013,73 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // Eraser dragging
+    // Eraser dragging (UI-06B: whole freehand strokes + vector paths via segment/curve hit-test)
     if (dragMode === "eraser") {
-      const hitStrokes = elements.filter((el) => {
+      const hitThreshold = 14 / Math.max(0.2, viewport.zoom);
+      const hitItems = elements.filter((el) => {
+        if (el.locked) return false;
         if (el.type === "freehand" || el.type === "draw") {
-          const pts = el.strokePoints || el.points || [];
-          return pts.some((p) => Math.hypot(p.x - worldPos.x, p.y - worldPos.y) <= Math.max(20, (el.strokeWidth || 3) * 2));
+          return hitTestFreehandStroke(el, worldPos, hitThreshold);
+        }
+        if (el.type === "vectorPath") {
+          return hitTestVectorPath(el, worldPos, hitThreshold);
         }
         return false;
       });
-      if (hitStrokes.length > 0) {
-        onDeleteElements(hitStrokes.map((s) => s.id));
+      if (hitItems.length > 0) {
+        onDeleteElements(hitItems.map((s) => s.id));
+      }
+      return;
+    }
+
+    // Shape / Frame / Text live drag drafts
+    if (dragMode === "create_shape" && shapeDraft) {
+      const snapped = snapPointToGrid(worldPos, dotSpacing, snapEnabled && effectiveGridEnabled && !e.altKey);
+      setShapeDraft({ ...shapeDraft, current: snapped, preserveAspect: e.shiftKey });
+      return;
+    }
+    if (dragMode === "create_frame" && frameDraft) {
+      const snapped = snapPointToGrid(worldPos, dotSpacing, snapEnabled && effectiveGridEnabled && !e.altKey);
+      setFrameDraft({ ...frameDraft, current: snapped, preserveAspect: e.shiftKey });
+      return;
+    }
+    if (dragMode === "create_text" && textDraft) {
+      const snapped = snapPointToGrid(worldPos, dotSpacing, snapEnabled && effectiveGridEnabled && !e.altKey);
+      setTextDraft({ ...textDraft, current: snapped });
+      return;
+    }
+
+    // Corner-radius live drag on rect / rounded-rect
+    if (dragMode === "resize_corner_radius" && cornerRadiusDragRef.current) {
+      const { elementId, before } = cornerRadiusDragRef.current;
+      const maxR = Math.max(0, Math.min(before.width, before.height) / 2 - (before.strokeWidth || 2));
+      const relX = Math.max(0, worldPos.x - before.x);
+      const relY = Math.max(0, worldPos.y - before.y);
+      const radius = Math.round(Math.max(0, Math.min(maxR, Math.min(relX, relY))));
+      setCornerRadiusDrag({ elementId, radius });
+      onUpdateElement(elementId, { cornerRadius: radius }, false);
+      return;
+    }
+
+    // Connector midpoint bend/elbow handle drag
+    if (dragMode === "move_connector_midpoint" && midpointDragRef.current) {
+      const { connectorId } = midpointDragRef.current;
+      const conn = elementById.get(connectorId);
+      if (conn) {
+        const { startPoint, endPoint, startSide, endSide } = resolveConnectorEndpoints(
+          conn,
+          elementById,
+          connectorSlots.get(conn.id)
+        );
+        const nextOffset = computeControlOffsetFromDrag(
+          startPoint,
+          endPoint,
+          worldPos,
+          conn.lineStyle || "curved",
+          startSide,
+          endSide
+        );
+        onUpdateElement(connectorId, { controlOffset: nextOffset }, false);
       }
       return;
     }
@@ -1811,9 +2090,10 @@ export const Canvas: React.FC<CanvasProps> = ({
       let targetPt = worldPos;
       if (brushStabilize && drawingStrokePoints.length > 0) {
         const last = drawingStrokePoints[drawingStrokePoints.length - 1];
+        const factor = Math.max(0.18, Math.min(0.85, 1 / Math.max(1.2, brushSmooth * 0.65)));
         targetPt = {
-          x: Math.round(last.x + (worldPos.x - last.x) * 0.42),
-          y: Math.round(last.y + (worldPos.y - last.y) * 0.42),
+          x: last.x + (worldPos.x - last.x) * factor,
+          y: last.y + (worldPos.y - last.y) * factor,
         };
       }
       setDrawingStrokePoints((prev) => [...prev, { ...targetPt, pressure }]);
@@ -1821,22 +2101,24 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // Vector Shape Dragging
+    // Vector Shape Dragging (Shift constrains aspect, respects grid snap)
     if (dragMode === "vector_draw_shape" && vectorShapeDraft) {
-      setVectorShapeDraft((prev) => (prev ? { ...prev, current: worldPos } : null));
+      const snapped = snapPointToGrid(worldPos, dotSpacing, snapEnabled && effectiveGridEnabled && !e.altKey);
+      setVectorShapeDraft((prev) => (prev ? { ...prev, current: snapped, preserveAspect: e.shiftKey } : null));
       return;
     }
 
-    // Vector Node Moving
+    // Vector Node Moving (respects grid snap; Alt bypasses)
     if (dragMode === "move_vector_node" && activeNodeDrag.current) {
       const { elementId, nodeIndex } = activeNodeDrag.current;
       const target = elements.find((el) => el.id === elementId);
       if (target && target.nodes && target.nodes[nodeIndex]) {
+        const snapped = snapPointToGrid(worldPos, dotSpacing, snapEnabled && effectiveGridEnabled && !e.altKey);
         const newNodes = [...target.nodes];
         newNodes[nodeIndex] = {
           ...newNodes[nodeIndex],
-          x: Math.round(worldPos.x),
-          y: Math.round(worldPos.y),
+          x: Math.round(snapped.x),
+          y: Math.round(snapped.y),
         };
         const bounds = computeVectorBounds(newNodes);
         onUpdateElement(
@@ -1854,7 +2136,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // Vector Handle Moving (Bezier out / in)
+    // Vector Handle Moving (Alt breaks tangent symmetry & converts to corner node; smooth nodes mirror)
     if (dragMode === "move_vector_handle" && activeNodeDrag.current) {
       const { elementId, nodeIndex, handle } = activeNodeDrag.current;
       const target = elements.find((el) => el.id === elementId);
@@ -1866,11 +2148,21 @@ export const Canvas: React.FC<CanvasProps> = ({
           y: Math.round(worldPos.y - node.y),
         };
         const oppHandle = handle === "out" ? "in" : "out";
-        newNodes[nodeIndex] = {
-          ...node,
-          [handle]: offset,
-          [oppHandle]: { x: -offset.x, y: -offset.y },
-        };
+        const breakSymmetry = e.altKey || node.nodeType === "corner";
+        if (breakSymmetry && activeTool === "vector-node") {
+          newNodes[nodeIndex] = {
+            ...node,
+            nodeType: "corner",
+            [handle]: offset,
+          };
+        } else {
+          newNodes[nodeIndex] = {
+            ...node,
+            nodeType: "smooth",
+            [handle]: offset,
+            [oppHandle]: { x: -offset.x, y: -offset.y },
+          };
+        }
         const bounds = computeVectorBounds(newNodes);
         onUpdateElement(
           elementId,
@@ -1954,7 +2246,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // Marquee Selection Box
+    // Marquee Selection Box (combines with prior selection when Shift or Multi-select active)
     if (dragMode === "marquee_select") {
       const x = Math.min(dragStartWorld.current.x, worldPos.x);
       const y = Math.min(dragStartWorld.current.y, worldPos.y);
@@ -1963,35 +2255,62 @@ export const Canvas: React.FC<CanvasProps> = ({
       const box = { x, y, width, height };
       setMarqueeBox(box);
 
-      // Dynamically select elements intersecting with marquee box
       const hitIds = elements.filter((el) => isElementInBox(el, box)).map((el) => el.id);
-      setSelectedIds(hitIds);
+      if (marqueeInitialSelectionRef.current.length > 0) {
+        setSelectedIds(Array.from(new Set([...marqueeInitialSelectionRef.current, ...hitIds])));
+      } else {
+        setSelectedIds(hitIds);
+      }
       return;
     }
 
-    // Move Elements
+    // Move Elements (with live grid + object edge/center snapping & alignment guides; Alt bypasses)
     if (dragMode === "move_elements") {
-      const dx = worldPos.x - dragStartWorld.current.x;
-      const dy = worldPos.y - dragStartWorld.current.y;
+      let dx = worldPos.x - dragStartWorld.current.x;
+      let dy = worldPos.y - dragStartWorld.current.y;
+
+      const movingIds = new Set(dragStartElementBounds.current.keys());
+      const nonMoving = elements.filter((el) => !movingIds.has(el.id));
+
+      // Compute combined initial box of moving elements
+      let mMinX = Infinity, mMinY = Infinity, mMaxX = -Infinity, mMaxY = -Infinity;
+      dragStartElementBounds.current.forEach((b) => {
+        mMinX = Math.min(mMinX, b.x);
+        mMinY = Math.min(mMinY, b.y);
+        mMaxX = Math.max(mMaxX, b.x + b.width);
+        mMaxY = Math.max(mMaxY, b.y + b.height);
+      });
+
+      if (Number.isFinite(mMinX) && snapEnabled && !e.altKey) {
+        const snapRes = computeSnapResult(
+          { x: mMinX + dx, y: mMinY + dy, width: mMaxX - mMinX, height: mMaxY - mMinY },
+          nonMoving,
+          {
+            snapEnabled: true,
+            gridEnabled: effectiveGridEnabled,
+            guidesEnabled,
+            gridSize: dotSpacing,
+            zoom: viewport.zoom,
+          }
+        );
+        dx += snapRes.dx;
+        dy += snapRes.dy;
+        setAlignmentGuides(snapRes.guides);
+      } else if (alignmentGuides.length > 0) {
+        setAlignmentGuides([]);
+      }
 
       const newTransforms = new Map<string, Partial<BoardElement>>();
       const updated: BoardElement[] = [];
 
       dragStartElementBounds.current.forEach((initBounds, id) => {
         const target = elementById.get(id);
-        // UI-STD-001 Phase 7: lockPosition keeps the element anchored in place.
         if (target && !target.locked && !target.lockPosition) {
           if (target.type === "connector") {
             const isStartBound = Boolean(target.startBinding?.elementId);
             const isEndBound = Boolean(target.endBinding?.elementId);
+            if (isStartBound && isEndBound) return;
 
-            // If completely bound on both ends, connector endpoints derive 100% from connected elements.
-            // Do NOT apply independent x/y translations (avoids double movement per Phase 3 rules).
-            if (isStartBound && isEndBound) {
-              return;
-            }
-
-            // If it has free endpoints, translate the free endpoints
             const snap = dragStartElementSnapshots.current.get(id);
             const initStart = snap?.startPoint || { x: initBounds.x, y: initBounds.y };
             const initEnd = snap?.endPoint || { x: initBounds.x + initBounds.width, y: initBounds.y + initBounds.height };
@@ -2043,7 +2362,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // Resize Element or Group of Elements as a single unit
+    // Resize Element or Group (supports local-axis rotated resize, Shift aspect lock, and snapping)
     if (
       dragMode === "resize_element" &&
       activeResizeHandle.current &&
@@ -2055,80 +2374,108 @@ export const Canvas: React.FC<CanvasProps> = ({
       const dx = worldPos.x - dragStartWorld.current.x;
       const dy = worldPos.y - dragStartWorld.current.y;
       const handle = activeResizeHandle.current;
-
-      let newX = initBox.x;
-      let newY = initBox.y;
-      let newW = initBox.width;
-      let newH = initBox.height;
       const minSize = 24;
-
-      if (handle.includes("e")) newW = Math.max(minSize, initBox.width + dx);
-      if (handle.includes("s")) newH = Math.max(minSize, initBox.height + dy);
-      if (handle.includes("w")) {
-        const possibleW = initBox.width - dx;
-        if (possibleW >= minSize) {
-          newX = initBox.x + dx;
-          newW = possibleW;
-        } else {
-          newX = initBox.x + (initBox.width - minSize);
-          newW = minSize;
-        }
-      }
-      if (handle.includes("n")) {
-        const possibleH = initBox.height - dy;
-        if (possibleH >= minSize) {
-          newY = initBox.y + dy;
-          newH = possibleH;
-        } else {
-          newY = initBox.y + (initBox.height - minSize);
-          newH = minSize;
-        }
-      }
-
-      // UI-STD-001 Phase 7: aspect-ratio lock keeps width/height proportional.
-      // The dominant drag axis drives the other dimension.
-      const aspectLockedId = selectedIds.length === 1 ? selectedIds[0] : null;
-      const aspectLockedTarget = aspectLockedId ? elementById.get(aspectLockedId) : null;
-      if (aspectLockedTarget?.lockAspectRatio && initBox.height > 0 && initBox.width > 0) {
-        const aspect = initBox.width / initBox.height;
-        const horizontal = handle.includes("e") || handle.includes("w");
-        const vertical = handle.includes("n") || handle.includes("s");
-        let widthDriven = horizontal && !vertical;
-        if (horizontal && vertical) {
-          const dxRel = Math.abs(newW - initBox.width) / initBox.width;
-          const dyRel = Math.abs(newH - initBox.height) / initBox.height;
-          widthDriven = dxRel >= dyRel;
-        }
-        if (widthDriven || !vertical) {
-          newH = Math.max(minSize, newW / aspect);
-          if (handle.includes("n")) newY = initBox.y + (initBox.height - newH);
-        } else {
-          newW = Math.max(minSize, newH * aspect);
-          if (handle.includes("w")) newX = initBox.x + (initBox.width - newW);
-        }
-      }
-
-      const scaleX = newW / initBox.width;
-      const scaleY = newH / initBox.height;
 
       if (selectedIds.length === 1) {
         const id = selectedIds[0];
         const initial = dragStartElementSnapshots.current.get(id);
         const target = elementById.get(id);
-        // UI-STD-001 Phase 7: lockDimensions blocks resize entirely.
         if (!initial || !target || target.locked || target.lockDimensions) return;
 
+        const lockAspect = Boolean(target.lockAspectRatio || e.shiftKey);
+        const rotation = initial.rotation || 0;
+        let nextBox: { x: number; y: number; width: number; height: number };
+
+        if (rotation !== 0) {
+          nextBox = computeRotatedResize(
+            { x: initial.x, y: initial.y, width: initial.width, height: initial.height },
+            rotation,
+            handle,
+            dragStartWorld.current,
+            worldPos,
+            lockAspect,
+            minSize
+          );
+          if (alignmentGuides.length > 0) setAlignmentGuides([]);
+        } else {
+          let newX = initBox.x;
+          let newY = initBox.y;
+          let newW = initBox.width;
+          let newH = initBox.height;
+
+          if (handle.includes("e")) newW = Math.max(minSize, initBox.width + dx);
+          if (handle.includes("s")) newH = Math.max(minSize, initBox.height + dy);
+          if (handle.includes("w")) {
+            const possibleW = initBox.width - dx;
+            if (possibleW >= minSize) {
+              newX = initBox.x + dx;
+              newW = possibleW;
+            } else {
+              newX = initBox.x + (initBox.width - minSize);
+              newW = minSize;
+            }
+          }
+          if (handle.includes("n")) {
+            const possibleH = initBox.height - dy;
+            if (possibleH >= minSize) {
+              newY = initBox.y + dy;
+              newH = possibleH;
+            } else {
+              newY = initBox.y + (initBox.height - minSize);
+              newH = minSize;
+            }
+          }
+
+          if (lockAspect && initBox.height > 0 && initBox.width > 0) {
+            const aspect = initBox.width / initBox.height;
+            const horizontal = handle.includes("e") || handle.includes("w");
+            const vertical = handle.includes("n") || handle.includes("s");
+            let widthDriven = horizontal && !vertical;
+            if (horizontal && vertical) {
+              const dxRel = Math.abs(newW - initBox.width) / initBox.width;
+              const dyRel = Math.abs(newH - initBox.height) / initBox.height;
+              widthDriven = dxRel >= dyRel;
+            }
+            if (widthDriven || !vertical) {
+              newH = Math.max(minSize, newW / aspect);
+              if (handle.includes("n")) newY = initBox.y + (initBox.height - newH);
+            } else {
+              newW = Math.max(minSize, newH * aspect);
+              if (handle.includes("w")) newX = initBox.x + (initBox.width - newW);
+            }
+          }
+
+          if (snapEnabled && effectiveGridEnabled && !e.altKey) {
+            const g = dotSpacing;
+            if (handle.includes("e")) newW = Math.max(minSize, Math.round((newX + newW) / g) * g - newX);
+            if (handle.includes("s")) newH = Math.max(minSize, Math.round((newY + newH) / g) * g - newY);
+          }
+
+          nextBox = { x: newX, y: newY, width: newW, height: newH };
+        }
+
         const partial: Partial<BoardElement> = {
-          x: Math.round(newX),
-          y: Math.round(newY),
-          width: Math.round(newW),
-          height: Math.round(newH),
+          x: Math.round(nextBox.x),
+          y: Math.round(nextBox.y),
+          width: Math.round(nextBox.width),
+          height: Math.round(nextBox.height),
         };
 
         if (initial.points && initial.points.length > 0) {
           partial.points = initial.points.map((p) => ({
-            x: Math.round(newX + ((p.x - initBox.x) / initBox.width) * newW),
-            y: Math.round(newY + ((p.y - initBox.y) / initBox.height) * newH),
+            x: Math.round(nextBox.x + ((p.x - initBox.x) / initBox.width) * nextBox.width),
+            y: Math.round(nextBox.y + ((p.y - initBox.y) / initBox.height) * nextBox.height),
+          }));
+        }
+        if (initial.nodes && initial.nodes.length > 0) {
+          const sx = nextBox.width / initBox.width;
+          const sy = nextBox.height / initBox.height;
+          partial.nodes = initial.nodes.map((n) => ({
+            ...n,
+            x: Math.round(nextBox.x + (n.x - initBox.x) * sx),
+            y: Math.round(nextBox.y + (n.y - initBox.y) * sy),
+            in: n.in ? { x: Math.round(n.in.x * sx), y: Math.round(n.in.y * sy) } : undefined,
+            out: n.out ? { x: Math.round(n.out.x * sx), y: Math.round(n.out.y * sy) } : undefined,
           }));
         }
 
@@ -2138,13 +2485,43 @@ export const Canvas: React.FC<CanvasProps> = ({
 
         onUpdateElement(id, partial, false);
       } else {
-        // Multi-element / Group proportional scaling as a single unit
+        // Multi-element / Group proportional scaling
+        let newX = initBox.x;
+        let newY = initBox.y;
+        let newW = initBox.width;
+        let newH = initBox.height;
+
+        if (handle.includes("e")) newW = Math.max(minSize, initBox.width + dx);
+        if (handle.includes("s")) newH = Math.max(minSize, initBox.height + dy);
+        if (handle.includes("w")) {
+          const possibleW = initBox.width - dx;
+          newX = possibleW >= minSize ? initBox.x + dx : initBox.x + (initBox.width - minSize);
+          newW = Math.max(minSize, possibleW);
+        }
+        if (handle.includes("n")) {
+          const possibleH = initBox.height - dy;
+          newY = possibleH >= minSize ? initBox.y + dy : initBox.y + (initBox.height - minSize);
+          newH = Math.max(minSize, possibleH);
+        }
+
+        if (e.shiftKey) {
+          const aspect = initBox.width / initBox.height;
+          if (Math.abs(newW - initBox.width) / initBox.width >= Math.abs(newH - initBox.height) / initBox.height) {
+            newH = Math.max(minSize, newW / aspect);
+            if (handle.includes("n")) newY = initBox.y + (initBox.height - newH);
+          } else {
+            newW = Math.max(minSize, newH * aspect);
+            if (handle.includes("w")) newX = initBox.x + (initBox.width - newW);
+          }
+        }
+
+        const scaleX = newW / initBox.width;
+        const scaleY = newH / initBox.height;
         const updatedList: BoardElement[] = [];
         const newTransforms = new Map<string, Partial<BoardElement>>();
 
         dragStartElementSnapshots.current.forEach((initial, id) => {
           const target = elementById.get(id);
-          // UI-STD-001 Phase 7: lockDimensions excludes the element from group resizes.
           if (!target || target.locked || target.lockDimensions) return;
 
           const relX = (initial.x - initBox.x) / initBox.width;
@@ -2152,7 +2529,6 @@ export const Canvas: React.FC<CanvasProps> = ({
 
           let scaledW = Math.max(16, Math.round(initial.width * scaleX));
           let scaledH = Math.max(16, Math.round(initial.height * scaleY));
-          // UI-STD-001 Phase 7: aspect-ratio lock scales both dimensions uniformly.
           if (target.lockAspectRatio && initial.height > 0) {
             const horizontal = handle.includes("e") || handle.includes("w");
             const vertical = handle.includes("n") || handle.includes("s");
@@ -2178,7 +2554,6 @@ export const Canvas: React.FC<CanvasProps> = ({
             }));
           }
 
-          // Only scale free connector endpoints; bound endpoints derive dynamically
           if (initial.startPoint && !initial.startBinding) {
             scaledEl.startPoint = {
               x: Math.round(newX + ((initial.startPoint.x - initBox.x) / initBox.width) * newW),
@@ -2219,10 +2594,15 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // 1. Freehand drawing completion
-    if (dragMode === "freehand_draw" && drawingPoints.length > 1) {
-      const sourcePoints = drawingStrokePoints.length > 1 ? drawingStrokePoints : drawingPoints.map((p) => ({ ...p, pressure: 0.5 }));
-      const simplified = simplifyPoints(sourcePoints, brushSmooth || 2.0);
+    // 1. Freehand drawing completion (supports single-click dot as well as smooth strokes)
+    if (dragMode === "freehand_draw" && drawingPoints.length >= 1) {
+      const sourcePoints =
+        drawingStrokePoints.length > 1
+          ? drawingStrokePoints
+          : drawingPoints.length === 1
+          ? [{ ...drawingPoints[0], pressure: 0.5 }, { x: drawingPoints[0].x + 0.5, y: drawingPoints[0].y + 0.5, pressure: 0.5 }]
+          : drawingPoints.map((p) => ({ ...p, pressure: 0.5 }));
+      const simplified = sourcePoints.length > 2 ? simplifyPoints(sourcePoints, brushSmooth || 2.0) : sourcePoints;
 
       const bounds = computeSelectionBounds([
         {
@@ -2249,8 +2629,8 @@ export const Canvas: React.FC<CanvasProps> = ({
         strokePoints: simplified,
         points: simplified.map((p) => ({ x: p.x, y: p.y })),
         brush: (brush as BrushType) || "pen",
-        color: brushColor || "#0f172a",
-        strokeColor: brushColor || "#0f172a",
+        color: brushColor || (isDarkMode ? "#f8fafc" : "#0f172a"),
+        strokeColor: brushColor || (isDarkMode ? "#f8fafc" : "#0f172a"),
         strokeWidth: calculatedWidth,
         opacity: calculatedOpacity,
         smooth: brushSmooth || 2.0,
@@ -2262,34 +2642,198 @@ export const Canvas: React.FC<CanvasProps> = ({
       setDrawingStrokePoints([]);
     }
 
-    // 2. Vector Shape creation completion
-    if (dragMode === "vector_draw_shape" && vectorShapeDraft) {
-      const x = Math.min(vectorShapeDraft.start.x, vectorShapeDraft.current.x);
-      const y = Math.min(vectorShapeDraft.start.y, vectorShapeDraft.current.y);
-      const width = Math.max(20, Math.abs(vectorShapeDraft.current.x - vectorShapeDraft.start.x));
-      const height = Math.max(20, Math.abs(vectorShapeDraft.current.y - vectorShapeDraft.start.y));
+    // 1b. Shape creation completion (click drops default 140x100, drag sizes freely with Shift 1:1)
+    if (dragMode === "create_shape" && shapeDraft) {
+      const box = computeConstrainedBox(shapeDraft.start, shapeDraft.current, shapeDraft.preserveAspect);
+      const isClick = Math.hypot(shapeDraft.current.x - shapeDraft.start.x, shapeDraft.current.y - shapeDraft.start.y) < 6;
+      const finalBox = isClick
+        ? { x: shapeDraft.start.x - 70, y: shapeDraft.start.y - 50, width: 140, height: 100 }
+        : { x: Math.round(box.x), y: Math.round(box.y), width: Math.max(24, Math.round(box.width)), height: Math.max(24, Math.round(box.height)) };
 
-      const { nodes, closed } = shapeToVectorNodes(vectorShapeDraft.shape, x, y, width, height);
+      const newShape: BoardElement = {
+        id: generateId(),
+        type: "shape",
+        shapeType: shapeDraft.shapeType,
+        x: finalBox.x,
+        y: finalBox.y,
+        width: finalBox.width,
+        height: finalBox.height,
+        content: "",
+        fillColor: "#ffffff",
+        strokeColor: "#334155",
+        strokeWidth: 2,
+        cornerRadius: shapeDraft.shapeType === "rounded-rect" ? 12 : 0,
+        zIndex: 10,
+      };
+      onCreateElement(newShape);
+      setSelectedIds([newShape.id]);
+      if (isClick) setEditingId(newShape.id);
+      setShapeDraft(null);
+      setActiveTool("select");
+    }
+
+    // 1c. Frame creation completion (click drops default 400x300, drag sizes freely)
+    if (dragMode === "create_frame" && frameDraft) {
+      const box = computeConstrainedBox(frameDraft.start, frameDraft.current, frameDraft.preserveAspect);
+      const isClick = Math.hypot(frameDraft.current.x - frameDraft.start.x, frameDraft.current.y - frameDraft.start.y) < 6;
+      const finalBox = isClick
+        ? { x: frameDraft.start.x - 200, y: frameDraft.start.y - 150, width: 400, height: 300 }
+        : { x: Math.round(box.x), y: Math.round(box.y), width: Math.max(80, Math.round(box.width)), height: Math.max(60, Math.round(box.height)) };
+      const frameCount = elements.filter((e) => e.type === "frame").length + 1;
+      const newFrame: BoardElement = {
+        id: generateId(),
+        type: "frame",
+        x: finalBox.x,
+        y: finalBox.y,
+        width: finalBox.width,
+        height: finalBox.height,
+        title: `Frame ${frameCount}`,
+        fillColor: "#ffffff",
+        strokeColor: "#94a3b8",
+        zIndex: 1,
+      };
+      onCreateElement(newFrame);
+      setSelectedIds([newFrame.id]);
+      setFrameDraft(null);
+      setActiveTool("select");
+    }
+
+    // 1d. Text Box creation completion (click drops default box, drag sizes custom width/height)
+    if (dragMode === "create_text" && textDraft) {
+      const isHeading = selectedTextRole === "heading";
+      const resolvedFontSize = selectedTextFontSize || (isHeading ? 28 : 16);
+      const isClick = Math.hypot(textDraft.current.x - textDraft.start.x, textDraft.current.y - textDraft.start.y) < 6;
+      const finalBox = isClick
+        ? {
+            x: textDraft.start.x - (isHeading ? 110 : 60),
+            y: textDraft.start.y - (isHeading ? 28 : 25),
+            width: isHeading ? 240 : 160,
+            height: isHeading ? 56 : 50,
+          }
+        : {
+            x: Math.round(Math.min(textDraft.start.x, textDraft.current.x)),
+            y: Math.round(Math.min(textDraft.start.y, textDraft.current.y)),
+            width: Math.max(80, Math.round(Math.abs(textDraft.current.x - textDraft.start.x))),
+            height: Math.max(36, Math.round(Math.abs(textDraft.current.y - textDraft.start.y))),
+          };
+      const newText: BoardElement = {
+        id: generateId(),
+        type: "text",
+        x: finalBox.x,
+        y: finalBox.y,
+        width: finalBox.width,
+        height: finalBox.height,
+        content: "",
+        textRole: selectedTextRole,
+        fontFamily: selectedTextFontFamily,
+        fontSize: resolvedFontSize,
+        fontWeight: selectedTextBold || isHeading ? "bold" : "normal",
+        fontStyle: selectedTextItalic ? "italic" : "normal",
+        textDecoration: selectedTextUnderline ? "underline" : "none",
+        textAlign: selectedTextAlign,
+        color: selectedTextColor || (isDarkMode ? "#f1f5f9" : "#0f172a"),
+        zIndex: 20,
+      };
+      onCreateElement(newText);
+      setSelectedIds([newText.id]);
+      setEditingId(newText.id);
+      setTextDraft(null);
+      setActiveTool("select");
+    }
+
+    // 1e. Corner radius drag commit
+    if (dragMode === "resize_corner_radius" && cornerRadiusDragRef.current) {
+      const { elementId, before } = cornerRadiusDragRef.current;
+      const canonical = elementById.get(elementId);
+      if (canonical && canonical.cornerRadius !== before.cornerRadius && onCommitOperation) {
+        onCommitOperation({
+          type: "update",
+          operationId: createOperationId(),
+          transactionId: createTransactionId(),
+          boardId: boardId || "default",
+          actorId: currentUser.id,
+          actorName: currentUser.name,
+          timestamp: Date.now(),
+          description: "Adjust corner radius",
+          elementId,
+          before,
+          after: JSON.parse(JSON.stringify(canonical)),
+          baseRevision: before.revision,
+        });
+      }
+      cornerRadiusDragRef.current = null;
+      setCornerRadiusDrag(null);
+    }
+
+    // 1f. Connector midpoint bend/elbow commit
+    if (dragMode === "move_connector_midpoint" && midpointDragRef.current) {
+      const { connectorId, before } = midpointDragRef.current;
+      const canonical = elementById.get(connectorId);
+      if (canonical && canonical.controlOffset !== before.controlOffset && onCommitOperation) {
+        onCommitOperation({
+          type: "update",
+          operationId: createOperationId(),
+          transactionId: createTransactionId(),
+          boardId: boardId || "default",
+          actorId: currentUser.id,
+          actorName: currentUser.name,
+          timestamp: Date.now(),
+          description: "Adjust connector bend",
+          elementId: connectorId,
+          before,
+          after: JSON.parse(JSON.stringify(canonical)),
+          baseRevision: before.revision,
+        });
+      }
+      midpointDragRef.current = null;
+    }
+
+    // 2. Vector Shape creation completion (respects Shift aspect constraint)
+    if (dragMode === "vector_draw_shape" && vectorShapeDraft) {
+      const box = computeConstrainedBox(
+        vectorShapeDraft.start,
+        vectorShapeDraft.current,
+        Boolean(vectorShapeDraft.preserveAspect)
+      );
+      const x = Math.round(box.x);
+      const y = Math.round(box.y);
+      const width = Math.max(20, Math.round(box.width));
+      const height = vectorShapeDraft.shape === "line" ? Math.round(box.height) : Math.max(20, Math.round(box.height));
+
+      const lineStart = vectorShapeDraft.start;
+      const lineEnd = vectorShapeDraft.current;
+      const { nodes, closed } =
+        vectorShapeDraft.shape === "line"
+          ? {
+              closed: false,
+              nodes: [
+                { x: Math.round(lineStart.x), y: Math.round(lineStart.y), in: { x: 0, y: 0 }, out: { x: 0, y: 0 }, nodeType: "corner" as const },
+                { x: Math.round(lineEnd.x), y: Math.round(lineEnd.y), in: { x: 0, y: 0 }, out: { x: 0, y: 0 }, nodeType: "corner" as const },
+              ],
+            }
+          : shapeToVectorNodes(vectorShapeDraft.shape, x, y, width, height);
+
+      const bounds = computeVectorBounds(nodes);
 
       const newVec: BoardElement = {
         id: generateId("vec"),
         type: "vectorPath",
-        x,
-        y,
-        width,
-        height,
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
         closed,
         nodes,
         vectorStyle: {
-          fill: vectorFillColor || null,
-          stroke: vectorStrokeColor || "#0f172a",
+          fill: vectorShapeDraft.shape === "line" ? null : vectorFillColor || null,
+          stroke: vectorStrokeColor || (isDarkMode ? "#f8fafc" : "#0f172a"),
           strokeWidth: vectorStrokeWidth || 2,
           strokeCap: (vectorStrokeCap as "round" | "butt" | "square") || "round",
           strokeJoin: (vectorStrokeJoin as "round" | "miter" | "bevel") || "round",
           opacity: 1,
         },
-        fillColor: vectorFillColor || undefined,
-        strokeColor: vectorStrokeColor || "#0f172a",
+        fillColor: vectorShapeDraft.shape === "line" ? undefined : vectorFillColor || undefined,
+        strokeColor: vectorStrokeColor || (isDarkMode ? "#f8fafc" : "#0f172a"),
         strokeWidth: vectorStrokeWidth || 2,
         zIndex: 15,
       };
@@ -2299,9 +2843,6 @@ export const Canvas: React.FC<CanvasProps> = ({
     }
 
     if (dragMode === "create_connector" && connectorDraft && connectorDraft.semantic) {
-      // Phase 4 — a Workflow-handle drag. Only a real drop onto another
-      // document opens the relationship-type picker; dropping on empty
-      // canvas creates nothing (a semantic connection needs two documents).
       const toId = connectorDraft.endBinding?.elementId;
       const fromId = connectorDraft.startBinding?.elementId;
       if (toId && fromId && toId !== fromId) {
@@ -2311,24 +2852,35 @@ export const Canvas: React.FC<CanvasProps> = ({
       setConnectorDraft(null);
       setDragMode("none");
     } else if (dragMode === "create_connector" && connectorDraft) {
-      const newConnector: BoardElement = {
-        id: generateId(),
-        type: "connector",
-        x: Math.min(connectorDraft.start.x, connectorDraft.current.x),
-        y: Math.min(connectorDraft.start.y, connectorDraft.current.y),
-        width: Math.abs(connectorDraft.current.x - connectorDraft.start.x) || 10,
-        height: Math.abs(connectorDraft.current.y - connectorDraft.start.y) || 10,
-        startPoint: connectorDraft.start,
-        endPoint: connectorDraft.current,
-        startBinding: connectorDraft.startBinding,
-        endBinding: connectorDraft.endBinding,
-        strokeColor: "#64748b",
-        strokeWidth: 2,
-        arrowEnd: true,
-        lineStyle: "curved",
-        zIndex: 8,
-      };
-      onCreateElement(newConnector);
+      const dist = Math.hypot(
+        connectorDraft.current.x - connectorDraft.start.x,
+        connectorDraft.current.y - connectorDraft.start.y
+      );
+      // Avoid accidental degenerate 10×10 connectors on micro-clicks
+      if (dist >= 8 || (connectorDraft.startBinding && connectorDraft.endBinding && connectorDraft.startBinding.elementId !== connectorDraft.endBinding.elementId)) {
+        const newConnector: BoardElement = {
+          id: generateId(),
+          type: "connector",
+          x: Math.min(connectorDraft.start.x, connectorDraft.current.x),
+          y: Math.min(connectorDraft.start.y, connectorDraft.current.y),
+          width: Math.max(10, Math.abs(connectorDraft.current.x - connectorDraft.start.x)),
+          height: Math.max(10, Math.abs(connectorDraft.current.y - connectorDraft.start.y)),
+          startPoint: connectorDraft.start,
+          endPoint: connectorDraft.current,
+          startBinding: connectorDraft.startBinding,
+          endBinding: connectorDraft.endBinding,
+          strokeColor: selectedConnectorColor,
+          strokeWidth: selectedConnectorStrokeWidth,
+          strokeStyle: selectedConnectorStrokeStyle,
+          arrowStart: selectedConnectorArrowStart,
+          arrowEnd: selectedConnectorArrowEnd,
+          arrowHeadStyle: selectedConnectorArrowHead,
+          lineStyle: selectedConnectorLineStyle,
+          zIndex: 8,
+        };
+        onCreateElement(newConnector);
+        setSelectedIds([newConnector.id]);
+      }
       setConnectorDraft(null);
       setActiveTool("select");
     }
@@ -2490,6 +3042,7 @@ export const Canvas: React.FC<CanvasProps> = ({
 
     activeTransformsRef.current.clear();
     setActiveTransforms(new Map());
+    setAlignmentGuides([]);
     setDragMode("none");
     setMarqueeBox(null);
     activeResizeHandle.current = null;
@@ -2570,12 +3123,35 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // Connector tool click on element
-    if (activeTool === "connector") {
+    // Creation, drawing, pen, eraser, laser, comment, and connector tools act on canvas directly even over existing elements
+    if (
+      activeTool === "connector" ||
+      activeTool === "draw" ||
+      activeTool === "eraser" ||
+      activeTool === "vector-pen" ||
+      activeTool === "vector-line" ||
+      activeTool === "vector-rect" ||
+      activeTool === "vector-ellipse" ||
+      activeTool === "vector-star" ||
+      activeTool === "vector-polygon" ||
+      activeTool === "shape" ||
+      activeTool === "frame" ||
+      activeTool === "text" ||
+      activeTool === "sticky" ||
+      activeTool === "comment" ||
+      activeTool === "laser"
+    ) {
       handleMouseDown(e);
       return;
     }
 
+    // Area selection mode: dragging even on top of elements draws a selection box
+    if (activeTool === "select" && selectionMode === "area" && e.button === 0) {
+      handleMouseDown(e);
+      return;
+    }
+
+    const additiveSelection = e.shiftKey || (activeTool === "select" && selectionMode === "multi");
     let newSelected: string[] = [];
 
     if (element.groupId) {
@@ -2588,7 +3164,7 @@ export const Canvas: React.FC<CanvasProps> = ({
         groupMemberIds.every((id) => selectedIds.includes(id)) &&
         selectedIds.length === groupMemberIds.length;
 
-      if (e.shiftKey) {
+      if (additiveSelection) {
         // Toggle entire group
         const allGroupSelected = groupMemberIds.every((id) => selectedIds.includes(id));
         if (allGroupSelected) {
@@ -2605,7 +3181,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       }
     } else {
       // Standalone element without groupId
-      if (e.shiftKey) {
+      if (additiveSelection) {
         if (selectedIds.includes(element.id)) {
           newSelected = selectedIds.filter((id) => id !== element.id);
         } else {
@@ -2624,7 +3200,7 @@ export const Canvas: React.FC<CanvasProps> = ({
 
     // Prepare move elements drag
     const screenPos = { x: e.clientX, y: e.clientY };
-    const worldPos = screenToWorld(screenPos.x, screenPos.y, viewport);
+    const worldPos = getWorldPointFromClient(screenPos.x, screenPos.y);
     dragStartScreen.current = screenPos;
     dragStartWorld.current = worldPos;
 
@@ -2679,7 +3255,7 @@ export const Canvas: React.FC<CanvasProps> = ({
     activeResizeHandle.current = handle;
     const screenPos = { x: e.clientX, y: e.clientY };
     dragStartScreen.current = screenPos;
-    dragStartWorld.current = screenToWorld(screenPos.x, screenPos.y, viewport);
+    dragStartWorld.current = getWorldPointFromClient(screenPos.x, screenPos.y);
 
     const selectedList = elements.filter((item) => selectedIds.includes(item.id));
     const bounds = computeSelectionBounds(selectedList);
@@ -2702,7 +3278,7 @@ export const Canvas: React.FC<CanvasProps> = ({
     e.stopPropagation();
     const screenPos = { x: e.clientX, y: e.clientY };
     dragStartScreen.current = screenPos;
-    dragStartWorld.current = screenToWorld(screenPos.x, screenPos.y, viewport);
+    dragStartWorld.current = getWorldPointFromClient(screenPos.x, screenPos.y);
     if (selectedElements.length === 1) {
       dragStartElementSnapshots.current = new Map([
         [selectedElements[0].id, JSON.parse(JSON.stringify(selectedElements[0]))],
@@ -2721,6 +3297,7 @@ export const Canvas: React.FC<CanvasProps> = ({
     if (activeTool === "eraser") return "crosshair";
     if (activeTool === "connector") return "crosshair";
     if (activeTool === "comment") return "crosshair";
+    if (activeTool === "select" && selectionMode === "area") return "crosshair";
     if (activeTool === "sticky" || activeTool === "shape" || activeTool === "text" || activeTool === "frame")
       return "cell";
     return "default";
@@ -2774,7 +3351,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       onContextMenu={(e) => {
         e.preventDefault();
         const screenPos = { x: e.clientX, y: e.clientY };
-        const worldPos = screenToWorld(screenPos.x, screenPos.y, viewport);
+        const worldPos = getWorldPointFromClient(screenPos.x, screenPos.y);
         // Find if right-click hit an element (highest zIndex first)
         const hit = [...elements]
           .sort((a, b) => (b.zIndex || 0) - (a.zIndex || 0))
@@ -2878,6 +3455,7 @@ export const Canvas: React.FC<CanvasProps> = ({
                     onDeleteElement={handleDeleteElement}
                     onDuplicateElement={handleDuplicateElement}
                     onBeginWorkflowConnection={handleBeginWorkflowConnection}
+                    onEnterVectorNodeEdit={handleEnterVectorNodeEdit}
                     onNotify={showToast}
                     onOpenSourceModal={handleOpenSourceModal}
                     zoom={viewport.zoom}
@@ -2912,15 +3490,23 @@ export const Canvas: React.FC<CanvasProps> = ({
               return el ? renderSnapDots(el, endpointDrag.binding!.anchor as AnchorPosition, viewport.zoom) : null;
             })()}
 
-          {/* UI-STD-001 Phase 3: endpoint handles on the selected connector (drag to detach/reconnect) */}
+          {/* UI-STD-001 Phase 3 + UI-06B: endpoint & midpoint bend/elbow handles on the selected connector */}
           {dragMode === "none" &&
             selectedIds.length === 1 &&
             (() => {
               const el = elementById.get(selectedIds[0]);
               if (!el || el.type !== "connector") return null;
-              const { startPoint, endPoint } = resolveConnectorEndpoints(el, elementById, connectorSlots.get(el.id));
+              const { startPoint, endPoint, startSide, endSide } = resolveConnectorEndpoints(el, elementById, connectorSlots.get(el.id));
               const z = Math.max(0.1, viewport.zoom);
               const r = 6 / z;
+              const midHandle = getConnectorMidpointHandle(
+                startPoint,
+                endPoint,
+                el.lineStyle || "curved",
+                el.controlOffset,
+                startSide,
+                endSide
+              );
               const renderHandle = (point: Point, end: "start" | "end") => (
                 <circle
                   key={end}
@@ -2948,6 +3534,38 @@ export const Canvas: React.FC<CanvasProps> = ({
                 <g>
                   {renderHandle(startPoint, "start")}
                   {renderHandle(endPoint, "end")}
+                  {midHandle && (
+                    <g
+                      style={{ cursor: midHandle.kind === "elbow" ? "ew-resize" : "move", pointerEvents: "auto" }}
+                      onMouseDown={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        midpointDragRef.current = {
+                          connectorId: el.id,
+                          before: JSON.parse(JSON.stringify(el)),
+                        };
+                        setDragMode("move_connector_midpoint");
+                      }}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        onUpdateElement(el.id, { controlOffset: undefined }, true);
+                        showToast("Reset connector curve to automatic routing");
+                      }}
+                    >
+                      <title>{midHandle.kind === "elbow" ? "Drag to shift elbow (double-click to reset)" : "Drag to bend curve (double-click to reset)"}</title>
+                      <rect
+                        x={midHandle.point.x - r}
+                        y={midHandle.point.y - r}
+                        width={r * 2}
+                        height={r * 2}
+                        fill="#ffffff"
+                        stroke="#557C7B"
+                        strokeWidth={1.8 / z}
+                        rx={1.5 / z}
+                        transform={`rotate(45 ${midHandle.point.x} ${midHandle.point.y})`}
+                      />
+                    </g>
+                  )}
                 </g>
               );
             })()}
@@ -2961,7 +3579,7 @@ export const Canvas: React.FC<CanvasProps> = ({
                   : `M ${drawingPoints.map((p) => `${p.x} ${p.y}`).join(" L ")}`
               }
               fill="none"
-              stroke={brushColor || "#0f172a"}
+              stroke={brushColor || (isDarkMode ? "#f8fafc" : "#0f172a")}
               strokeWidth={brushSize || (brush === "highlighter" ? 24 : brush === "marker" ? 8 : 3)}
               strokeLinecap={brush === "highlighter" ? "square" : "round"}
               strokeLinejoin="round"
@@ -2972,20 +3590,167 @@ export const Canvas: React.FC<CanvasProps> = ({
             />
           )}
 
-          {/* Active Vector Shape Draft Preview */}
+          {/* UI-06B: Live Vector Pen rubber-band next-segment preview & close ring */}
+          {activeTool === "vector-pen" && activePenPathId && (() => {
+            const penVec = elementById.get(activePenPathId);
+            if (!penVec || !penVec.nodes || penVec.nodes.length === 0 || penVec.closed) return null;
+            const z = Math.max(0.1, viewport.zoom);
+            const first = penVec.nodes[0];
+            const last = penVec.nodes[penVec.nodes.length - 1];
+            const isNearStart =
+              penHoverWorld &&
+              penVec.nodes.length >= 3 &&
+              Math.hypot(penHoverWorld.x - first.x, penHoverWorld.y - first.y) <= 12 / z;
+            const targetPt = isNearStart ? first : penHoverWorld;
+            const hasOut = Boolean(last.out && (last.out.x !== 0 || last.out.y !== 0));
+            const previewD = targetPt
+              ? hasOut
+                ? `M ${last.x} ${last.y} C ${last.x + (last.out?.x || 0)} ${last.y + (last.out?.y || 0)}, ${targetPt.x} ${targetPt.y}, ${targetPt.x} ${targetPt.y}`
+                : `M ${last.x} ${last.y} L ${targetPt.x} ${targetPt.y}`
+              : "";
+            return (
+              <g className="pointer-events-none">
+                {previewD && (
+                  <path
+                    d={previewD}
+                    fill="none"
+                    stroke="#39E58C"
+                    strokeWidth={1.6 / z}
+                    strokeDasharray={`${5 / z},${4 / z}`}
+                    opacity={0.9}
+                  />
+                )}
+                {penVec.nodes.map((n, idx) => (
+                  <circle
+                    key={`pen-pt-${idx}`}
+                    cx={n.x}
+                    cy={n.y}
+                    r={(idx === 0 && isNearStart ? 8 : 4.5) / z}
+                    fill={idx === 0 && isNearStart ? "#39E58C" : "#ffffff"}
+                    stroke="#39E58C"
+                    strokeWidth={2 / z}
+                  />
+                ))}
+                {last.out && (last.out.x !== 0 || last.out.y !== 0) && (
+                  <>
+                    <line
+                      x1={last.x}
+                      y1={last.y}
+                      x2={last.x + last.out.x}
+                      y2={last.y + last.out.y}
+                      stroke="#39E58C"
+                      strokeWidth={1 / z}
+                      opacity={0.7}
+                    />
+                    <circle
+                      cx={last.x + last.out.x}
+                      cy={last.y + last.out.y}
+                      r={3 / z}
+                      fill="#39E58C"
+                    />
+                  </>
+                )}
+              </g>
+            );
+          })()}
+
+          {/* Active Shape / Frame / Text Drag Draft Previews */}
+          {dragMode === "create_shape" && shapeDraft && (() => {
+            const box = computeConstrainedBox(shapeDraft.start, shapeDraft.current, shapeDraft.preserveAspect);
+            const z = Math.max(0.1, viewport.zoom);
+            return (
+              <g className="pointer-events-none">
+                <rect
+                  x={box.x}
+                  y={box.y}
+                  width={Math.max(2, box.width)}
+                  height={Math.max(2, box.height)}
+                  rx={shapeDraft.shapeType === "rounded-rect" ? 12 : shapeDraft.shapeType === "circle" ? Math.min(box.width, box.height) / 2 : 0}
+                  fill="rgba(85,124,123,0.12)"
+                  stroke="#557C7B"
+                  strokeWidth={1.5 / z}
+                  strokeDasharray={`${4 / z},${3 / z}`}
+                />
+                {box.width > 20 && (
+                  <text
+                    x={box.x + box.width / 2}
+                    y={box.y + box.height + 16 / z}
+                    textAnchor="middle"
+                    fill="#557C7B"
+                    fontSize={11 / z}
+                    fontFamily="ui-monospace, monospace"
+                  >
+                    {Math.round(box.width)} × {Math.round(box.height)}
+                  </text>
+                )}
+              </g>
+            );
+          })()}
+          {dragMode === "create_frame" && frameDraft && (() => {
+            const box = computeConstrainedBox(frameDraft.start, frameDraft.current, frameDraft.preserveAspect);
+            const z = Math.max(0.1, viewport.zoom);
+            return (
+              <g className="pointer-events-none">
+                <rect
+                  x={box.x}
+                  y={box.y}
+                  width={Math.max(2, box.width)}
+                  height={Math.max(2, box.height)}
+                  fill="rgba(148,163,184,0.12)"
+                  stroke="#94a3b8"
+                  strokeWidth={1.5 / z}
+                  strokeDasharray={`${6 / z},${4 / z}`}
+                />
+              </g>
+            );
+          })()}
+          {dragMode === "create_text" && textDraft && (() => {
+            const z = Math.max(0.1, viewport.zoom);
+            const x = Math.min(textDraft.start.x, textDraft.current.x);
+            const y = Math.min(textDraft.start.y, textDraft.current.y);
+            const w = Math.abs(textDraft.current.x - textDraft.start.x);
+            const h = Math.abs(textDraft.current.y - textDraft.start.y);
+            return (
+              <rect
+                x={x}
+                y={y}
+                width={Math.max(2, w)}
+                height={Math.max(2, h)}
+                fill="rgba(59,130,246,0.08)"
+                stroke="#3b82f6"
+                strokeWidth={1.25 / z}
+                strokeDasharray={`${4 / z},${3 / z}`}
+                className="pointer-events-none"
+              />
+            );
+          })()}
+
+          {/* Active Vector Shape Draft Preview (Shift aspect-constrained & true line/polygon) */}
           {dragMode === "vector_draw_shape" && vectorShapeDraft && (() => {
-            const x = Math.min(vectorShapeDraft.start.x, vectorShapeDraft.current.x);
-            const y = Math.min(vectorShapeDraft.start.y, vectorShapeDraft.current.y);
-            const width = Math.max(10, Math.abs(vectorShapeDraft.current.x - vectorShapeDraft.start.x));
-            const height = Math.max(10, Math.abs(vectorShapeDraft.current.y - vectorShapeDraft.start.y));
-            const { nodes, closed } = shapeToVectorNodes(vectorShapeDraft.shape, x, y, width, height);
-            const d = vectorNodesToSvgPath(nodes, closed);
+            const box = computeConstrainedBox(
+              vectorShapeDraft.start,
+              vectorShapeDraft.current,
+              Boolean(vectorShapeDraft.preserveAspect)
+            );
+            const d =
+              vectorShapeDraft.shape === "line"
+                ? `M ${vectorShapeDraft.start.x} ${vectorShapeDraft.start.y} L ${vectorShapeDraft.current.x} ${vectorShapeDraft.current.y}`
+                : (() => {
+                    const { nodes, closed } = shapeToVectorNodes(
+                      vectorShapeDraft.shape,
+                      box.x,
+                      box.y,
+                      Math.max(10, box.width),
+                      Math.max(10, box.height)
+                    );
+                    return vectorNodesToSvgPath(nodes, closed);
+                  })();
 
             return (
               <path
                 d={d}
-                fill={vectorFillColor || "none"}
-                stroke={vectorStrokeColor || "#0f172a"}
+                fill={vectorShapeDraft.shape === "line" ? "none" : vectorFillColor || "none"}
+                stroke={vectorStrokeColor || (isDarkMode ? "#f8fafc" : "#0f172a")}
                 strokeWidth={vectorStrokeWidth || 2}
                 strokeDasharray="4,4"
                 strokeLinecap={vectorStrokeCap || "round"}
@@ -2995,17 +3760,38 @@ export const Canvas: React.FC<CanvasProps> = ({
             );
           })()}
 
-          {/* Active Connector Draft Line */}
+          {/* Active Connector Draft Preview (matches active straight/curved/elbow style) */}
           {dragMode === "create_connector" && connectorDraft && (
-            <line
-              x1={connectorDraft.start.x}
-              y1={connectorDraft.start.y}
-              x2={connectorDraft.current.x}
-              y2={connectorDraft.current.y}
-              stroke="#3b82f6"
-              strokeWidth={2}
-              strokeDasharray="4,4"
+            <path
+              d={getConnectorPath(
+                connectorDraft.start,
+                connectorDraft.current,
+                selectedConnectorLineStyle
+              )}
+              fill="none"
+              stroke={selectedConnectorColor || "#3b82f6"}
+              strokeWidth={Math.max(1.5, selectedConnectorStrokeWidth)}
+              strokeDasharray="5,4"
+              className="pointer-events-none"
             />
+          )}
+
+          {/* UI-06B: Smart Alignment Guides */}
+          {alignmentGuides.length > 0 && (
+            <g className="pointer-events-none">
+              {alignmentGuides.map((g, idx) => (
+                <line
+                  key={`guide-${idx}`}
+                  x1={g.axis === "x" ? g.position : g.start}
+                  y1={g.axis === "y" ? g.position : g.start}
+                  x2={g.axis === "x" ? g.position : g.end}
+                  y2={g.axis === "y" ? g.position : g.end}
+                  stroke="#38bdf8"
+                  strokeWidth={1 / Math.max(0.1, viewport.zoom)}
+                  strokeDasharray={`${4 / Math.max(0.1, viewport.zoom)},${3 / Math.max(0.1, viewport.zoom)}`}
+                />
+              ))}
+            </g>
           )}
 
           {/* Marquee Selection Rectangle */}
@@ -3024,7 +3810,10 @@ export const Canvas: React.FC<CanvasProps> = ({
           )}
 
           {/* Bounding Box & 8 Resize Handles for single selection OR Vector Node Handles */}
-          {selectedElements.length === 1 && !selectedElements[0].locked && selectedElements[0].type !== "connector" && (
+          {selectedElements.length === 1 &&
+            !selectedElements[0].locked &&
+            selectedElements[0].type !== "connector" &&
+            !(activeTool === "vector-pen" && activePenPathId === selectedElements[0].id) && (
             (() => {
               const el = selectedElements[0];
 
@@ -3116,29 +3905,129 @@ export const Canvas: React.FC<CanvasProps> = ({
                       );
                     })()}
 
-                    {/* Vector Node Points */}
+                    {/* UI-06B: Hovered segment insertion indicator (click to subdivide Bézier/line) */}
+                    {segmentInsertHover && segmentInsertHover.elementId === el.id && (
+                      <g
+                        style={{ cursor: "copy", pointerEvents: "auto" }}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          e.preventDefault();
+                          const { nodes: updatedNodes, insertedIndex } = insertVectorNodeAt(
+                            el.nodes!,
+                            Boolean(el.closed),
+                            segmentInsertHover.segIndex,
+                            segmentInsertHover.t
+                          );
+                          const bounds = computeVectorBounds(updatedNodes);
+                          onUpdateElement(
+                            el.id,
+                            {
+                              nodes: updatedNodes,
+                              x: bounds.x,
+                              y: bounds.y,
+                              width: bounds.width,
+                              height: bounds.height,
+                            },
+                            true
+                          );
+                          setActiveNodeIdx(insertedIndex);
+                          setSegmentInsertHover(null);
+                          showToast("Inserted anchor point on path");
+                        }}
+                      >
+                        <circle
+                          cx={segmentInsertHover.point.x}
+                          cy={segmentInsertHover.point.y}
+                          r={6 / viewport.zoom}
+                          fill="#39E58C"
+                          stroke="#0B0D0F"
+                          strokeWidth={1.5 / viewport.zoom}
+                        />
+                        <text
+                          x={segmentInsertHover.point.x}
+                          y={segmentInsertHover.point.y + 3 / viewport.zoom}
+                          textAnchor="middle"
+                          fill="#0B0D0F"
+                          fontSize={9 / viewport.zoom}
+                          fontWeight="bold"
+                        >
+                          +
+                        </text>
+                      </g>
+                    )}
+
+                    {/* Vector Node Points (circle = smooth, diamond = corner; double-click toggles) */}
                     {el.nodes.map((node, i) => {
                       const isNodeSelected = activeNodeIdx === i;
+                      const isSmooth = node.nodeType === "smooth" || (
+                        !node.nodeType &&
+                        Boolean(node.in && (node.in.x !== 0 || node.in.y !== 0)) &&
+                        Boolean(node.out && (node.out.x !== 0 || node.out.y !== 0))
+                      );
+                      const handleToggleNodeType = (e: React.MouseEvent) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        const newNodes = el.nodes!.map((nd, idx) => {
+                          if (idx !== i) return nd;
+                          if (isSmooth) {
+                            return { ...nd, nodeType: "corner" as const, in: { x: 0, y: 0 }, out: { x: 0, y: 0 } };
+                          }
+                          const prev = el.nodes![(i - 1 + el.nodes!.length) % el.nodes!.length];
+                          const next = el.nodes![(i + 1) % el.nodes!.length];
+                          const tx = Math.round(((next.x - prev.x) * 0.22));
+                          const ty = Math.round(((next.y - prev.y) * 0.22));
+                          return {
+                            ...nd,
+                            nodeType: "smooth" as const,
+                            in: { x: -tx, y: -ty },
+                            out: { x: tx, y: ty },
+                          };
+                        });
+                        const bounds = computeVectorBounds(newNodes);
+                        onUpdateElement(
+                          el.id,
+                          { nodes: newNodes, x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
+                          true
+                        );
+                        showToast(isSmooth ? "Converted node to corner" : "Converted node to smooth curve");
+                      };
+                      const commonHandlers = {
+                        style: { cursor: "move" } as React.CSSProperties,
+                        onMouseDown: (e: React.MouseEvent) => {
+                          e.stopPropagation();
+                          setActiveNodeIdx(i);
+                          dragStartElementSnapshots.current = new Map([[el.id, JSON.parse(JSON.stringify(el))]]);
+                          activeNodeDrag.current = { elementId: el.id, nodeIndex: i };
+                          setDragMode("move_vector_node");
+                        },
+                        onDoubleClick: handleToggleNodeType,
+                      };
+                      if (isSmooth) {
+                        return (
+                          <circle
+                            key={i}
+                            cx={node.x}
+                            cy={node.y}
+                            r={nodeRadius}
+                            fill={isNodeSelected ? "#9333ea" : "#ffffff"}
+                            stroke="#9333ea"
+                            strokeWidth={2 / viewport.zoom}
+                            {...commonHandlers}
+                          />
+                        );
+                      }
                       return (
-                        <circle
+                        <rect
                           key={i}
-                          cx={node.x}
-                          cy={node.y}
-                          r={nodeRadius}
+                          x={node.x - nodeRadius * 0.9}
+                          y={node.y - nodeRadius * 0.9}
+                          width={nodeRadius * 1.8}
+                          height={nodeRadius * 1.8}
                           fill={isNodeSelected ? "#9333ea" : "#ffffff"}
                           stroke="#9333ea"
                           strokeWidth={2 / viewport.zoom}
-                          style={{ cursor: "move" }}
-                          onMouseDown={(e) => {
-                            e.stopPropagation();
-                            setActiveNodeIdx(i);
-                            dragStartElementSnapshots.current = new Map([[el.id, JSON.parse(JSON.stringify(el))]]);
-                            activeNodeDrag.current = {
-                              elementId: el.id,
-                              nodeIndex: i,
-                            };
-                            setDragMode("move_vector_node");
-                          }}
+                          transform={`rotate(45 ${node.x} ${node.y})`}
+                          {...commonHandlers}
                         />
                       );
                     })}
@@ -3160,8 +4049,26 @@ export const Canvas: React.FC<CanvasProps> = ({
                 { id: "w", x: el.x - halfH, y: el.y + el.height / 2 - halfH, cursor: "ew-resize" },
               ];
 
+              const showCornerRadiusHandle =
+                el.type === "shape" &&
+                (el.shapeType === "rect" || el.shapeType === "rounded-rect") &&
+                Math.min(el.width, el.height) >= 48;
+              const currentCornerR =
+                el.cornerRadius !== undefined ? el.cornerRadius : el.shapeType === "rounded-rect" ? 12 : 0;
+              const clampedGripOffset = Math.max(
+                10 / viewport.zoom,
+                Math.min(Math.min(el.width, el.height) / 2 - 6, currentCornerR + 8)
+              );
+
               return (
-                <g className="pointer-events-auto">
+                <g
+                  className="pointer-events-auto"
+                  transform={
+                    el.rotation
+                      ? `rotate(${el.rotation} ${el.x + el.width / 2} ${el.y + el.height / 2})`
+                      : undefined
+                  }
+                >
                   {/* Selection boundary ring */}
                   <rect
                     x={el.x}
@@ -3190,6 +4097,45 @@ export const Canvas: React.FC<CanvasProps> = ({
                       onMouseDown={(e) => handleResizeMouseDown(e, h.id)}
                     />
                   ))}
+
+                  {/* Interactive corner radius grip for rectangles & rounded rectangles */}
+                  {showCornerRadiusHandle && (
+                    <g
+                      style={{ cursor: "nwse-resize" }}
+                      onMouseDown={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        cornerRadiusDragRef.current = {
+                          elementId: el.id,
+                          before: JSON.parse(JSON.stringify(el)),
+                        };
+                        setCornerRadiusDrag({ elementId: el.id, radius: currentCornerR });
+                        setDragMode("resize_corner_radius");
+                      }}
+                    >
+                      <title>Drag to adjust corner radius ({currentCornerR}px)</title>
+                      <circle
+                        cx={el.x + clampedGripOffset}
+                        cy={el.y + clampedGripOffset}
+                        r={4.5 / viewport.zoom}
+                        fill="#ffffff"
+                        stroke="#38bdf8"
+                        strokeWidth={1.5 / viewport.zoom}
+                      />
+                      {cornerRadiusDrag && cornerRadiusDrag.elementId === el.id && (
+                        <text
+                          x={el.x + clampedGripOffset + 10 / viewport.zoom}
+                          y={el.y + clampedGripOffset + 4 / viewport.zoom}
+                          fill="#38bdf8"
+                          fontSize={10 / viewport.zoom}
+                          fontFamily="ui-monospace, monospace"
+                          fontWeight="600"
+                        >
+                          R{cornerRadiusDrag.radius}
+                        </text>
+                      )}
+                    </g>
+                  )}
 
                   {/* Rotation Handle */}
                   {selectedElements.length === 1 && !el.locked && (

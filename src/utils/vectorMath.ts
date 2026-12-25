@@ -250,14 +250,39 @@ export function shapeToVectorNodes(
     return { closed: true, nodes };
   }
 
+  if (shapeType === "line") {
+    return {
+      closed: false,
+      nodes: [
+        { x: Math.round(x), y: Math.round(y), in: { x: 0, y: 0 }, out: { x: 0, y: 0 }, nodeType: "corner" },
+        { x: Math.round(x + width), y: Math.round(y + height), in: { x: 0, y: 0 }, out: { x: 0, y: 0 }, nodeType: "corner" },
+      ],
+    };
+  }
+
+  if (shapeType === "polygon") {
+    const sides = 6;
+    const nodes: VectorNode[] = Array.from({ length: sides }, (_, i) => {
+      const angle = (Math.PI / 3) * i - Math.PI / 6;
+      return {
+        x: Math.round(cx + Math.cos(angle) * rx),
+        y: Math.round(cy + Math.sin(angle) * ry),
+        in: { x: 0, y: 0 },
+        out: { x: 0, y: 0 },
+        nodeType: "corner",
+      };
+    });
+    return { closed: true, nodes };
+  }
+
   // Default: Rectangle (4 corner nodes)
   return {
     closed: true,
     nodes: [
-      { x: x, y: y, in: { x: 0, y: 0 }, out: { x: 0, y: 0 } },
-      { x: x + width, y: y, in: { x: 0, y: 0 }, out: { x: 0, y: 0 } },
-      { x: x + width, y: y + height, in: { x: 0, y: 0 }, out: { x: 0, y: 0 } },
-      { x: x, y: y + height, in: { x: 0, y: 0 }, out: { x: 0, y: 0 } },
+      { x: x, y: y, in: { x: 0, y: 0 }, out: { x: 0, y: 0 }, nodeType: "corner" },
+      { x: x + width, y: y, in: { x: 0, y: 0 }, out: { x: 0, y: 0 }, nodeType: "corner" },
+      { x: x + width, y: y + height, in: { x: 0, y: 0 }, out: { x: 0, y: 0 }, nodeType: "corner" },
+      { x: x, y: y + height, in: { x: 0, y: 0 }, out: { x: 0, y: 0 }, nodeType: "corner" },
     ],
   };
 }

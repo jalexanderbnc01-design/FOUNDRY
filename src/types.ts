@@ -77,9 +77,20 @@ export type ShapeType =
   | "circle"
   | "diamond"
   | "triangle"
+  | "polygon"
   | "star"
   | "cloud"
   | "cylinder";
+
+export type SelectionMode = "single" | "multi" | "area";
+
+export type ArrowHeadStyle = "arrow" | "triangle" | "diamond" | "circle" | "none";
+
+export type StickyStyle = "classic" | "lined" | "minimal" | "bordered";
+
+export type StickySizePreset = "compact" | "standard" | "wide";
+
+export type FontFamilyPreset = "sans" | "serif" | "mono" | "display";
 
 export type LineStyle = "straight" | "curved" | "orthogonal";
 
@@ -167,7 +178,13 @@ export interface BoardElement {
   strokeWidth?: number;
   strokeStyle?: "solid" | "dashed" | "dotted"; // UI-STD-001 Phase 5: dotted dash pattern
   fontSize?: number;
+  fontFamily?: FontFamilyPreset;
+  fontWeight?: "normal" | "bold";
+  fontStyle?: "normal" | "italic";
+  textDecoration?: "none" | "underline";
+  textRole?: "body" | "heading";
   textAlign?: "left" | "center" | "right";
+  stickyStyle?: StickyStyle;
   points?: Point[]; // for freehand drawings
   strokePoints?: StrokePoint[]; // with pressure data
   brush?: BrushType;
@@ -185,9 +202,12 @@ export interface BoardElement {
   endPoint?: Point;
   arrowStart?: boolean;
   arrowEnd?: boolean;
+  arrowHeadStyle?: ArrowHeadStyle;
   lineStyle?: LineStyle;
   /** UI-STD-001 Phase 4: "avoid" = obstacle-aware orthogonal routing; absent/direct = existing style rendering. */
   routing?: "direct" | "avoid";
+  /** UI-06B: manual midpoint offset for curved (perpendicular bow) or elbow (axis fold) connectors. */
+  controlOffset?: number;
   title?: string;
   locked?: boolean;
   hidden?: boolean;

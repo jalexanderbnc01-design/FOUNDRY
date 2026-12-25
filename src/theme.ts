@@ -131,6 +131,9 @@ export const FOUNDRY_Z_LAYERS = {
   // UI-STD-001 Phase 6: contextual toolbars & dropdown menus — above chrome,
   // below dialogs (layer table: contextual controls < dialogs < notifications).
   contextualTools: 190,
+  // UI-06: portaled left canvas tool flyouts — above adjacent navigation rails and
+  // floating workspace panels, below top-level modal dialogs and notifications.
+  toolbarFlyout: 195,
   dialog: 200,
   notification: 250,
 } as const;

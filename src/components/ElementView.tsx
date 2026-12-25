@@ -9,6 +9,8 @@ import { DocumentCardView, TableElementView } from "./canvas/DocumentAndTableVie
 import { FileText, Globe, ExternalLink, Lock, MessageSquare } from "lucide-react";
 import { THEME } from "../theme";
 
+import { getConnectorMidpointHandle } from "../utils/geometryTools";
+
 interface ElementViewProps {
   element: BoardElement;
   isSelected: boolean;
@@ -22,6 +24,7 @@ interface ElementViewProps {
   onDeleteElement?: (id: string) => void;
   onDuplicateElement?: (id: string) => void;
   onBeginWorkflowConnection?: (elementId: string, anchor: "top" | "bottom" | "left" | "right") => void;
+  onEnterVectorNodeEdit?: (id: string) => void;
   onNotify?: (msg: string) => void;
   onOpenSourceModal?: (element: BoardElement) => void;
   isDarkMode?: boolean;
@@ -41,6 +44,7 @@ const ElementViewComponent: React.FC<ElementViewProps> = ({
   onDeleteElement,
   onDuplicateElement,
   onBeginWorkflowConnection,
+  onEnterVectorNodeEdit,
   onNotify,
   onOpenSourceModal,
   isDarkMode = false,
@@ -74,7 +78,9 @@ const ElementViewComponent: React.FC<ElementViewProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    e.stopPropagation();
     if (e.key === "Escape" || (element.type === "frame" && e.key === "Enter")) {
+      e.preventDefault();
       onUpdateContent(element.id, localContent);
     }
   };
@@ -128,7 +134,13 @@ const ElementViewComponent: React.FC<ElementViewProps> = ({
     const opacity = element.vectorStyle?.opacity ?? element.opacity ?? 1;
 
     return (
-      <g className="pointer-events-auto">
+      <g
+        className="pointer-events-auto"
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          onEnterVectorNodeEdit?.(element.id);
+        }}
+      >
         {/* Invisible hit target */}
         <path
           d={pathData}
@@ -159,10 +171,11 @@ const ElementViewComponent: React.FC<ElementViewProps> = ({
       y={element.y}
       width={Math.max(30, element.width)}
       height={Math.max(30, element.height)}
-      style={{
-        transform: element.rotation ? `rotate(${element.rotation}deg)` : undefined,
-        transformOrigin: "center center",
-      }}
+      transform={
+        element.rotation
+          ? `rotate(${element.rotation} ${element.x + element.width / 2} ${element.y + element.height / 2})`
+          : undefined
+      }
       className={`overflow-visible pointer-events-auto select-none ${element.locked ? "cursor-not-allowed" : "cursor-move"}`}
     >
       <div
@@ -228,18 +241,35 @@ const ElementViewComponent: React.FC<ElementViewProps> = ({
         )}
 
         {/* Sticky Note Element */}
-        {element.type === "sticky" && (
+        {element.type === "sticky" && (() => {
+          const stickyStyle = element.stickyStyle || "classic";
+          const bgColor = element.backgroundColor || element.color || "#C7AE82";
+          const isLined = stickyStyle === "lined";
+          const isMinimal = stickyStyle === "minimal";
+          const isBordered = stickyStyle === "bordered";
+          return (
           <div
-            className={`w-full h-full p-3 rounded-lg shadow-[0_4px_12px_rgba(0,0,0,0.12)] flex flex-col justify-between transition-all duration-150 relative ${
+            className={`w-full h-full p-3 rounded-lg flex flex-col justify-between transition-all duration-150 relative ${
+              isMinimal
+                ? "shadow-xs border border-black/10"
+                : isBordered
+                ? "shadow-[0_3px_10px_rgba(0,0,0,0.12)] border-2 border-black/35"
+                : "shadow-[0_4px_12px_rgba(0,0,0,0.12)]"
+            } ${
               isSelected ? "ring-2 ring-[#557C7B] shadow-[0_8px_20px_rgba(85,124,123,0.35)]" : "hover:shadow-[0_6px_16px_rgba(0,0,0,0.18)]"
             }`}
             style={{
-              backgroundColor: element.backgroundColor || element.color || "#C7AE82",
+              backgroundColor: bgColor,
               color: element.textColor || "#0B1117",
+              backgroundImage: isLined
+                ? "repeating-linear-gradient(to bottom, transparent, transparent 21px, rgba(15,23,42,0.12) 22px)"
+                : undefined,
             }}
           >
-            {/* Top Tape strip accent */}
-            <div className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-10 h-3 bg-white/30 rounded-xs border-b border-black/5" />
+            {/* Top Tape strip accent (classic & bordered styles) */}
+            {!isMinimal && !isLined && (
+              <div className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-10 h-3 bg-white/30 rounded-xs border-b border-black/5" />
+            )}
 
             {/* Note text content */}
             <div className="w-full flex-1 overflow-hidden">
@@ -294,16 +324,33 @@ const ElementViewComponent: React.FC<ElementViewProps> = ({
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* Text Box Element */}
-        {element.type === "text" && (
+        {element.type === "text" && (() => {
+          const familyMap: Record<string, string> = {
+            sans: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
+            serif: "Georgia, 'Times New Roman', serif",
+            mono: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace",
+            display: "'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif",
+          };
+          const fontFamilyCss = familyMap[element.fontFamily || "sans"] || familyMap.sans;
+          const isHeading = element.textRole === "heading";
+          const fontWeightCss = element.fontWeight || (isHeading ? "bold" : "normal");
+          const fontStyleCss = element.fontStyle || "normal";
+          const textDecorationCss = element.textDecoration || "none";
+          return (
           <div
             className={`w-full h-full p-2 rounded flex items-center transition-all ${
               isSelected ? "ring-2 ring-[#557C7B] bg-[#557C7B]/10" : ""
             }`}
             style={{
-              fontSize: `${element.fontSize || 16}px`,
+              fontSize: `${element.fontSize || (isHeading ? 28 : 16)}px`,
+              fontFamily: fontFamilyCss,
+              fontWeight: fontWeightCss,
+              fontStyle: fontStyleCss,
+              textDecoration: textDecorationCss,
               color: element.color || element.strokeColor || (isDarkMode ? "#f1f5f9" : "#1e293b"),
               textAlign: element.textAlign || "left",
             }}
@@ -315,22 +362,30 @@ const ElementViewComponent: React.FC<ElementViewProps> = ({
                 onChange={(e) => setLocalContent(e.target.value)}
                 onBlur={handleBlur}
                 onKeyDown={handleKeyDown}
-                className={`w-full h-full bg-transparent resize-none border-none outline-hidden font-medium ${
+                style={{
+                  fontFamily: fontFamilyCss,
+                  fontWeight: fontWeightCss,
+                  fontStyle: fontStyleCss,
+                  textDecoration: textDecorationCss,
+                  textAlign: element.textAlign || "left",
+                }}
+                className={`w-full h-full bg-transparent resize-none border-none outline-hidden ${
                   isDarkMode ? "text-slate-100 placeholder-slate-500" : "text-slate-800 placeholder-slate-400"
                 }`}
-                placeholder="Add text..."
+                placeholder={isHeading ? "Add heading..." : "Add text..."}
               />
             ) : (
-              <div className="w-full h-full whitespace-pre-wrap break-words font-medium select-none">
+              <div className="w-full h-full whitespace-pre-wrap break-words select-none">
                 {element.content || (
                   <span className={`${isDarkMode ? "text-slate-600 italic" : "text-slate-300 italic"}`}>
-                    Type text
+                    {isHeading ? "Heading" : "Type text"}
                   </span>
                 )}
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
 
         {/* Shapes (Rect, Rounded Rect, Circle, Diamond, Triangle, Star, Cloud, Cylinder) */}
         {element.type === "shape" && (
@@ -509,7 +564,9 @@ const ElementViewComponent: React.FC<ElementViewProps> = ({
         {element.type === "application-card" && (
           <ApplicationCardView
             element={element}
-            onUpdate={(partial) => onUpdateElement?.(element.id, partial)}
+            onUpdate={(partial, recordHistory) => onUpdateElement?.(element.id, partial, recordHistory)}
+            onDelete={onDeleteElement ? () => onDeleteElement(element.id) : undefined}
+            onDuplicate={onDuplicateElement ? () => onDuplicateElement(element.id) : undefined}
             isDarkMode={isDarkMode}
             isSelected={isSelected}
           />
@@ -592,9 +649,16 @@ export const ConnectorView = React.memo<ConnectorViewProps>(({ element, boundSta
   }
 
   const pathData =
-    routePoints && routePoints.length >= 2
+    routePoints && routePoints.length >= 2 && !element.controlOffset
       ? roundedOrthogonalPath(routePoints, 8)
-      : getConnectorPath(startPoint, endPoint, element.lineStyle || "curved", startSide, endSide);
+      : getConnectorPath(
+          startPoint,
+          endPoint,
+          element.lineStyle || "curved",
+          startSide,
+          endSide,
+          element.controlOffset
+        );
   const stroke = element.strokeColor || "#64748b";
   const baseWidth = element.strokeWidth || 2;
   const strokeWidth = hovered && !isSelected ? baseWidth + 1 : baseWidth;
@@ -603,10 +667,20 @@ export const ConnectorView = React.memo<ConnectorViewProps>(({ element, boundSta
   const dashArray =
     element.strokeStyle === "dashed" ? "6,6" : element.strokeStyle === "dotted" ? "0.1,5" : undefined;
   const dotted = element.strokeStyle === "dotted";
-  // UI-STD-001 Phase 5: label anchor — middle of the route when routed, else midpoint.
+  // UI-STD-001 Phase 5 + UI-06B: label anchor sits on the routed/bent midpoint when present.
+  const bentMid = getConnectorMidpointHandle(
+    startPoint,
+    endPoint,
+    element.lineStyle || "curved",
+    element.controlOffset,
+    startSide,
+    endSide
+  );
   const labelAnchor =
-    routePoints && routePoints.length >= 3
+    routePoints && routePoints.length >= 3 && !element.controlOffset
       ? routePoints[Math.floor(routePoints.length / 2)]
+      : bentMid
+      ? bentMid.point
       : { x: (startPoint.x + endPoint.x) / 2, y: (startPoint.y + endPoint.y) / 2 };
   // UI-STD-001 Phase 5/6: truncate long labels so text never overflows its chip.
   const rawLabel = element.content || element.label;
@@ -616,6 +690,11 @@ export const ConnectorView = React.memo<ConnectorViewProps>(({ element, boundSta
       ? `${rawLabel.slice(0, MAX_LABEL_CHARS - 1)}…`
       : rawLabel;
   const labelWidth = labelText ? Math.min(220, labelText.length * 6.6 + 12) : 0;
+
+  const headStyle = element.arrowHeadStyle || "triangle";
+  const markerColor = isSelected || hovered ? "#BCE5F8" : stroke;
+  const showStartMarker = Boolean(element.arrowStart) && headStyle !== "none";
+  const showEndMarker = element.arrowEnd !== false && headStyle !== "none";
 
   return (
     <g
@@ -627,13 +706,31 @@ export const ConnectorView = React.memo<ConnectorViewProps>(({ element, boundSta
         <marker
           id={markerId}
           viewBox="0 0 10 10"
-          refX="8"
+          refX={headStyle === "circle" || headStyle === "diamond" ? "5" : "8"}
           refY="5"
           markerWidth="6"
           markerHeight="6"
           orient="auto-start-reverse"
         >
-          <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill={isSelected || hovered ? "#BCE5F8" : stroke} />
+          {headStyle === "arrow" && (
+            <path
+              d="M 1.5 1.5 L 8.5 5 L 1.5 8.5"
+              fill="none"
+              stroke={markerColor}
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+          {headStyle === "triangle" && (
+            <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill={markerColor} />
+          )}
+          {headStyle === "diamond" && (
+            <path d="M 0.5 5 L 5 1.5 L 9.5 5 L 5 8.5 z" fill={markerColor} />
+          )}
+          {headStyle === "circle" && (
+            <circle cx="5" cy="5" r="3.2" fill={markerColor} />
+          )}
         </marker>
       </defs>
 
@@ -644,14 +741,14 @@ export const ConnectorView = React.memo<ConnectorViewProps>(({ element, boundSta
       <path
         d={pathData}
         fill="none"
-        stroke={isSelected || hovered ? "#BCE5F8" : stroke}
+        stroke={markerColor}
         strokeWidth={strokeWidth}
         strokeDasharray={dashArray}
         strokeLinecap={dotted ? "round" : undefined}
         strokeLinejoin="round"
         shapeRendering="geometricPrecision"
-        markerEnd={element.arrowEnd !== false ? `url(#${markerId})` : undefined}
-        markerStart={element.arrowStart ? `url(#${markerId})` : undefined}
+        markerEnd={showEndMarker ? `url(#${markerId})` : undefined}
+        markerStart={showStartMarker ? `url(#${markerId})` : undefined}
         className={isSelected ? "filter drop-shadow(0 0 4px rgba(188,229,248,0.55))" : undefined}
       />
 
@@ -731,6 +828,27 @@ function renderShapePath(el: BoardElement) {
         />
       );
 
+    case "polygon": {
+      const cx = w / 2;
+      const cy = h / 2;
+      const rx = Math.max(1, w / 2 - strokeWidth);
+      const ry = Math.max(1, h / 2 - strokeWidth);
+      const sides = 6;
+      const pts = Array.from({ length: sides }, (_, i) => {
+        const angle = (Math.PI / 3) * i - Math.PI / 6;
+        return `${cx + Math.cos(angle) * rx},${cy + Math.sin(angle) * ry}`;
+      }).join(" ");
+      return (
+        <polygon
+          points={pts}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeDasharray={strokeDasharray}
+        />
+      );
+    }
+
     case "star": {
       const cx = w / 2;
       const cy = h / 2;
@@ -807,7 +925,9 @@ function renderShapePath(el: BoardElement) {
     }
 
     case "rounded-rect": {
-      const cr = el.cornerRadius !== undefined ? el.cornerRadius : 12;
+      const rawCr = el.cornerRadius !== undefined ? el.cornerRadius : 12;
+      const maxCr = Math.max(0, Math.min(w - strokeWidth * 2, h - strokeWidth * 2) / 2);
+      const cr = Math.max(0, Math.min(rawCr, maxCr));
       return (
         <rect
           x={strokeWidth}
@@ -826,7 +946,9 @@ function renderShapePath(el: BoardElement) {
 
     case "rect":
     default: {
-      const cr = el.cornerRadius !== undefined ? el.cornerRadius : 0;
+      const rawCr = el.cornerRadius !== undefined ? el.cornerRadius : 0;
+      const maxCr = Math.max(0, Math.min(w - strokeWidth * 2, h - strokeWidth * 2) / 2);
+      const cr = Math.max(0, Math.min(rawCr, maxCr));
       return (
         <rect
           x={strokeWidth}

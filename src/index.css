@@ -223,6 +223,32 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Alias for components referencing .su-btn-primary alongside .su-btn--primary */
+.su-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--su-space-2);
+  min-height: var(--su-control-h);
+  padding: 0 var(--su-space-3);
+  border-radius: var(--su-radius-md);
+  border: 1px solid var(--su-accent);
+  background: var(--su-accent);
+  color: var(--su-text-on-accent);
+  font: var(--su-weight-semibold) var(--su-text-base) / 1 var(--su-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--su-motion-fast) var(--su-ease), border-color var(--su-motion-fast) var(--su-ease), transform var(--su-motion-fast) var(--su-ease);
+}
+.su-btn-primary:hover:not(:disabled) {
+  background: var(--su-accent-strong);
+  border-color: var(--su-accent-strong);
+}
+.su-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 /* Subtle ambient wallpaper drift (GPU compositor transform only, paused on reduced motion) */
 @keyframes foundryAmbientDrift {
   0% { transform: scale(1.04) translate3d(0, 0, 0); }

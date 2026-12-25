@@ -11,6 +11,12 @@ import {
   BooleanOperation,
   EditorRailMode,
   ExportOptions,
+  SelectionMode,
+  ArrowHeadStyle,
+  StickyStyle,
+  StickySizePreset,
+  FontFamilyPreset,
+  LineStyle,
 } from "./types";
 import { useRealtimeBoard } from "./hooks/useRealtimeBoard";
 import { Canvas } from "./components/Canvas";
@@ -57,6 +63,8 @@ import { SlateDocumentReference } from "./types";
 import { getFoundryEducationBridge } from "./lib/foundryEducationRuntime";
 import { foundryKnowledgeBridge } from "./services/knowledge/FoundryKnowledgeBridge";
 import { YouTubeLearningStudio } from "./components/YouTubeLearningStudio";
+import { FloatingAppsHost } from "./components/apps/FloatingAppsHost";
+import { canonicalAppsCoordinator, isCanonicalFloatingAppId } from "./services/apps/CanonicalAppsCoordinator";
 import { AIApprovalModal } from "./components/AIApprovalModal";
 import { googleOAuthManager, GoogleAccountState } from "./services/google/GoogleOAuthManager";
 import { mountEducationController } from "./services/educationController";
@@ -392,8 +400,26 @@ export default function App() {
   // Tools & Selection
   const [activeTool, setActiveTool] = useState<ToolType>("select");
   const [railMode, setRailMode] = useState<EditorRailMode>("select");
+  const [selectionMode, setSelectionMode] = useState<SelectionMode>("single");
   const [selectedShapeType, setSelectedShapeType] = useState<ShapeType>("rounded-rect");
   const [selectedStickyColor, setSelectedStickyColor] = useState<string>("#fef08a");
+  const [selectedStickySize, setSelectedStickySize] = useState<StickySizePreset>("standard");
+  const [selectedStickyStyle, setSelectedStickyStyle] = useState<StickyStyle>("classic");
+  const [selectedConnectorLineStyle, setSelectedConnectorLineStyle] = useState<LineStyle>("curved");
+  const [selectedConnectorStrokeStyle, setSelectedConnectorStrokeStyle] = useState<"solid" | "dashed" | "dotted">("solid");
+  const [selectedConnectorStrokeWidth, setSelectedConnectorStrokeWidth] = useState<number>(2);
+  const [selectedConnectorArrowStart, setSelectedConnectorArrowStart] = useState<boolean>(false);
+  const [selectedConnectorArrowEnd, setSelectedConnectorArrowEnd] = useState<boolean>(true);
+  const [selectedConnectorArrowHead, setSelectedConnectorArrowHead] = useState<ArrowHeadStyle>("triangle");
+  const [selectedConnectorColor, setSelectedConnectorColor] = useState<string>("#64748b");
+  const [selectedTextRole, setSelectedTextRole] = useState<"body" | "heading">("body");
+  const [selectedTextFontFamily, setSelectedTextFontFamily] = useState<FontFamilyPreset>("sans");
+  const [selectedTextFontSize, setSelectedTextFontSize] = useState<number>(16);
+  const [selectedTextBold, setSelectedTextBold] = useState<boolean>(false);
+  const [selectedTextItalic, setSelectedTextItalic] = useState<boolean>(false);
+  const [selectedTextUnderline, setSelectedTextUnderline] = useState<boolean>(false);
+  const [selectedTextAlign, setSelectedTextAlign] = useState<"left" | "center" | "right">("left");
+  const [selectedTextColor, setSelectedTextColor] = useState<string | undefined>(undefined);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const selectedElements = elements.filter((el) => selectedIds.includes(el.id));
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -419,16 +445,243 @@ export default function App() {
   const [brushSize, setBrushSize] = useState<number>(4);
   const [brushOpacity, setBrushOpacity] = useState<number>(1);
   const [brushSmooth, setBrushSmooth] = useState<number>(2.0);
-  const [brushColor, setBrushColor] = useState<string>("#0f172a");
+  const [brushColor, setBrushColor] = useState<string>(() => {
+    try {
+      const appMode = settingsManager.getSettings().appearance.themeMode;
+      if (appMode === "light") return "#0f172a";
+      if (appMode === "system" && typeof window !== "undefined") {
+        return window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "#f8fafc" : "#0f172a";
+      }
+      const saved = localStorage.getItem("whiteboard_dark_mode");
+      if (saved === "false") return "#0f172a";
+    } catch {}
+    return "#f8fafc";
+  });
   const [brushPressure, setBrushPressure] = useState<boolean>(true);
   const [brushStabilize, setBrushStabilize] = useState<boolean>(true);
 
   // Vector Mode Settings
   const [vectorFillColor, setVectorFillColor] = useState<string | null>(null);
-  const [vectorStrokeColor, setVectorStrokeColor] = useState<string>("#0f172a");
+  const [vectorStrokeColor, setVectorStrokeColor] = useState<string>(() => {
+    try {
+      const appMode = settingsManager.getSettings().appearance.themeMode;
+      if (appMode === "light") return "#0f172a";
+      if (appMode === "system" && typeof window !== "undefined") {
+        return window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "#f8fafc" : "#0f172a";
+      }
+      const saved = localStorage.getItem("whiteboard_dark_mode");
+      if (saved === "false") return "#0f172a";
+    } catch {}
+    return "#f8fafc";
+  });
   const [vectorStrokeWidth, setVectorStrokeWidth] = useState<number>(2);
   const [vectorStrokeCap, setVectorStrokeCap] = useState<"round" | "butt" | "square">("round");
   const [vectorStrokeJoin, setVectorStrokeJoin] = useState<"round" | "miter" | "bevel">("round");
+
+  // UI-06: Dual-target live selection helper (updates tool default + matching selected elements)
+  const applyToSelectedTypes = useCallback(
+    (types: BoardElement["type"][], updater: (el: BoardElement) => BoardElement) => {
+      const matches = selectedElements.filter((el) => types.includes(el.type) && !el.locked);
+      if (matches.length > 0) {
+        batchUpdateElements(matches.map(updater), true);
+      }
+    },
+    [selectedElements, batchUpdateElements]
+  );
+
+  const handleSelectShapeType = useCallback((shape: ShapeType) => {
+    setSelectedShapeType(shape);
+    applyToSelectedTypes(["shape"], (el) => ({ ...el, shapeType: shape }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectStickyColor = useCallback((color: string) => {
+    setSelectedStickyColor(color);
+    applyToSelectedTypes(["sticky"], (el) => ({ ...el, color, backgroundColor: color }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectStickySize = useCallback((size: StickySizePreset) => {
+    setSelectedStickySize(size);
+    const dims =
+      size === "compact"
+        ? { width: 140, height: 140 }
+        : size === "wide"
+        ? { width: 260, height: 180 }
+        : { width: 180, height: 180 };
+    applyToSelectedTypes(["sticky"], (el) => ({ ...el, width: dims.width, height: dims.height }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectStickyStyle = useCallback((style: StickyStyle) => {
+    setSelectedStickyStyle(style);
+    applyToSelectedTypes(["sticky"], (el) => ({ ...el, stickyStyle: style }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectConnectorLineStyle = useCallback((lineStyle: LineStyle) => {
+    setSelectedConnectorLineStyle(lineStyle);
+    applyToSelectedTypes(["connector"], (el) => ({ ...el, lineStyle }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectConnectorStrokeStyle = useCallback((strokeStyle: "solid" | "dashed" | "dotted") => {
+    setSelectedConnectorStrokeStyle(strokeStyle);
+    applyToSelectedTypes(["connector"], (el) => ({ ...el, strokeStyle }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectConnectorStrokeWidth = useCallback((strokeWidth: number) => {
+    setSelectedConnectorStrokeWidth(strokeWidth);
+    applyToSelectedTypes(["connector"], (el) => ({ ...el, strokeWidth }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectConnectorArrowStart = useCallback((arrowStart: boolean) => {
+    setSelectedConnectorArrowStart(arrowStart);
+    applyToSelectedTypes(["connector"], (el) => ({ ...el, arrowStart }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectConnectorArrowEnd = useCallback((arrowEnd: boolean) => {
+    setSelectedConnectorArrowEnd(arrowEnd);
+    applyToSelectedTypes(["connector"], (el) => ({ ...el, arrowEnd }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectConnectorArrowHead = useCallback((arrowHeadStyle: ArrowHeadStyle) => {
+    setSelectedConnectorArrowHead(arrowHeadStyle);
+    applyToSelectedTypes(["connector"], (el) => ({ ...el, arrowHeadStyle }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectConnectorColor = useCallback((strokeColor: string) => {
+    setSelectedConnectorColor(strokeColor);
+    applyToSelectedTypes(["connector"], (el) => ({ ...el, strokeColor }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectTextRole = useCallback((textRole: "body" | "heading") => {
+    setSelectedTextRole(textRole);
+    applyToSelectedTypes(["text"], (el) => ({ ...el, textRole }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectTextFontFamily = useCallback((fontFamily: FontFamilyPreset) => {
+    setSelectedTextFontFamily(fontFamily);
+    applyToSelectedTypes(["text"], (el) => ({ ...el, fontFamily }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectTextFontSize = useCallback((fontSize: number) => {
+    setSelectedTextFontSize(fontSize);
+    applyToSelectedTypes(["text"], (el) => ({ ...el, fontSize }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectTextBold = useCallback((bold: boolean) => {
+    setSelectedTextBold(bold);
+    applyToSelectedTypes(["text"], (el) => ({ ...el, fontWeight: bold ? "bold" : "normal" }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectTextItalic = useCallback((italic: boolean) => {
+    setSelectedTextItalic(italic);
+    applyToSelectedTypes(["text"], (el) => ({ ...el, fontStyle: italic ? "italic" : "normal" }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectTextUnderline = useCallback((underline: boolean) => {
+    setSelectedTextUnderline(underline);
+    applyToSelectedTypes(["text"], (el) => ({ ...el, textDecoration: underline ? "underline" : "none" }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectTextAlign = useCallback((textAlign: "left" | "center" | "right") => {
+    setSelectedTextAlign(textAlign);
+    applyToSelectedTypes(["text"], (el) => ({ ...el, textAlign }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectTextColor = useCallback((color: string) => {
+    setSelectedTextColor(color);
+    applyToSelectedTypes(["text"], (el) => ({ ...el, color }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectBrushSize = useCallback((size: number) => {
+    setBrushSize(size);
+    applyToSelectedTypes(["freehand", "draw"], (el) => ({ ...el, strokeWidth: size }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectBrushOpacity = useCallback((opacity: number) => {
+    setBrushOpacity(opacity);
+    applyToSelectedTypes(["freehand", "draw"], (el) => ({ ...el, opacity }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectBrushColor = useCallback((color: string) => {
+    setBrushColor(color);
+    applyToSelectedTypes(["freehand", "draw"], (el) => ({ ...el, strokeColor: color, color }));
+  }, [applyToSelectedTypes]);
+
+  const handleSelectVectorFillColor = useCallback((fill: string | null) => {
+    setVectorFillColor(fill);
+    applyToSelectedTypes(["vectorPath"], (el) => ({
+      ...el,
+      fillColor: fill || undefined,
+      vectorStyle: {
+        stroke: el.vectorStyle?.stroke || el.strokeColor || vectorStrokeColor,
+        strokeWidth: el.vectorStyle?.strokeWidth || el.strokeWidth || vectorStrokeWidth,
+        strokeCap: el.vectorStyle?.strokeCap || vectorStrokeCap,
+        strokeJoin: el.vectorStyle?.strokeJoin || vectorStrokeJoin,
+        opacity: el.vectorStyle?.opacity ?? 1,
+        fill,
+      },
+    }));
+  }, [applyToSelectedTypes, vectorStrokeColor, vectorStrokeWidth, vectorStrokeCap, vectorStrokeJoin]);
+
+  const handleSelectVectorStrokeColor = useCallback((stroke: string) => {
+    setVectorStrokeColor(stroke);
+    applyToSelectedTypes(["vectorPath"], (el) => ({
+      ...el,
+      strokeColor: stroke,
+      vectorStyle: {
+        fill: el.vectorStyle?.fill ?? null,
+        strokeWidth: el.vectorStyle?.strokeWidth || el.strokeWidth || vectorStrokeWidth,
+        strokeCap: el.vectorStyle?.strokeCap || vectorStrokeCap,
+        strokeJoin: el.vectorStyle?.strokeJoin || vectorStrokeJoin,
+        opacity: el.vectorStyle?.opacity ?? 1,
+        stroke,
+      },
+    }));
+  }, [applyToSelectedTypes, vectorStrokeWidth, vectorStrokeCap, vectorStrokeJoin]);
+
+  const handleSelectVectorStrokeWidth = useCallback((strokeWidth: number) => {
+    setVectorStrokeWidth(strokeWidth);
+    applyToSelectedTypes(["vectorPath"], (el) => ({
+      ...el,
+      strokeWidth,
+      vectorStyle: {
+        fill: el.vectorStyle?.fill ?? null,
+        stroke: el.vectorStyle?.stroke || el.strokeColor || vectorStrokeColor,
+        strokeCap: el.vectorStyle?.strokeCap || vectorStrokeCap,
+        strokeJoin: el.vectorStyle?.strokeJoin || vectorStrokeJoin,
+        opacity: el.vectorStyle?.opacity ?? 1,
+        strokeWidth,
+      },
+    }));
+  }, [applyToSelectedTypes, vectorStrokeColor, vectorStrokeCap, vectorStrokeJoin]);
+
+  const handleSelectVectorStrokeCap = useCallback((strokeCap: "round" | "butt" | "square") => {
+    setVectorStrokeCap(strokeCap);
+    applyToSelectedTypes(["vectorPath"], (el) => ({
+      ...el,
+      vectorStyle: {
+        fill: el.vectorStyle?.fill ?? null,
+        stroke: el.vectorStyle?.stroke || el.strokeColor || vectorStrokeColor,
+        strokeWidth: el.vectorStyle?.strokeWidth || el.strokeWidth || vectorStrokeWidth,
+        strokeJoin: el.vectorStyle?.strokeJoin || vectorStrokeJoin,
+        opacity: el.vectorStyle?.opacity ?? 1,
+        strokeCap,
+      },
+    }));
+  }, [applyToSelectedTypes, vectorStrokeColor, vectorStrokeWidth, vectorStrokeJoin]);
+
+  const handleSelectVectorStrokeJoin = useCallback((strokeJoin: "round" | "miter" | "bevel") => {
+    setVectorStrokeJoin(strokeJoin);
+    applyToSelectedTypes(["vectorPath"], (el) => ({
+      ...el,
+      vectorStyle: {
+        fill: el.vectorStyle?.fill ?? null,
+        stroke: el.vectorStyle?.stroke || el.strokeColor || vectorStrokeColor,
+        strokeWidth: el.vectorStyle?.strokeWidth || el.strokeWidth || vectorStrokeWidth,
+        strokeCap: el.vectorStyle?.strokeCap || vectorStrokeCap,
+        opacity: el.vectorStyle?.opacity ?? 1,
+        strokeJoin,
+      },
+    }));
+  }, [applyToSelectedTypes, vectorStrokeColor, vectorStrokeWidth, vectorStrokeCap]);
 
   // Clean Board Mode (Zen canvas triggered by the backtick key)
   const [isCleanBoardMode, setIsCleanBoardMode] = useState<boolean>(false);
@@ -632,6 +885,8 @@ export default function App() {
         localStorage.setItem("whiteboard_dark_mode", String(next));
       } catch {}
       settingsManager.updateCategory("appearance", { themeMode: next ? "dark" : "light" });
+      setBrushColor((c) => (next && c === "#0f172a" ? "#f8fafc" : !next && c === "#f8fafc" ? "#0f172a" : c));
+      setVectorStrokeColor((c) => (next && c === "#0f172a" ? "#f8fafc" : !next && c === "#f8fafc" ? "#0f172a" : c));
       return next;
     });
   }, []);
@@ -942,6 +1197,39 @@ export default function App() {
           else if (data.action === "close") windowManager.close("youtube-learning-studio");
           else if (data.action === "minimize") windowManager.minimize("youtube-learning-studio");
           else if (data.action === "restore") windowManager.restore("youtube-learning-studio");
+        }
+      } else if (data.type === "foundry:canonical-app-action") {
+        const frame = ctrl.getFrame?.();
+        if (
+          (event.origin === window.location.origin || event.origin === "null") &&
+          frame?.contentWindow &&
+          event.source === frame.contentWindow &&
+          typeof data.appId === "string"
+        ) {
+          const targetId = data.appId;
+          const action = data.action || "open";
+          if (targetId === "youtube-learning-studio" || targetId === "sticky-notes" || targetId === "lesson-notebook" || targetId === "slate-notes-library") {
+            if (action === "open") {
+              windowManager.open(targetId);
+              windowManager.focus(targetId);
+            } else if (action === "close") {
+              windowManager.close(targetId);
+            } else if (action === "focus") {
+              windowManager.restore(targetId);
+              windowManager.focus(targetId);
+            }
+          } else if (isCanonicalFloatingAppId(targetId)) {
+            if (action === "open") {
+              canonicalAppsCoordinator.openApp(targetId, {
+                courseId: typeof data.courseId === "string" ? data.courseId : undefined,
+                artifactId: typeof data.artifactId === "string" ? data.artifactId : undefined,
+              });
+            } else if (action === "close") {
+              canonicalAppsCoordinator.closeApp(targetId);
+            } else if (action === "focus") {
+              canonicalAppsCoordinator.focusApp(targetId);
+            }
+          }
         }
       }
     };
@@ -2911,10 +3199,46 @@ export default function App() {
               setRailMode("select");
             }
           }}
+          selectionMode={selectionMode}
+          setSelectionMode={setSelectionMode}
           selectedShapeType={selectedShapeType}
-          setSelectedShapeType={setSelectedShapeType}
+          setSelectedShapeType={handleSelectShapeType}
           selectedStickyColor={selectedStickyColor}
-          setSelectedStickyColor={setSelectedStickyColor}
+          setSelectedStickyColor={handleSelectStickyColor}
+          selectedStickySize={selectedStickySize}
+          setSelectedStickySize={handleSelectStickySize}
+          selectedStickyStyle={selectedStickyStyle}
+          setSelectedStickyStyle={handleSelectStickyStyle}
+          selectedConnectorLineStyle={selectedConnectorLineStyle}
+          setSelectedConnectorLineStyle={handleSelectConnectorLineStyle}
+          selectedConnectorStrokeStyle={selectedConnectorStrokeStyle}
+          setSelectedConnectorStrokeStyle={handleSelectConnectorStrokeStyle}
+          selectedConnectorStrokeWidth={selectedConnectorStrokeWidth}
+          setSelectedConnectorStrokeWidth={handleSelectConnectorStrokeWidth}
+          selectedConnectorArrowStart={selectedConnectorArrowStart}
+          setSelectedConnectorArrowStart={handleSelectConnectorArrowStart}
+          selectedConnectorArrowEnd={selectedConnectorArrowEnd}
+          setSelectedConnectorArrowEnd={handleSelectConnectorArrowEnd}
+          selectedConnectorArrowHead={selectedConnectorArrowHead}
+          setSelectedConnectorArrowHead={handleSelectConnectorArrowHead}
+          selectedConnectorColor={selectedConnectorColor}
+          setSelectedConnectorColor={handleSelectConnectorColor}
+          selectedTextRole={selectedTextRole}
+          setSelectedTextRole={handleSelectTextRole}
+          selectedTextFontFamily={selectedTextFontFamily}
+          setSelectedTextFontFamily={handleSelectTextFontFamily}
+          selectedTextFontSize={selectedTextFontSize}
+          setSelectedTextFontSize={handleSelectTextFontSize}
+          selectedTextBold={selectedTextBold}
+          setSelectedTextBold={handleSelectTextBold}
+          selectedTextItalic={selectedTextItalic}
+          setSelectedTextItalic={handleSelectTextItalic}
+          selectedTextUnderline={selectedTextUnderline}
+          setSelectedTextUnderline={handleSelectTextUnderline}
+          selectedTextAlign={selectedTextAlign}
+          setSelectedTextAlign={handleSelectTextAlign}
+          selectedTextColor={selectedTextColor}
+          setSelectedTextColor={handleSelectTextColor}
           onOpenTemplates={() => setShowTemplatesModal(true)}
           onOpenHtmlUpload={() => setShowHtmlUploadModal(true)}
           onOpenAiAssistant={handleOpenPrimaryAI}
@@ -2925,27 +3249,27 @@ export default function App() {
           brush={brush}
           setBrush={setBrush}
           brushSize={brushSize}
-          setBrushSize={setBrushSize}
+          setBrushSize={handleSelectBrushSize}
           brushOpacity={brushOpacity}
-          setBrushOpacity={setBrushOpacity}
+          setBrushOpacity={handleSelectBrushOpacity}
           brushSmooth={brushSmooth}
           setBrushSmooth={setBrushSmooth}
           brushColor={brushColor}
-          setBrushColor={setBrushColor}
+          setBrushColor={handleSelectBrushColor}
           brushPressure={brushPressure}
           setBrushPressure={setBrushPressure}
           brushStabilize={brushStabilize}
           setBrushStabilize={setBrushStabilize}
           vectorFillColor={vectorFillColor}
-          setVectorFillColor={setVectorFillColor}
+          setVectorFillColor={handleSelectVectorFillColor}
           vectorStrokeColor={vectorStrokeColor}
-          setVectorStrokeColor={setVectorStrokeColor}
+          setVectorStrokeColor={handleSelectVectorStrokeColor}
           vectorStrokeWidth={vectorStrokeWidth}
-          setVectorStrokeWidth={setVectorStrokeWidth}
+          setVectorStrokeWidth={handleSelectVectorStrokeWidth}
           vectorStrokeCap={vectorStrokeCap}
-          setVectorStrokeCap={setVectorStrokeCap}
+          setVectorStrokeCap={handleSelectVectorStrokeCap}
           vectorStrokeJoin={vectorStrokeJoin}
-          setVectorStrokeJoin={setVectorStrokeJoin}
+          setVectorStrokeJoin={handleSelectVectorStrokeJoin}
           onBooleanOp={handleBooleanOperation}
           onConvertToPath={() => {
             if (selectedElements.length === 1 && selectedElements[0].type === "shape") {
@@ -3053,8 +3377,27 @@ export default function App() {
         setViewport={setViewport}
         activeTool={activeTool}
         setActiveTool={setActiveTool}
+        selectionMode={selectionMode}
         selectedShapeType={selectedShapeType}
+        setSelectedShapeType={setSelectedShapeType}
         selectedStickyColor={selectedStickyColor}
+        selectedStickySize={selectedStickySize}
+        selectedStickyStyle={selectedStickyStyle}
+        selectedConnectorLineStyle={selectedConnectorLineStyle}
+        selectedConnectorStrokeStyle={selectedConnectorStrokeStyle}
+        selectedConnectorStrokeWidth={selectedConnectorStrokeWidth}
+        selectedConnectorArrowStart={selectedConnectorArrowStart}
+        selectedConnectorArrowEnd={selectedConnectorArrowEnd}
+        selectedConnectorArrowHead={selectedConnectorArrowHead}
+        selectedConnectorColor={selectedConnectorColor}
+        selectedTextRole={selectedTextRole}
+        selectedTextFontFamily={selectedTextFontFamily}
+        selectedTextFontSize={selectedTextFontSize}
+        selectedTextBold={selectedTextBold}
+        selectedTextItalic={selectedTextItalic}
+        selectedTextUnderline={selectedTextUnderline}
+        selectedTextAlign={selectedTextAlign}
+        selectedTextColor={selectedTextColor}
         selectedIds={selectedIds}
         setSelectedIds={setSelectedIds}
         editingId={editingId}
@@ -3389,6 +3732,9 @@ export default function App() {
 
       {/* Detached Workspace YouTube Learning Studio Module */}
       <YouTubeLearningStudio />
+
+      {/* Unified FOUNDRY Glass Floating Application Host (UI-12) */}
+      <FloatingAppsHost />
 
       {/* Integrated Foundry Account Login & Management Panel */}
       <AccountLoginPanel

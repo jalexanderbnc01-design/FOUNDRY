@@ -148,8 +148,14 @@ export const EmbeddedPresentationEditor: React.FC<EmbeddedPresentationEditorProp
     }
   };
 
+  const [confirmReload, setConfirmReload] = useState(false);
+
   const reloadLatest = () => {
-    if (dirty && !window.confirm('Reload the latest saved version? Unsaved edits in this editor will be discarded.')) return;
+    if (dirty && !confirmReload) {
+      setConfirmReload(true);
+      return;
+    }
+    setConfirmReload(false);
     void loadLatest();
   };
 
@@ -184,26 +190,26 @@ export const EmbeddedPresentationEditor: React.FC<EmbeddedPresentationEditorProp
 
   if (loadError) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-xs text-rose-300">
+      <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-xs text-[var(--su-error)]">
         <div>{loadError}</div>
-        <button onClick={onClose} className="rounded bg-slate-800 px-2 py-1 text-slate-200 hover:bg-slate-700">Back</button>
+        <button onClick={onClose} className="su-btn !min-h-[28px] px-3 text-xs">Back</button>
       </div>
     );
   }
 
   if (!edit) {
-    return <div className="flex h-full items-center justify-center text-xs text-slate-400">Opening presentation…</div>;
+    return <div className="flex h-full items-center justify-center text-xs text-[var(--su-text-muted)]">Opening presentation…</div>;
   }
 
-  const buttonClass = 'rounded px-2 py-1 text-[10px] font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 disabled:opacity-40';
+  const buttonClass = 'su-btn !min-h-[26px] px-2 text-[10px]';
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-1 border-b border-slate-800 pb-1">
-        <div className="mr-auto truncate text-[11px] font-semibold text-cyan-300">{edit.doc.name}</div>
+    <div className="flex h-full min-h-0 flex-col gap-1.5 text-[var(--su-text-primary)]">
+      <div className="flex flex-wrap items-center gap-1 border-b border-[var(--su-border)] pb-1.5">
+        <div className="mr-auto truncate text-[11px] font-semibold text-[var(--su-accent)]">{edit.doc.name}</div>
         <button className={buttonClass} onClick={undo} disabled={edit.past.length === 0}>Undo</button>
         <button className={buttonClass} onClick={redo} disabled={edit.future.length === 0}>Redo</button>
-        <button className={buttonClass} onClick={() => void save()} disabled={!dirty || busy !== null}>
+        <button className="su-btn su-btn--primary !min-h-[26px] px-2 text-[10px]" onClick={() => void save()} disabled={!dirty || busy !== null}>
           {busy === 'save' ? 'Saving…' : 'Save'}
         </button>
         <button className={buttonClass} onClick={() => void exportPptx()} disabled={busy !== null}>PPTX</button>
@@ -211,24 +217,29 @@ export const EmbeddedPresentationEditor: React.FC<EmbeddedPresentationEditorProp
         <button className={buttonClass} onClick={onClose}>Close</button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
+      <div className="flex flex-wrap items-center gap-2 text-[10px] text-[var(--su-text-muted)]">
         <span>{dirty ? 'Unsaved changes' : status}</span>
       </div>
 
       {conflict && (
-        <div className="flex items-center gap-2 rounded border border-amber-600/50 bg-amber-950/40 p-1.5 text-[10px] text-amber-200">
+        <div className="flex items-center gap-2 rounded-[8px] border border-[var(--su-warning)]/40 bg-[var(--su-warning-soft)] p-2 text-[10px] text-[var(--su-warning)]">
           <span className="flex-1">{conflict}</span>
-          <button className={buttonClass} onClick={reloadLatest}>Reload latest</button>
+          <button className={buttonClass} onClick={reloadLatest}>
+            {confirmReload ? 'Confirm discard & reload' : 'Reload latest'}
+          </button>
+          {confirmReload && (
+            <button className={buttonClass} onClick={() => setConfirmReload(false)}>Cancel</button>
+          )}
         </div>
       )}
       {saveNotice && (
-        <div className="rounded border border-emerald-600/40 bg-emerald-950/30 p-1.5 text-[10px] text-emerald-200">{saveNotice}</div>
+        <div className="rounded-[8px] border border-[var(--su-success)]/40 bg-[var(--su-success-soft)] p-2 text-[10px] text-[var(--su-success)]">{saveNotice}</div>
       )}
       {actionError && (
-        <div className="rounded border border-rose-600/50 bg-rose-950/40 p-1.5 text-[10px] text-rose-200">{actionError}</div>
+        <div className="rounded-[8px] border border-[var(--su-error)]/40 bg-[var(--su-error-soft)] p-2 text-[10px] text-[var(--su-error)]">{actionError}</div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-hidden rounded border border-slate-800">
+      <div className="min-h-0 flex-1 overflow-hidden rounded-[10px] border border-[var(--su-border)]">
         <PresentationEngine
           document={edit.doc}
           selectedIds={selectedIds}
